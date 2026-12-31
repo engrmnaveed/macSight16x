@@ -87,6 +87,32 @@ struct RowClickSourceTests {
                 Button(action: press) {
             """,
         ]),
+        Wiring(what: "an app's row in System does", file: "System/SystemTableView.swift", blocks: [
+            "let toggle = toggle(row)",
+            #"""
+                chevron(row, press: toggle)
+            }
+            .padding(.horizontal, SystemLayout.panelPaddingAcross)
+            .frame(minHeight: SystemLayout.rowHeight)
+            .rowClick("table.row.\(index)", shape: .band, press: toggle)
+            .topHairline()
+            """#,
+            """
+            guard row.canOpen else { return nil }
+            return {
+                if open.contains(row.id) {
+                    open.remove(row.id)
+                } else {
+                    open.insert(row.id)
+                }
+            }
+            """,
+            """
+            if let press {
+                let isOpen = open.contains(row.id)
+                Button(action: press) {
+            """,
+        ]),
     ]
 
     private static let component = "Components/RowClick.swift"
@@ -124,6 +150,9 @@ struct RowClickSourceTests {
             "Dropdowns/TopUsersSection.swift": [
                 #".rowClick("topUsers.row.\(place)", shape: .band, press: toggle)"#,
             ],
+            "System/SystemTableView.swift": [
+                #".rowClick("table.row.\(index)", shape: .band, press: toggle)"#,
+            ],
             "Glance/GlanceActorRowView.swift": [#".rowClick("row.\(place)", press: toggle)"#],
             "Glance/GlanceActorsRegion.swift": [#".rowClick("more", shape: shape, press: openAgents)"#],
             "Glance/GlanceOnlineView.swift": [#".rowClick("online.row", press: toggle)"#],
@@ -152,8 +181,8 @@ struct RowClickSourceTests {
     private static let declaration =
         "func rowClick(_ name: String, shape: RowShape = .row, press: (@MainActor () -> Void)?) -> some View {"
 
-    /// One way to open a row in all of Glance. A line that is new here is read first: it belongs in the list if no row
-    /// that opens by a click can have it. A fifth row that opens is added to `wirings` too, or it has a click that no
+    /// One way to open a row in Glance and System. A line that is new here is read first: it belongs in the list if no
+    /// row that opens by a click can have it. A new row that opens is added to `wirings` too, or it has a click that no
     /// test has read.
     @Test(arguments: reaching)
     func `every line that could give a row this is known, in any file`(lines: Lines) throws {
@@ -171,7 +200,7 @@ struct RowClickSourceTests {
     /// views a row is made of. `GlanceWiringSourceTests` holds the first for Glance and its dropdowns.
     @Test func `nothing a row is made of is disabled`() throws {
         let files = try Self.everyFile().filter { file in
-            ["Components/", "Dropdowns/", "Glance/", "Now/"].contains { file.hasPrefix($0) }
+            ["Components/", "Dropdowns/", "Glance/", "Now/", "System/"].contains { file.hasPrefix($0) }
         }
         #expect(files.contains("Now/NowActorsCard.swift") && files.contains(Self.component))
         for file in files {

@@ -6,7 +6,7 @@ import SightCore
 import SwiftUI
 import Testing
 
-/// A row of Glance or of a dropdown opens by a click anywhere in it (docs/engineering/views.md §6.11, §16.2): where a
+/// A row of Glance or System opens by a click anywhere in it (docs/engineering/views.md §6.11, §9, §10, §16.2): where a
 /// click counts, and that the row's button is still the one control VoiceOver, Voice Control and Switch Control get.
 ///
 /// No click reaches a window that is never shown (§6.11), so what is held is the area that takes one (`RowClick`'s
@@ -101,6 +101,27 @@ struct RowClickTests {
         TopUsersSection(
             list: .known(DropdownSamples.cpuUsers), detail: DropdownText.detail(of: .cpu), whole: 0.23, open: open
         )
+    }
+
+    // MARK: System's tables
+
+    @Test(arguments: [SystemTableModel.Kind.overview, .cpuDetail(inUse: 0.23)])
+    func `only System rows with processes to show take a click across the table`(kind: SystemTableModel.Kind) throws {
+        let model = SystemTableModel(.known(SystemSamples.table), formatter: FixedRendering.formatter, kind: kind)
+        for open in [[], SystemSamples.tableOpen] {
+            let table = SystemTableView(model: model, depth: .inspect, open: .constant(open))
+            let rects = WindowCheck.rects(of: table.frame(width: 760))
+            Self.expectWholeRows(rects, ["table.row.0", "table.row.1"])
+            let width = try #require(rects["table"]).width
+            let processes = rects.filter { $0.key.hasPrefix("table.process.") }
+            #expect(processes.count == (open.isEmpty ? 0 : 8))
+            for area in Self.clicks(rects).values {
+                #expect(area.width == width)
+                for process in processes.values {
+                    #expect(!area.insetBy(dx: 0.5, dy: 0.5).intersects(process))
+                }
+            }
+        }
     }
 
     // MARK: The line for the rest in the Now page
