@@ -58,7 +58,8 @@ public enum LabCommand: Sendable, Equatable {
 
     /// Runs what was asked for and gives the exit status: 0 when everything holds and was judged, 1 when something does
     /// not hold, 2 when it was not asked properly, 3 when the lab itself could not run, and 4 when a check held but for
-    /// the shares, which it did not judge (`LabCheck.sharesNotJudged`). `program` is the path of the lab's program.
+    /// the shares, which it did not judge (`LabCheck.sharesNotJudged`). A stand-in's is 0 or `StandIn.leftSomething`.
+    /// `program` is the path of the lab's program.
     public static func run(arguments: [String], program: String, say: (String) -> Void) async -> Int32 {
         guard let command = LabCommand(arguments) else {
             say(usage)
@@ -68,8 +69,7 @@ public enum LabCommand: Sendable, Equatable {
             switch command {
             case .standIn:
                 guard var standIn = StandIn(program: program) else { return 2 }
-                standIn.run()
-                return 0
+                return standIn.run()
             case .check:
                 return try await check(program: program, say: say)
             case let .soak(minutes):
