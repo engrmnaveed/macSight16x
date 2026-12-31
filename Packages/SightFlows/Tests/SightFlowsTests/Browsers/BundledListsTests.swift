@@ -14,9 +14,9 @@ import Testing
 struct BundledListsTests {
     static let folder = "Resources/Registry"
 
-    /// The bundled data files. Before a new one is added here, its list of browsers, if it has one, has to be part of
-    /// what the first test compares.
-    static let files: Set = ["agents.json", "browsers.json", "public_suffix_list.dat"]
+    /// The bundled files and the schema used only in tests. A new data file's list of browsers, if it has one,
+    /// must be part of what the first test compares.
+    static let files: Set = ["agents.json", "agents.schema.json", "browsers.json", "public_suffix_list.dat"]
 
     static let root = URL(filePath: #filePath)
         .deletingLastPathComponent() // Browsers
