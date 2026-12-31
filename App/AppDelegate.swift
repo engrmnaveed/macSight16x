@@ -2,6 +2,7 @@
 
 import AppKit
 import SightDemo
+import SightExplain
 import SightPresentation
 import SightUI
 import SightVitals
@@ -88,7 +89,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         glance.updates = updates
         controller.updates = updates
         settingsWindow = joined(SettingsWindowController(shared, updates, day, now: wiring.now), to: controller, glance)
-        helpWindow = makeHelp(for: controller, windows: shared.windows)
+        helpWindow = makeHelp(for: controller, windows: shared.windows, updateLimit: updates?.model.setup.limit)
         let firstRunFeed = wiring.makeFirstRunFeed(board: board) { [weak presenter] in presenter?.picture }
         firstRunWindow = makeFirstRun(arguments, shared, updates, firstRunFeed)
         let holdPrompt = DemoMode.showsHold(in: arguments) ? Self.holdPrompt(day, under: controller) : nil
@@ -150,10 +151,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     /// The help (M6-04), with its window: the same in demo mode as in live mode.
-    private func makeHelp(for item: StatusItemController, windows: OpenWindows) -> HelpWindowController {
+    private func makeHelp(
+        for item: StatusItemController, windows: OpenWindows, updateLimit: UpdateLimit?
+    ) -> HelpWindowController {
         item.onOpenHelp = { [weak self] in self?.showHelp() }
         return HelpWindowController(
-            facts: .ofTheApp(updateHost: AppUpdates.host), windows: windows,
+            facts: .ofTheApp(updateHost: AppUpdates.host, updateLimit: updateLimit), windows: windows,
             openDownloadPage: { AppUpdates.openDownloadPage() }
         )
     }

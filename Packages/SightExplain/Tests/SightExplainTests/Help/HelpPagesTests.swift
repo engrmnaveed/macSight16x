@@ -19,7 +19,7 @@ struct HelpPagesTests {
 
     /// Over every way to have some of the parts and lack the others.
     @Test func `no copy has an empty page, an empty section or an empty line`() {
-        #expect(Set(HelpPart.everyMix).count == 128)
+        #expect(Set(HelpPart.everyMix).count == 256)
         for parts in HelpPart.everyMix {
             let help = HelpPages(parts)
             #expect(!help.pages.isEmpty)
@@ -48,6 +48,9 @@ struct HelpPagesTests {
         #expect(others == [
             // Built from source.
             "This copy was built from source, so it doesn't check for updates.", "Nothing.",
+            // A release still on its disk image.
+            "Move Sight to Applications first.",
+            "Sight's version, to updates.example. The server also sees your internet address, as any server does.",
             // With no connections, the vitals are all that is kept, and no connection is shown.
             "This Mac's vitals, every quarter of an hour.", "This Mac's vitals, hour by hour.",
             "Sight can't stop, hold or pause a connection.",
@@ -97,6 +100,15 @@ struct HelpPagesTests {
     @Test func `the host is the one given, and stands in one sentence`() {
         let texts = HelpPages.whole.everyText.filter { $0.contains(HelpFacts.madeUpHost) }
         #expect(texts == ["The check goes to updates.example."])
+    }
+
+    @Test func `even with a first run a release must be in place before the page describes the switch`() {
+        let parts = Set(HelpPart.allCases).subtracting([.inPlace])
+        let blocks = HelpPages(parts).page(.leaves)?.sections.flatMap(\.blocks) ?? []
+        #expect(blocks.contains(.text(UpdateText.limit(.notInApplications))))
+        #expect(!blocks.contains(.text(UpdateText.whatACheckSends)))
+        #expect(!blocks.contains(.text(UpdateText.whenTheFirstCheckComes)))
+        #expect(!blocks.contains(.text(UpdateText.howToTurnChecksOff)))
     }
 
     /// Whoever is asked for updates can hold one back, so a copy that asks says how to compare. One built from source

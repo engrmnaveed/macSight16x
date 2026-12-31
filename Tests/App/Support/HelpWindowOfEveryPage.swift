@@ -36,7 +36,8 @@ final class HelpWindowOfEveryPage {
         HelpFacts(
             looks: HelpFacts.Looks(connections: .sampling, processes: .sampling, whileAPageIsOpen: .seconds(1)),
             hasTriedProxiesAndVPNs: true, showsNow: true, hasFirstRun: true,
-            updates: HelpFacts.Updates(host: "updates.example"), hasPrivacyAndData: true, canUninstall: true,
+            updates: HelpFacts.Updates(host: "updates.example", mustMove: false),
+            hasPrivacyAndData: true, canUninstall: true,
             meter: .ofTheMenuBar
         ),
         formatter: SightFormatter(

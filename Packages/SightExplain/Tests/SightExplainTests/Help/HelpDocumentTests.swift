@@ -40,6 +40,8 @@ struct HelpDocumentTests {
     @Test func `neither the pages nor the document name an address`() throws {
         let document = try ConnectionRowNameTests.file(Self.path)
         #expect(document.contains("The check goes to {the update address}."))
+        let beforeMoving = try #require(UpdateText.whatLeaves(host: HelpFacts.madeUpHost))
+        #expect(document.contains(Self.shown(beforeMoving)))
         // The other documents that this one leads to.
         #expect(Self.addresses(in: document.replacing(/[\w\-]+\.md\b/, with: "")).isEmpty)
         for text in Set(HelpPart.everyMix.flatMap { HelpPages($0).everyText }) {

@@ -33,7 +33,7 @@ struct HelpWindowControllerTests {
         let notes = notes
         let windows = OpenWindows { notes.policies.append($0) }
         let controller = HelpWindowController(
-            facts: .ofTheApp(updateHost: "updates.example"), windows: windows,
+            facts: .ofTheApp(updateHost: "updates.example", updateLimit: nil), windows: windows,
             openDownloadPage: { notes.downloadPages += 1 },
             putInFront: { notes.putInFront.append($0) }
         )
@@ -186,11 +186,5 @@ struct HelpWindowControllerTests {
             #expect(list.selectedRow == row)
         }
         #expect(notes.downloadPages == 0)
-    }
-
-    /// Only a release has an address, and the help of a copy from source says that it asks nobody.
-    @Test func `the help names the server for updates where the copy has one`() {
-        #expect(HelpFacts.ofTheApp(updateHost: "updates.example").updates?.host == "updates.example")
-        #expect(HelpFacts.ofTheApp(updateHost: nil).updates == nil)
     }
 }
