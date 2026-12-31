@@ -5,9 +5,9 @@ body:
   - type: markdown
     attributes:
       value: |
-        Sight is to recognize agents and bots from a registry of fingerprints: how each program is signed, named and installed. Every entry must come from a real installation, never from memory or guesswork.
+        Sight recognizes agents, bots and apps by the signatures in its bundled registry. You can request an entry here with the maker's page and installation details. A maintainer needs evidence from a real installation before accepting a change.
 
-        The registry and the probe tool that collects fingerprints are planned and do not exist yet. Until they do, this form records which agents to add and where they are documented. Once the probe tool exists, an entry will need its output from a real installation.
+        [Add or correct an agent](https://github.com/engrmnaveed/macSight16x/blob/main/docs/adding-an-agent.md) explains how to run the project's probe, remove private details and propose an entry.
 
         Descriptions are based on evidence. Payment, sponsorship or a vendor's request does not change how an agent is described.
   - type: dropdown
@@ -67,8 +67,8 @@ body:
     attributes:
       label: Evidence from a real installation
       description: |
-        Where the program is installed, and its signing identifier and team identifier if you know them (`codesign -dv <path>` prints both). Once the probe tool exists, paste its output here.
-        Replace your user name in paths with `~`. Never paste command arguments, tokens, or the contents of configuration files.
+        If available, paste the probe's format line and only the product's own blocks. Give the product and macOS versions and how you installed it. Explain which program does the work.
+        Remove home folders, account and project names, process IDs and unrelated blocks. Never paste arguments, tokens, environment values or configuration contents.
       render: text
   - type: textarea
     id: correction
