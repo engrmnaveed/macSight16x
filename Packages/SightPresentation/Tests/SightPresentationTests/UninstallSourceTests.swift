@@ -16,7 +16,10 @@ struct UninstallSourceTests {
         #expect(scope.types == [
             "UninstallBundle", "UninstallTrash", "SystemTrash", "UninstallFiles", "UninstallLogin", "UninstallUpdates",
         ])
-        let names = scope.types.union(["UninstallParts", "Uninstaller", "AdvancedSettingsView"])
+        let names = scope.types.union([
+            "UninstallParts", "Uninstaller", "AdvancedSettingsView", "UninstallPage", "UninstallRow",
+            "UninstallPress", "UninstallContentView", "UninstallButtonStyle",
+        ])
         let lines = try SettingsWindowSourceTests.lines { line in
             line.matches(of: /\w+/).contains { names.contains(String($0.output)) }
         }

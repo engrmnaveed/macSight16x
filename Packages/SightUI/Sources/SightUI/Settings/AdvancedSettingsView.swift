@@ -65,20 +65,29 @@ public struct UninstallContentView<Action: Sendable & Hashable>: View {
     public var body: some View {
         VStack(spacing: 0) {
             if let title = page.title {
-                words(title)
-                    .padding(SettingsLayout.sheetInset)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .id(title)
+                ViewThatFits(in: .vertical) {
+                    bodyText(title)
+                    ScrollsPastLimit(limit: .room) { bodyText(title) }
+                }
+                .id(title)
                 HairlineDivider()
             }
             buttons
                 .padding(SettingsLayout.sheetInset)
+                .fixedSize(horizontal: false, vertical: true)
                 .frameProbe("uninstall.buttons")
         }
         .frame(width: SettingsLayout.questionWidth)
-        .fixedSize(horizontal: false, vertical: true)
         .background(SightColor.surface1)
         .frameProbe("uninstall")
+    }
+
+    private func bodyText(_ title: String) -> some View {
+        words(title)
+            .frameProbe("uninstall.words")
+            .padding(SettingsLayout.sheetInset)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .fixedSize(horizontal: false, vertical: true)
     }
 
     private func words(_ title: String) -> some View {
