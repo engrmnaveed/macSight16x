@@ -38,9 +38,11 @@ struct TableDecoderHostileTests {
 
     @Test func `every cut of a valid table is refused even with its length and checksum made right`() {
         for bytes in Self.valid {
+            var checksum = Patch.crc32(bytes[Layout.generation ..< TableLimits.headerBytes])
             for length in TableLimits.headerBytes ..< bytes.count {
                 var patch = Patch(Array(bytes.prefix(length)))
-                patch.seal()
+                patch.seal(checksum: checksum)
+                checksum = Patch.crc32([bytes[length]], after: checksum)
                 #expect(Self.outcome(patch.bytes) != nil, "cut at \(length)")
             }
         }
@@ -59,10 +61,13 @@ struct TableDecoderHostileTests {
     @Test func `a flipped bit at every byte, with the checksum made right, is refused or reads as itself`() {
         var read = 0
         for bytes in Self.valid {
-            for offset in TableEncoder.checksumStart ..< bytes.count {
+            var prefix: UInt32 = 0
+            for offset in Layout.generation ..< bytes.count {
                 var patch = Patch(bytes)
                 patch.bytes[offset] ^= 1 << UInt8(offset % 8)
-                patch.seal()
+                // Finish this checksum with the changed suffix. Only original bytes enter the next prefix.
+                patch.seal(checksum: Patch.crc32(patch.bytes[offset...], after: prefix))
+                prefix = Patch.crc32([bytes[offset]], after: prefix)
                 if Self.outcome(patch.bytes, "bit flipped at \(offset)") == nil {
                     read += 1
                 }

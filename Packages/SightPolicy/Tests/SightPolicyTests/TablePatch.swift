@@ -45,8 +45,9 @@ struct Patch {
         self.bytes = bytes
     }
 
-    static func crc32(_ bytes: some Collection<UInt8>) -> UInt32 {
-        var crc: UInt32 = 0xFFFF_FFFF
+    /// Undo the final inversion to continue from a prefix. The empty prefix has CRC zero.
+    static func crc32(_ bytes: some Collection<UInt8>, after prefix: UInt32 = 0) -> UInt32 {
+        var crc = ~prefix
         for byte in bytes {
             crc ^= UInt32(byte)
             for _ in 0 ..< 8 {
@@ -90,10 +91,10 @@ struct Patch {
         }
     }
 
-    /// Sets the total length to the byte count and the checksum to the bytes' CRC-32.
-    mutating func seal() {
+    /// Both fields precede the bytes covered by the CRC. A test walking the bytes may already have it.
+    mutating func seal(checksum: UInt32? = nil) {
         set32(Layout.totalLength, UInt32(bytes.count))
-        set32(Layout.checksum, Self.crc32(bytes[16...]))
+        set32(Layout.checksum, checksum ?? Self.crc32(bytes[Layout.generation...]))
     }
 
     /// Where a section starts and how many records it says it holds.
