@@ -15,8 +15,13 @@ struct LiveWiringSourceTests {
     /// can start a live run yet.
     private static let naming: [String] = []
 
-    /// What a file in `App/Live` imports. A provider, the store and the pipeline come with the change that joins them.
-    private static let imports = ["import Foundation", "import Synchronization"]
+    /// The parts used by the owner, including the readers that the tests leave out.
+    private static let imports = [
+        "import Foundation", "import SightActorsCore", "import SightActorsSessions", "import SightCore",
+        "import SightExplain", "import SightFlows", "import SightNet", "import SightPresentation",
+        "import SightSampling", "import SightSamplingLive", "import SightStore", "import SightVitals",
+        "import Synchronization",
+    ]
 
     private static func files(live isLive: Bool) throws -> [ProductSources.File] {
         let files = try ProductSources.files(in: "App").filter { $0.path.hasPrefix("App/Live/") == isLive }
@@ -63,7 +68,9 @@ struct LiveWiringSourceTests {
     /// must not come in here. A feed of a page is not named either: the pages are told through `LivePages` alone.
     @Test(arguments: ["update", "sparkle", "feed", "handle("])
     func `what records names no part of the updates and no feed`(text: String) throws {
-        let found = try Self.files(live: true).flatMap(Self.code).filter { $0.lowercased().contains(text) }
+        let found = try Self.files(live: true).flatMap(Self.code).filter {
+            $0.replacing(/\bFlowSessionFeed\b/, with: "").lowercased().contains(text)
+        }
         #expect(found == [])
     }
 

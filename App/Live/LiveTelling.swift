@@ -11,6 +11,7 @@ import Synchronization
 final class LiveTelling: Sendable {
     private struct State {
         var isClosed = false
+        var generation = 0
         /// The pages are being called now.
         var hasBegun = false
         /// Who asked for the telling that is under way.
@@ -25,9 +26,22 @@ final class LiveTelling: Sendable {
         self.pages = pages
     }
 
+    var wantsStatus: Bool {
+        pages.status != nil
+    }
+
+    var generation: Int {
+        state.withLock { $0.generation }
+    }
+
+    /// A queued telling may still hold readers made with previous names.
+    func discardPending() {
+        state.withLock { $0.generation += 1 }
+    }
+
     /// Tells the pages, with why nothing of what connects is being stored, if that is so. It comes back when they have
     /// been told, or once it is closed and they have not. It is asked for one telling at a time.
-    func tell(_ hold: LiveHold?) async {
+    func tell(_ report: LiveReport, generation: Int) async {
         await withCheckedContinuation { asker in
             let isClosed = state.withLock { state in
                 if !state.isClosed {
@@ -36,17 +50,20 @@ final class LiveTelling: Sendable {
                 return state.isClosed
             }
             guard !isClosed else { return asker.resume() }
-            Task { @MainActor in tellNow(hold) }
+            Task { @MainActor in tellNow(report, generation: generation) }
         }
     }
 
-    @MainActor private func tellNow(_ hold: LiveHold?) {
+    @MainActor private func tellNow(_ report: LiveReport, generation: Int) {
         let begins = state.withLock { state in
             state.hasBegun = !state.isClosed
             return state.hasBegun
         }
         guard begins else { return }
-        pages.dayHasNewData(hold)
+        if generation == self.generation {
+            pages.status?(report)
+            pages.dayHasNewData(report.hold)
+        }
         let asker = state.withLock { state in
             state.hasBegun = false
             return state.asker.take()

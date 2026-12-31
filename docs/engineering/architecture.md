@@ -1234,7 +1234,7 @@ public protocol SessionSource: Sendable {
 
 A sampler, a session service, a pipeline and a store each work by themselves, and each has an order in which it may be started and stopped beside the others. `LiveWiring`, an actor in `App/Live/`, holds that order in one place. It asks for each step through one protocol, `LiveParts`, and knows nothing else of the parts.
 
-**Nothing in the app makes one yet.** The only parts there are belong to the app's tests (`ScriptedParts`): they write down what they are asked and answer as the test says. The real parts, and the line in `AppDelegate` that starts them, come with a change of their own. Until then `LiveWiringSourceTests` holds two closed lists: which lines of the app name anything of `App/Live/`, which are none, and what a file there may import or name. The first goes by the names of the types there, so nothing there may be reached without one: no function beside the types, no extension of a type of the app's, no other name for one, and no operator. The meter, Glance and the windows will not wait for a start, and demo mode never makes one.
+**Nothing in the app makes one yet.** `RealParts` puts the recording chain together. `ScriptedParts` records the order of the calls in tests. The line that starts the owner in `AppDelegate` comes later. Until then `LiveWiringSourceTests` holds two closed lists: which lines of the app name anything of `App/Live/`, which are none, and what a file there may import or name. The first goes by the names of the types there, so nothing there may be reached without one: no function beside the types, no extension of a type of the app's, no other name for one, and no operator. The meter, Glance and the windows will not wait for a start, and demo mode never makes one.
 
 ### 17.1 The start
 
@@ -1252,6 +1252,8 @@ Each step begins once the one before it is done.
 | 8 | Starts the pipeline | |
 | 9 | Has the stored days read for the pages by the lists of step 4 | |
 | 10 | Waits until the pipeline has opened its runs, for ten minutes at the most | The pipeline goes on trying, and each minute asks how it stands |
+
+The live factory refuses demo mode before it asks for a reader. `OpenCopy` takes the place beside the file before `SightDatabase.open` runs. The one database backs the vitals history, the answers, the person's browsers and one `FlowStore`, which is also the pipeline's sink. The sampler gives the sessions and the pipeline the same origin and continuous clock for both streams. The store supplies the time that dates their rows.
 
 **A second copy keeps what step 2 gave it** until it quits, though it may not record. That is the lock by which the first one can tell that another is open, and an uninstall refuses to begin while one is.
 
@@ -1271,7 +1273,9 @@ No other step of a start is tried again in the same run of the app. `LiveStandin
 
 The store's own loop pulls the vitals each minute and calls the owner after each pull, also after one that failed ([store.md](store.md) §7). The loop begins after step 10, or where the start has ended before it with the database open. It waits for step 10 because a pull follows no correction of the Mac's clock until the pipeline has ended what the last start left open; the vitals wait in their sampler, which holds an hour.
 
-After each pull:
+Each pull with a pipeline asks which app opens web links. There is at most one such question outstanding from the minute, wake and explicit checks together. A new answer starts a hold at once. A limited signature check in making the list calls for a fresh reading at the next minute.
+
+The rest of each minute follows this order.
 
 1. What waits in the pipeline is written, for five seconds at the most. While a change of the lists is not in force (§17.5) nothing is.
 2. The pages are told that there may be something new, whatever came of that.
@@ -1282,7 +1286,9 @@ None of these is begun a second time while it is still under way, so calls that 
 
 ### 17.3 What the pages are told
 
-One thing, through `LivePages`: the day may have new data. With it comes whether nothing of what connects is being stored, and why (`LiveHold`, §17.5). They read by themselves, and only what can be seen. Beside each minute they are told
+Through `LivePages` the pages hear that the day may have new data. `LiveReport` carries the standing of the start, any store error, the hold and its attempts, clearing and any failure including lack of space, consecutive write failures and recoveries, the sampling status including `signingPaused`, and whether answers are known and the first pass has ended. The first failed write and the first success after failures ask for a telling. A change invalidates queued reports. When the store can give far ends, four independent `StoredDays` readers have the current names.
+
+The pages read by themselves, and only what can be seen. Beside each minute they are told
 
 - once the start is over, or has gone on with the lists that it waited for;
 - as Glance opens, after what waits was written, for one second at the most. Where nothing waits they are told at once. This has its own second, also beside a minute that is writing;
@@ -1297,14 +1303,14 @@ One thing, through `LivePages`: the day may have new data. With it comes whether
 
 There are three reasons for a stop (`LiveStop`): a quit, a removal of Sight that keeps the record, and one that deletes it. "Delete everything" is none of them, since Sight goes on looking after it.
 
-No pull and no job begins from then on. One that is under way is told to end before anything else is: it gives up the step it is in, for which the pipeline's last writes would have to wait. A start takes no further step, and the one that is under way is waited for, since what it gives has to be ended too. The reading of the lists is not: it leaves nothing to end. Then, in this order:
+No pull and no job begins from then on. One that is under way is told to end before anything else is: it gives up the step it is in, for which the pipeline's last writes would have to wait. A start takes no further step, and the one that is under way is waited for, since what it gives has to be ended too. An unanswered question about installed apps may outlive the stop. It can save nothing. A save already admitted is joined. The store is asked early to abandon any rebuild that the stop can leave for the next start. Then, in this order:
 
 1. The pipeline, while the sampler still looks. A run that was last read more than a few seconds before its end would be stored with a gap at its end.
 2. The sessions.
-3. The sampler.
+3. The sampler, including any look or fork watch round on its read queue.
 4. A pull or a job that has not ended by now is waited for, and pages that are being told, so that the database is not closed under them.
-5. The database. It says whether every connection to it was closed.
-6. The place of the copy that records is given back, at a quit. A removal keeps it until the process ends, so that no other copy begins to record meanwhile, and so does a quit whose database did not close.
+5. The vitals history is withdrawn and outstanding rebuilds are joined. The database says whether every connection to it was closed.
+6. The place of the copy that records is given back, at a quit. A removal keeps it until the process ends, so that no other copy begins to record meanwhile, and so does a quit that ran out of time, was cancelled or could not close the database.
 
 Whoever asks waits two seconds for a quit and ten for a removal, on one clock from the moment they ask. What is still under way then goes on until the process ends, and the next start finds what was stored, with a gap for the rest. Everything is ended once, however many ask, and each has its own limit: a quit during a removal is held no longer than another quit.
 
@@ -1316,13 +1322,15 @@ A rebuild of the store's files that is owed ([store.md](store.md) §15.8) is tri
 
 - *Everything ended,* the database closed, with whether a rebuild is still owed, or that nobody can say.
 - *The database stays open:* everything else ended, and a connection could not be closed. It stays open for as long as the copy runs.
-- *Out of time:* the limit was over first. Whoever asks and is then cancelled hears this at once, while the taking down goes on. Asked again, it says how it went.
+- *Out of time:* the limit was over first. Whoever asks and is then cancelled hears this at once, while the taking down goes on. A later quit can ask how it went. A timed-out or cancelled removal stays refused even if shutdown finishes. A quit cannot be turned into permission to remove the record after giving up its place.
 
 **The app never lets go of the owner,** not after a stop either. Let go of without a stop, it goes on recording, and its place is free for another copy, which would record beside it. The moment at which it looks harmless is after "the database stays open": letting go then gives the place back while a connection is still open, and the owner keeps it for just that reason.
 
 ### 17.5 A change of the lists
 
 The registry is refreshed, another app becomes the default browser, or the person adds a browser that Sight does not know. Whoever knows of it says so at once (`listsChanged()`), with a browser that the person added as soon as it is saved, and the owner reads the lists again.
+
+The default is checked at the start, after minute pulls, on wake and on request. A write never asks. The two bundled files are checked against their compiled digests and as a pair. A missing or empty catalog gives no list. `BrowserLook` holds the answers about installed apps without saving anything. Only a current reading reaches `BrowserListMaker`, and each transaction checks the turn again inside the writer. A former default stays on the person's list. An addition is saved before it is announced. Taking an app off waits for any pending clearing and is refused while the newest change remains owed.
 
 **When it goes through.** The pipeline has the new lists first. Only when it has taken them are the stored days read by them: a browser that only the pipeline knew would be shown with where it connects. The store clears where a new browser connected before. Changes are made one at a time, each with the lists as they are when its turn comes, so the last one asked for is the one that stays. Several that are known when a reading begins are made by it together.
 
@@ -1350,22 +1358,25 @@ The registry is refreshed, another app becomes the default browser, or the perso
 
 The words for both come with M6-12.
 
-### 17.6 What the real parts have to bring
+### 17.6 The parts behind the owner
 
-The change that joins the real parts to the owner holds each of these by a test:
+The app's tests use the same `RealParts.startPipeline` with scripted sampling inputs, a temporary database and a clock the test advances. `Scripts/check-imports.swift` allows the app to import `SightFlows` only inside `App/Live/`.
 
-- *The gate.* Between the pipeline and the store stands a sink that takes no batch while writing is held. `write` answers `writeFailed`. The pipeline uses `submit` to tell a hold from a failed write and keeps the batch for when the hold ends. Naming the browsers, reading what the last start left and opening a run go through. The hold belongs to the parts, so a pipeline that is made during one is held too.
+- *The gate.* The one store is the sink. It takes no batch while writing is held. `write` answers `writeFailed`. The pipeline uses `submit` to tell a hold from a failed write and keeps the batch for when the hold ends. Naming the browsers, reading what the last start left and opening a run go through. The hold belongs to the parts, so a pipeline that is made during one is held too.
 - *The test of the gate* goes through the app's own `startPipeline`, not through a pipeline and a gate that the test puts together, or the real one could be wired past the gate unnoticed. It adds a browser during a hold, with the jobs running, and looks in every table that can name a place: `flow`, `destination`, `contact` and `flow_minute`. Nothing that was seen after the change is there at any moment, and nothing at all of the browser is left once the lists are in force. The same holds where Sight is stopped during the hold and started again, the sums made during the hold included.
 - *Every start begins closed.* Until the list in force at this start has cleared the file, no run opens, no batch is written, the jobs wait and no far end is given. An unreadable or empty list leaves it so. Nothing about the hold need be written to the file. The same rule applies to a record kept on removal.
 - *Even equal lists must clear again.* Each discovery takes a fresh turn from `holdWriting()`. The owner gives it to `change` and, once the new names are in place, asks `goOnWriting(after:)`. Only the latest turn can succeed, after the store cleared by that list and the pipeline went over its queue. Neither a timeout nor a completed flush says that happened.
-- *`change` and `readDays` never wait for the database,* which can be busy for minutes. Where one of them hangs the hold is a silent one: no new try begins, and the pages are told nothing. Each has a limit, or the change says why it needs none.
+- *Changing names.* `change` hands the lists to the pipeline and the recognizer, and `readDays` makes fresh readers without reading the database. The owner then waits up to thirty seconds for the writer and asks the pipeline for its proof. Failure leaves the hold in place for another try.
 - *A change is saved before `listsChanged()` is called.* Else the reading finds the old list, and the hold ends with it.
 - *Only a loss leaves a gap.* The reader saves `subscriberFellBehind` when the stream reports loss and still takes the resync. A stop saves `fellBehind` for what it discards. Each writes only `flow_gap`, in store time and in a transaction of its own, leaving the run's progress alone. A wait replayed in full leaves no gap.
 - *The log counts attempts* at the beginning of a hold and at the tenth unsuccessful try. A held batch adds no failed write. For a run of write failures the store logs the first and the recovery (`../decisions.md` #222 b).
+
+**Still to come with the pages and the start at launch**
+
 - *The pages show it.* A page of connections says that they are not being recorded, and why, for as long as it is told so. So must every page of who runs, also where the writing is not held but goes on failing: a condition of the lead's (`../decisions.md` #201 l), and not done. No session is stored meanwhile, and the day still reads as whole. So an agent that has no row yet would go on reading "It usually shows here within a minute." for as long as that lasts ([views.md](views.md) §14.1).
 - *The app's delegate never lets go of the owner* (§17.4). A test reads the source for it.
 
-What the pages of connections and agents have to be handed is with them ([views.md](views.md) §16.5). Two of the lead's conditions there fall on this change, and neither is done:
+What the pages of connections and agents have to be handed is with them ([views.md](views.md) §16.5). Two more conditions remain for the pages.
 
 - *The keeper of who runs is told when the list of browsers changes,* once its stored days have the new one: `AgentsReader.dayBeganAgain()` does it. Else a place that the new list hides stays in the app's memory until some page of who runs reads again, and there may be none for hours.
 - *Whether anything looks for possible agents is said with the day.* On a stored day nothing does, and its reader does not say so. So "No agents found." would stand without the notice that says what cannot be found (`AgentsNotice.possibleAgentsNeedNetworkVisibility`; views.md §14.5).

@@ -186,10 +186,12 @@ targets:
           - AppUpdates+App.swift
           - HistoryStore.swift
           - MacApps.swift
+          - Live/RealParts+Mac.swift
           - Info.plist
           - AppIcon.icon
       - path: Tests/App
     dependencies:
+      - package: SightSampling
       - package: SightCore
       - package: SightActors
         product: SightActorsCore

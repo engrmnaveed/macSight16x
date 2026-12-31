@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import Foundation
+import SightActorsCore
 import SightStore
 import Synchronization
 
@@ -48,7 +49,29 @@ extension ScriptedParts: LiveParts {
         return Made(step: .startSessions)
     }
 
-    func startPipeline(_ from: PipelineParts<ScriptedParts>) async -> Made {
+    func save(_ reading: Made, in _: Made) async -> Made? {
+        reading
+    }
+
+    func defaultBrowser() async -> DefaultBrowser? {
+        nil
+    }
+
+    func differs(_: DefaultBrowser, in _: Made) -> Bool {
+        false
+    }
+
+    func report(_: LiveStarted<ScriptedParts>) async -> LiveReport {
+        LiveReport()
+    }
+
+    func unavailable() {}
+    func failedAttempt(in _: Made?) {}
+    func stopChanges(in _: Made?) {}
+
+    func prepareToQuit(_: Made, rebuilding _: Bool) async {}
+
+    func startPipeline(_ from: PipelineParts<ScriptedParts>, changed _: @escaping @Sendable () -> Void) async -> Made {
         state.withLock {
             $0.madeFrom = [from.lists, from.store, from.time, from.sampler, from.sessions].map(\.step)
         }
@@ -56,17 +79,18 @@ extension ScriptedParts: LiveParts {
         return Made(step: .startPipeline)
     }
 
-    func readDays(by lists: Made) async {
+    func readDays(by lists: Made, over _: Made) async {
         state.withLock { $0.daysReadBy.append(lists.number) }
         _ = await ask(.readDays)
     }
 
-    func holdWriting() {
+    func holdWriting(in _: Made?) {
         note(.holdWriting)
     }
 
-    func goOnWriting() {
+    func goOnWriting(_: Made, by _: Made) async -> Bool {
         note(.goOnWriting)
+        return true
     }
 
     func change(_: Made, _: Made, to lists: Made) async -> Bool {

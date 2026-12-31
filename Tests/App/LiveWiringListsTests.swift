@@ -171,7 +171,7 @@ struct LiveWiringListsTests {
         await parts.reached(.tellPages, times: 1)
         #expect(parts.askedInMinutes == [
             .holdWriting, .readLists, .holdWriting, .readLists, .startFlowTime, .startSampler, .startSessions,
-            .startPipeline, .goOnWriting, .readDays, .waitUntilOpen, .tellPages,
+            .startPipeline, .readDays, .goOnWriting, .waitUntilOpen, .tellPages,
         ])
         #expect(parts.changedTo == [], "the pipeline was made with them")
         #expect(parts.daysReadBy == [3])

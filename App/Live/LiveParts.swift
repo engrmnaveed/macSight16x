@@ -1,6 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import Foundation
+import SightActorsCore
+
+/// Migration failed and its pool also failed to close. Retain the recording place.
+struct LiveCloseFailure: Error {}
 
 /// The parts of a live start, each behind one call (docs/engineering/architecture.md §17).
 ///
@@ -16,6 +20,7 @@ protocol LiveParts: Sendable {
     associatedtype Place: LivePlace
     /// The registry of agents and the list of browsers, checked as a pair. Neither is used without the other.
     associatedtype Lists: Sendable
+    associatedtype Reading: Sendable
     /// The open database, for the vitals and for what connects.
     associatedtype Store: Sendable
     /// The time that the pipeline runs by, which only the store can start (store.md §7).
@@ -47,7 +52,11 @@ protocol LiveParts: Sendable {
     /// Reads the registry and the browsers, those that a person added to the record's own list among them, or gives
     /// `nil` where they do not make a pair that can be used. A start and a change wait for it for some seconds and no
     /// longer. A stop does not wait for it either, so the database can be closed under it: it then has nothing to give.
-    func readLists(in store: Store) async -> Lists?
+    func readLists(in store: Store) async -> Reading?
+    func save(_ reading: Reading, in store: Store) async -> Lists?
+    func defaultBrowser() async -> DefaultBrowser?
+    func differs(_ named: DefaultBrowser, in store: Store) -> Bool
+    func unavailable()
 
     /// Starts the time that the pipeline runs by. `appStarted` is when the app started, on the clock of `elapsed()`:
     /// from then to the first look Sight was running and not looking, and the store says so.
@@ -62,12 +71,13 @@ protocol LiveParts: Sendable {
 
     /// Makes the pipeline and starts it. It then clears what the browsers of these lists left, reads what the last
     /// start left, and opens its runs (`waitUntilOpen`).
-    func startPipeline(_ from: PipelineParts<Self>) async -> Pipeline
+    func startPipeline(_ from: PipelineParts<Self>, changed: @escaping @Sendable () -> Void) async -> Pipeline
 
     /// Has the stored days be read for the pages by these lists from now on. Nothing stored is read for a page until
     /// this was asked once, and it is asked only with lists that the pipeline has: a browser that only the pipeline
     /// knew would be shown with where it connects.
-    func readDays(by lists: Lists) async
+    func readDays(by lists: Lists, over sampler: Sampler) async
+    func report(_ started: LiveStarted<Self>) async -> LiveReport
 
     /// Waits until the pipeline has opened its runs, and says whether it has. It ends at a limit too, and where the
     /// pipeline is stopped.
@@ -101,16 +111,20 @@ protocol LiveParts: Sendable {
     /// What is seen waits in the pipeline, as while a store takes nothing, and the pipeline goes over it by the new
     /// lists before it is written. It holds for a pipeline that is made after this too, and through a stop: what waits
     /// then is lost. A write that is under way may end, since a change clears what the store has.
-    func holdWriting()
+    func holdWriting(in store: Store?)
+    func failedAttempt(in store: Store?)
 
     /// The pipeline goes by the lists as they are, so what waits may be written.
-    func goOnWriting()
+    func goOnWriting(_ pipeline: Pipeline, by lists: Lists) async -> Bool
 
     /// Has the pipeline and the sessions go by other lists, and says whether they took them. The store then clears
     /// where a new browser connected, which this does not wait for and `writeWhatWaits` does.
     func change(_ pipeline: Pipeline, _ sessions: Sessions, to lists: Lists) async -> Bool
 
     // MARK: The steps of a stop, in their order
+
+    func stopChanges(in store: Store?)
+    func prepareToQuit(_ store: Store, rebuilding: Bool) async
 
     /// Ends the pipeline: it hands over what it holds, and the store takes what waits. With `rebuilding` it then tries
     /// once to rebuild the store's files, if that is owed for something cleared. It says whether that is owed still.
@@ -159,6 +173,7 @@ struct LivePages: Sendable {
     /// than its last minute. With it comes why nothing of what connects is being stored, or `nil` where it is: a page
     /// of connections has to say so, or its day would look like a quiet one.
     let dayHasNewData: @MainActor @Sendable (LiveHold?) -> Void
+    var status: (@MainActor @Sendable (LiveReport) -> Void)?
 }
 
 /// Why nothing of what connects is being stored though everything looks: a change of the lists is known, and they could
