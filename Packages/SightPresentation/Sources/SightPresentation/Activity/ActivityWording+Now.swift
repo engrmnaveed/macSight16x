@@ -55,6 +55,12 @@ extension ActivityWording {
         sinceLook = nil
     }
 
+    func discard(_ keeper: ActivitySinceLook) {
+        if sinceLook === keeper {
+            sinceLook = nil
+        }
+    }
+
     private func newest(
         _ standing: DayStanding, lastLook: Date?, agents: ActorsLedger, since source: DaySource
     ) async throws(DayNotTold) -> NowActivity {
@@ -69,10 +75,10 @@ extension ActivityWording {
             if budget.exhausted {
                 // A limit reached by a superseded read cannot clear the next book or speak for it.
                 try checkLook(budget, in: standing, day: day)
-                let old = sinceLook
-                sinceLook = nil
-                await old?.revoke()
-                await source.stored?.forget()
+                await budget.discardBooks()
+                if allowance?.budget === budget {
+                    sinceLook = nil
+                }
                 try checkLook(budget, in: standing, day: day)
                 return NowActivity(
                     lines: .tooMuch(at: moment), newestNotable: nil, looking: nil,
@@ -123,7 +129,7 @@ extension ActivityWording {
         guard var browsers = book?.browsers else { throw DayNotTold(notice: .notRead) }
         let day = day
         let keeper = sinceLook ?? ActivitySinceLook(
-            look, source: source.sharing(self.source.browsers), context: context, budget: budget
+            look, source: source.sharing(self.source.browsers), context: context, budget: budget, owner: self
         )
         sinceLook = keeper
         let first = browsers

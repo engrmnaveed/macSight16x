@@ -268,7 +268,7 @@ final class ActorsReads<Page: ActorsPage> {
     }
 
     /// Lets go of the day that what is shown was worded from, so that it is not worded again.
-    private func letGoOfDay() {
+    func letGoOfDay() {
         shown = nil
         wordingAgain?.cancel()
     }

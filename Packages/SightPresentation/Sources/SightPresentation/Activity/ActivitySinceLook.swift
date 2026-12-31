@@ -28,12 +28,22 @@ actor ActivitySinceLook: DayKeeping {
     private var newer: ActivityWording.Connections
     private var book: ActivityWording.Told?
 
-    init(_ look: Date, source: DaySource, context: SentenceContext, budget: LookBudget) {
+    init(_ look: Date, source: DaySource, context: SentenceContext, budget: LookBudget, owner: ActivityWording) {
         self.look = look
         self.budget = budget
         self.source = source.limited(by: budget, after: look, parts: parts)
         self.context = context
         newer = ActivityWording.Connections(firstSeenAfter: look, context: context)
+        budget.register(parts) { [weak self, weak owner, stored = source.stored] in
+            guard let self else { return }
+            await revoke()
+            await owner?.discard(self)
+            await stored?.forget()
+        }
+    }
+
+    deinit {
+        budget.release(parts)
     }
 
     /// The lines at 1× at a moment, each worded once, with no place of `browsers` nor of those that the day itself
@@ -57,7 +67,7 @@ actor ActivitySinceLook: DayKeeping {
             browsers.withoutPlaces(book.browsers.withoutPlaces(newer.bursts)),
             gaps: book.gaps,
             with: book.words(at: moment, depth: .glance),
-            keep: { [budget, beforeWords] in budget.keep(bytes: beforeWords + $0) }
+            keep: { [budget, beforeWords, parts] in budget.keep(bytes: beforeWords + $0, for: parts) }
         )
         guard !budget.exhausted else { throw DayNotTold(notice: .notRead) }
         return (worded, book.browsers)
@@ -88,7 +98,7 @@ actor ActivitySinceLook: DayKeeping {
         let gaps = (book?.gaps.capacity ?? 0) * 256
         let names = (book?.browsers.retainedBytes ?? 0) + told.begun.count * 1024
         beforeWords = newer.groupedBytes + gaps + names
-        _ = budget.keep(bytes: beforeWords + newer.cachedBytes)
+        _ = budget.keep(bytes: beforeWords + newer.cachedBytes, for: parts)
     }
 
     func revoke() async {

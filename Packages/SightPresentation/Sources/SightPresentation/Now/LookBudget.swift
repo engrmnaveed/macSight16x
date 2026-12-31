@@ -6,10 +6,11 @@ import SightExplain
 import Synchronization
 
 /// One allowance for the extra book, including dropped reads and reads in a later window.
-/// Work is cumulative. Space is charged for the book in hand and both saved source positions.
+/// Time and inputs accumulate. Each window reserves its own book and saved source positions.
 final class LookBudget: Sendable {
     /// 10 seconds, 80,000 inputs and 24 MiB leave room over the ordinary ten-hour trial
-    /// (0.33 seconds, 54,014 inputs and 18.3 MiB reserved, rounded up).
+    /// at 2,700 connections an hour (54,014 inputs and 18.3 MiB reserved).
+    /// At 100,000 connections in ten hours the lines are unavailable after about four hours.
     static let timeLimit = Duration.seconds(10)
     static let inputLimit = 80000
     static let byteLimit = 24 * 1024 * 1024
@@ -20,14 +21,69 @@ final class LookBudget: Sendable {
         var bytes = 0
         var source = 0
         var stopped = false
-        var running = false
+        var running = 0
+        var start: ContinuousClock.Instant?
+        var books: [ObjectIdentifier?: Book] = [:]
+        var ending: Task<Void, Never>?
+        var windows: [ObjectIdentifier: @MainActor @Sendable () -> Void] = [:]
 
         var exhausted: Bool {
             stopped || time >= timeLimit || inputs >= inputLimit || bytes + source >= byteLimit
         }
+
+        mutating func check() -> Bool {
+            guard exhausted else { return true }
+            stopped = true
+            if ending == nil {
+                let actions = books.values.compactMap(\.revoke)
+                let pages = Array(windows.values)
+                ending = Task {
+                    for page in pages {
+                        await page()
+                    }
+                    for action in actions {
+                        await action()
+                    }
+                }
+            }
+            return false
+        }
+    }
+
+    struct Book {
+        var bytes = 0
+        var source = 0
+        var revoke: (@Sendable () async -> Void)?
     }
 
     private let used = Mutex(Used())
+
+    func watch(_ feed: NowFeed) {
+        used.withLock {
+            $0.windows[ObjectIdentifier(feed)] = { [weak self, weak feed] in
+                guard let self else { return }
+                feed?.replaceLines(for: self)
+            }
+        }
+    }
+
+    func register(_ parts: LookParts, revoke: @escaping @Sendable () async -> Void) {
+        used.withLock { $0.books[ObjectIdentifier(parts)] = Book(revoke: revoke) }
+    }
+
+    func release(_ parts: LookParts) {
+        used.withLock {
+            guard let book = $0.books.removeValue(forKey: ObjectIdentifier(parts)) else { return }
+            $0.bytes -= book.bytes
+            $0.source -= book.source
+        }
+    }
+
+    func discardBooks() async {
+        let ending = used.withLock { $0.ending }
+        await ending?.value
+    }
+
     var exhausted: Bool {
         used.withLock { $0.exhausted }
     }
@@ -37,36 +93,41 @@ final class LookBudget: Sendable {
     }
 
     func use(_ time: Duration) {
-        used.withLock { $0.time += time }
+        used.withLock {
+            $0.time += time
+            _ = $0.check()
+        }
     }
 
-    func take(inputs: Int, source: Int = 0) -> Bool {
-        used.withLock {
+    func take(inputs: Int, source: Int = 0, for parts: LookParts? = nil) -> Bool {
+        let key = parts.map(ObjectIdentifier.init)
+        return used.withLock {
             guard !$0.exhausted else { return false }
             $0.inputs += inputs
-            $0.source = source
-            $0.stopped = $0.exhausted
-            return !$0.stopped
+            $0.source += source - ($0.books[key]?.source ?? 0)
+            $0.books[key, default: Book()].source = source
+            return $0.check()
         }
     }
 
     /// Replace the estimate as groups close or a book starts over. A limit already reached stays reached.
-    func keep(bytes: Int) -> Bool {
-        used.withLock {
+    func keep(bytes: Int, for parts: LookParts? = nil) -> Bool {
+        let key = parts.map(ObjectIdentifier.init)
+        return used.withLock {
             guard !$0.exhausted else { return false }
-            $0.bytes = bytes
-            $0.stopped = $0.exhausted
-            return !$0.stopped
+            $0.bytes += bytes - ($0.books[key]?.bytes ?? 0)
+            $0.books[key, default: Book()].bytes = bytes
+            return $0.check()
         }
     }
 
     /// The page's own deadline can expire first, while this read waits for a source.
     func stopIfRunning() -> Bool {
         used.withLock {
-            if $0.running {
+            if $0.running > 0 {
                 $0.stopped = true
             }
-            return $0.stopped
+            return !$0.check()
         }
     }
 
@@ -74,14 +135,21 @@ final class LookBudget: Sendable {
     func read<Value: Sendable>(
         _ work: @escaping @Sendable () async -> Value
     ) async -> Value? {
-        let start = ContinuousClock.now
-        let left = used.withLock {
-            $0.running = true
-            return Self.timeLimit - $0.time
+        let deadline = used.withLock {
+            let start = $0.start ?? ContinuousClock.now
+            $0.start = start
+            $0.running += 1
+            return start + (Self.timeLimit - $0.time)
         }
         defer {
-            use(ContinuousClock.now - start)
-            used.withLock { $0.running = false }
+            used.withLock {
+                $0.running -= 1
+                if $0.running == 0, let start = $0.start {
+                    $0.time += ContinuousClock.now - start
+                    $0.start = nil
+                    _ = $0.check()
+                }
+            }
         }
         guard !exhausted else { return nil }
         let (answers, reply) = AsyncStream<Value>.makeStream()
@@ -90,8 +158,9 @@ final class LookBudget: Sendable {
             reply.finish()
         }
         let limit = Task {
-            try? await Task.sleep(until: start + left, clock: .continuous)
+            try? await Task.sleep(until: deadline, clock: .continuous)
             guard !Task.isCancelled else { return }
+            _ = self.stopIfRunning()
             reply.finish()
         }
         defer {
@@ -124,7 +193,7 @@ extension DaySource {
                     }
                 }
             }
-            guard await budget.take(inputs: count, source: stored?.retainedBytes ?? 0) else {
+            guard await budget.take(inputs: count, source: stored?.retainedBytes ?? 0, for: parts) else {
                 throw CancellationError()
             }
             return told
