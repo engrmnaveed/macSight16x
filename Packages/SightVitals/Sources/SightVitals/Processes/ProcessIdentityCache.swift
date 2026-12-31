@@ -3,11 +3,8 @@
 import Foundation
 import SightCore
 
-/// Who each process is, as already read, so that a pass makes one call for a process it knows: its counters.
-///
-/// An entry is used only for the process it was read for: the same pid, started at the same moment (a pid given to a
-/// new process starts later), and still running the same executable (a process keeps its pid and start time when it
-/// starts another program, and then gets a new name and path).
+/// A matching pid, start and executable UUID usually save three calls. Copies can share a UUID, so never
+/// reuse an entry that could put a process in the macOS row.
 struct ProcessIdentityCache: Sendable {
     struct Entry: Sendable, Hashable {
         /// When the process started, in Mach time units, from its counters.
@@ -16,8 +13,8 @@ struct ProcessIdentityCache: Sendable {
         let executable: UUID
         let key: ProcessKey
         let name: Observed<ObservedString>
-        var path: Observed<ObservedString>
-        var app: AppBundle?
+        let path: Observed<ObservedString>
+        let app: AppBundle?
     }
 
     private var entries: [Int32: Entry] = [:]
@@ -35,6 +32,10 @@ struct ProcessIdentityCache: Sendable {
 
     /// Holds what was read for the process under `pid`.
     mutating func store(_ entry: Entry, for pid: Int32) {
+        guard case let .known(path) = entry.path, entry.app != nil || ProcessLocation(path) == .other else {
+            entries[pid] = nil
+            return
+        }
         entries[pid] = entry
     }
 

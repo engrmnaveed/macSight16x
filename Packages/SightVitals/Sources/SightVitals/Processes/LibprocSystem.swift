@@ -72,7 +72,8 @@ struct LibprocSystem: ProcessSystem {
         }
         guard length > 0 else { return Self.failure(errno) }
         // A path that is not text is not given: it would be shown wrong, and the next pass asks again.
-        guard let path = String(validating: buffer.prefix(Int(length)), as: UTF8.self) else { return .failed }
+        guard length < buffer.count - 1,
+              let path = String(validating: buffer.prefix(Int(length)), as: UTF8.self) else { return .failed }
         return .found(path)
     }
 
@@ -92,7 +93,7 @@ struct LibprocSystem: ProcessSystem {
     }
 
     /// `PROC_PIDPATHINFO_MAXSIZE` in `<libproc.h>`.
-    private static let pathCapacity = 4 * Int(MAXPATHLEN)
+    static let pathCapacity = 4 * Int(MAXPATHLEN)
 
     /// What a `proc_pidinfo` call that did not fill its buffer says. `errno` tells why only when the call failed (it
     /// returned zero or less); a call that returned a short answer failed in a way of its own, whatever `errno` holds.
