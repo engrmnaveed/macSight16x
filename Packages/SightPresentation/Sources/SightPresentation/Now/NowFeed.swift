@@ -30,6 +30,7 @@ import SightVitals
 public final class NowFeed {
     /// What a read of the day told, or what stands in its place.
     struct Told {
+        var validity: ActivityWording.PageValidity?
         var header: GlanceActorsHeader?
         var newestNotable: Date?
         var content: NowPage.Content
@@ -141,6 +142,9 @@ public final class NowFeed {
     public var page: NowPage {
         // Read whatever is given, so that a view that draws now hears of the next one.
         let last = lastPage
+        if told.validity?.isCurrent == false {
+            return NowPage(status: nil, content: .loading(heading))
+        }
         return isAway ? made : last
     }
 
@@ -240,6 +244,9 @@ extension NowFeed {
             connectivity = nil
         }
         reads.letGoOfWhatIsOld()
+        if told.validity?.isCurrent == false {
+            reads.dayBeganAgain()
+        }
         say()
         claim(AttentionBoard.Claim(sources: tileSources))
         takeTurns()
@@ -372,7 +379,10 @@ extension NowFeed {
 
     /// Shows the words of a read in one turn.
     func say(_ read: NowWording.Read) {
-        told = Told(header: read.header, newestNotable: read.newestNotable, content: read.content)
+        told = Told(
+            validity: read.activity?.validity, header: read.header,
+            newestNotable: read.newestNotable, content: read.content
+        )
         if case let .listed(day) = read.content {
             heading = day.actors.heading.ofNow
         }
