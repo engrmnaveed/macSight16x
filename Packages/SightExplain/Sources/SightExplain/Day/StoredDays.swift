@@ -68,6 +68,7 @@ public actor StoredDays {
         guard !names.givesTheSame(as: self.names) else { return }
         self.names = names
         renamed += 1
+        forget()
     }
 
     /// What the day has gained since a position, as it stood at a moment (`DaySource.tell(from:at:)`).
@@ -154,7 +155,9 @@ private extension StoredDays {
             switch try await part(of: from.book, after: read, ask) {
             case let .success(part): return take(part, in: from.book, after: from, ask)
             // The day goes on without its connections, in a book of its own.
-            case .failure(.clearing): break
+            case .failure(.clearing):
+                kept = []
+                return try await tell(from: nil, ask)
             case let .failure(error): return stays(at: from, because: error, ask)
             }
         }
@@ -170,6 +173,7 @@ private extension StoredDays {
         switch try await part(of: book, after: nil, ask) {
         case let .success(part): return take(part, in: book, after: nil, ask)
         case let .failure(.clearing(why)):
+            kept.removeAll { $0.read != nil }
             return try await tellWithoutConnections(of: book, after: from, because: PastClosed(.clearing(why)), ask)
         case let .failure(error): return stays(at: from, because: error, ask)
         }
@@ -274,6 +278,7 @@ private extension StoredDays {
 
     /// A day of which nothing could be read. It is not kept, so the next ask begins another.
     func nothingRead(at moment: Date, because closed: PastClosed) -> DayTelling {
+        kept = []
         editions += 1
         let book = LedgerBook(midnight: dayStart(moment), erased: nil, edition: editions)
         return DayTelling(

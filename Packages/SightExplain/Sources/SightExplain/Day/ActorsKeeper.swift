@@ -71,6 +71,7 @@ actor ActorsKeeper: DayKeeping {
     /// The day begins again: all that was kept of the one before goes at once.
     func dayBeganAgain() {
         begin(day + 1)
+        turns.forget()
     }
 
     // MARK: - The day
@@ -117,19 +118,15 @@ actor ActorsKeeper: DayKeeping {
 
     private func now(at moment: Date) async -> Now? {
         let ask = turns.ask()
+        let day = day
         return await withTaskCancellationHandler {
             if !turns.take(ask) {
                 await withCheckedContinuation { turns.wait(ask, until: $0) }
             }
             defer { turns.leave(ask) }
-            while !Task.isCancelled {
-                let day = day
-                if let now = await told(at: moment), !Task.isCancelled, day == self.day {
-                    return now
-                }
-                guard day != self.day else { return nil }
-            }
-            return nil
+            guard day == self.day, !Task.isCancelled else { return nil }
+            let now = await told(at: moment)
+            return day == self.day && !Task.isCancelled ? now : nil
         } onCancel: {
             Task { await self.leave(ask) }
         }

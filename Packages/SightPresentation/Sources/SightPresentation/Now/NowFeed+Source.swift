@@ -28,14 +28,6 @@ public extension NowFeed {
     func dayHasNewData() {
         reads.dayHasNewData()
     }
-
-    /// The day began again: the person's erase of the activity is done, or it is midnight. What Now shows of the day
-    /// goes at once, rows, lines and status, whether it can be seen or not, and nothing asked for before then is ever
-    /// shown. In sight the day is read again. The window's Activity, whose day the lines are of, is told in the same
-    /// turn. Made while an erase is still to come, the call would read again what is about to go.
-    func dayBeganAgain() {
-        reads.dayBeganAgain()
-    }
 }
 
 extension NowFeed {

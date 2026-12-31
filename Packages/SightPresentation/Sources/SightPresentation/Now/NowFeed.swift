@@ -187,6 +187,20 @@ public extension NowFeed {
         letGoOfVitals()
         connectivity = nil
     }
+
+    /// After forgetting the four stored sources and the shared reader, reset all pages in the same turn.
+    func dayBeganAgain() {
+        lastLook.forget()
+        identities.endRead()
+        reads.dayBeganAgain()
+    }
+
+    func stopDay() {
+        close()
+        dayBeganAgain()
+        source = nil
+        wording = nil
+    }
 }
 
 // MARK: - In sight and out of it

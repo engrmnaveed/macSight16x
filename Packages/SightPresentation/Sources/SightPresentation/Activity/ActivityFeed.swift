@@ -61,7 +61,7 @@ public final class ActivityFeed {
     }
 
     /// The day, or `nil` with no source.
-    @ObservationIgnored private let source: Source?
+    @ObservationIgnored private var source: Source?
     @ObservationIgnored private let connectivity: ActivityConnectivity?
     @ObservationIgnored private let now: @Sendable () -> Date
     @ObservationIgnored private var depth: Depth = .glance
@@ -205,6 +205,12 @@ public final class ActivityFeed {
         isClosed = true
         isShown = false
         source?.reads.drop()
+    }
+
+    public func stopDay() {
+        close()
+        beginAgain()
+        source = nil
     }
 }
 

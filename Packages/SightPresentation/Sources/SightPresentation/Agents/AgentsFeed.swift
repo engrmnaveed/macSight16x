@@ -57,7 +57,7 @@ public final class AgentsFeed {
         let refresh: DayRefresh
     }
 
-    @ObservationIgnored private let source: Source?
+    @ObservationIgnored private var source: Source?
     @ObservationIgnored private let connectivity: ActivityConnectivity?
     @ObservationIgnored private let now: @Sendable () -> Date
     @ObservationIgnored private var isClosed = false
@@ -199,6 +199,12 @@ public extension AgentsFeed {
         stop()
     }
 
+    func stopDay() {
+        close()
+        beginAgain()
+        source = nil
+    }
+
     /// The session behind a row of the page shown, for a click on it, or `nil` for a row that has none (a possible
     /// agent's) or that is not on the page.
     func session(of row: AgentRow.Identity) -> SessionID? {
@@ -256,6 +262,7 @@ private extension AgentsFeed {
         source.soon.stop()
         hasGivenUp = false
         sessions = [:]
+        identities.endRead()
         publish(nil)
     }
 

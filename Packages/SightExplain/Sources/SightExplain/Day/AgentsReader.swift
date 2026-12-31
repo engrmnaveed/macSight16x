@@ -32,5 +32,6 @@ public struct AgentsReader: Sendable {
     /// which there may not be for hours. Called while the erase is still to come, it would be read again.
     public func dayBeganAgain() async {
         await keeper.dayBeganAgain()
+        await keeper.source.stored?.forget()
     }
 }

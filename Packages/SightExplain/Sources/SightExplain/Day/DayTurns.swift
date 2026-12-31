@@ -22,6 +22,12 @@ struct DayTurns {
         return asks
     }
 
+    mutating func forget() {
+        holder = nil
+        for entry in waiting { entry.turn.resume() }
+        waiting = []
+    }
+
     /// Gives an ask the turn if nobody has it, and says whether it did. If not, it is to `wait(_:until:)`.
     mutating func take(_ ask: Int) -> Bool {
         guard holder == nil else { return false }

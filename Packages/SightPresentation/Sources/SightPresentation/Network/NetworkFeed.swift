@@ -67,7 +67,7 @@ public final class NetworkFeed {
     }
 
     /// The day, or `nil` with no source.
-    @ObservationIgnored private let source: Source?
+    @ObservationIgnored private var source: Source?
     @ObservationIgnored private let connectivity: ActivityConnectivity?
     @ObservationIgnored private let now: @Sendable () -> Date
     @ObservationIgnored private var isClosed = false
@@ -225,6 +225,12 @@ public final class NetworkFeed {
         isShown = false
         source?.reads.drop()
         remaking?.cancel()
+    }
+
+    public func stopDay() {
+        close()
+        beginAgain()
+        source = nil
     }
 
     /// Publishes a read that is still the last one asked for. A whole read can be stale all the same: dropped after it
