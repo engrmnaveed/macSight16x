@@ -122,9 +122,9 @@ struct NowSinceLookCostTests {
         let whole = try await measure(since: nil)
         let look = try await measure(since: Long.start.addingTimeInterval(-1))
         let again = try await measure(since: Long.start.addingTimeInterval(-1))
+        let measured = try #require(await feed.wording?.allowance?.budget.measured)
         await feed.letGoOfNewestLines()
         let after = Self.held() - before
-        let measured = try #require(await feed.wording?.allowance?.budget.measured)
         #expect(whole.worded == count && look.worded == count && again.worded == 0)
         print("look allowance used (time, inputs, bytes): \(measured)")
         print("""
@@ -156,9 +156,9 @@ struct NowSinceLookCostTests {
             let elapsed = ContinuousClock.now - start
             let kept = Self.held()
             let lines = try #require(answer.lines)
+            let used = budget.measured
             await feed.letGoOfNewestLines()
             let extra = Int(((kept - Self.held()) * 1_000_000).rounded())
-            let used = budget.measured
             print("""
             working \(day.rate) \(minutes)m, inputs \(used.inputs), reserved \(used.bytes), held \(extra) B, \
             look \(used.time), total \(elapsed), unavailable \(lines.unavailable != nil)

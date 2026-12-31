@@ -31,18 +31,26 @@ extension ActivityWording {
         budget: LookBudget? = nil
     ) async -> NowActivity {
         do throws(DayNotTold) {
-            guard begin(day) else { throw DayNotTold(notice: .notRead) }
-            await self.source.browsers.include(agents.browsers)
-            guard day == self.day else { throw DayNotTold(notice: .notRead) }
-            let standing = try await stand(at: moment, context.formatter)
-            if let lastLook, allowance?.look != lastLook || (budget != nil && allowance?.budget !== budget) {
-                allowance = (lastLook, budget ?? LookBudget())
-                sinceLook = nil
+            guard begin(day), !Task.isCancelled else { throw DayNotTold(notice: .notRead) }
+            for attempt in 0 ... 1 {
+                let standing = try await stand(at: moment, context.formatter)
+                if let lastLook, allowance?.look != lastLook || (budget != nil && allowance?.budget !== budget) {
+                    await letGoOfNewer(for: allowance?.budget)
+                    guard day == self.day, !Task.isCancelled else { throw DayNotTold(notice: .notRead) }
+                    allowance = (lastLook, budget ?? LookBudget(lastLook))
+                }
+                let edition = validity
+                do throws(DayNotTold) {
+                    var activity = try await newest(standing, lastLook: lastLook, agents: agents, since: source)
+                    activity.validity = validity
+                    return activity
+                } catch {
+                    guard attempt == 0, let edition, !edition.isCurrent, day == self.day, !Task.isCancelled,
+                          edition.day == self.source.browsers.edition.day,
+                          self.standing != nil || whole.replay else { throw error }
+                }
             }
-            var activity = try await newest(standing, lastLook: lastLook, agents: agents, since: source)
-            activity.validity = validity
-            activity.browsers = book?.browsers.sessions ?? []
-            return activity
+            throw DayNotTold(notice: .notRead)
         } catch {
             return NowActivity(error.notice)
         }
@@ -51,8 +59,13 @@ extension ActivityWording {
     /// Lets go of what was grouped and worded for the lines since the last look. On a long day it is as large as the
     /// day's own, and it is of use only while the page is in sight: the look ends there, and the next one has others.
     /// Where it does not end, since no read was shown, they are made once more.
-    func letGoOfNewer() {
+    func letGoOfNewer(for budget: LookBudget? = nil) async {
+        guard budget == nil || allowance?.budget === budget, let keeper = sinceLook else { return }
         sinceLook = nil
+        if budget == nil, await keeper.answering {
+            return
+        }
+        await keeper.revoke()
     }
 
     func discard(_ keeper: ActivitySinceLook) {
@@ -76,17 +89,12 @@ extension ActivityWording {
                 // A limit reached by a superseded read cannot clear the next book or speak for it.
                 try checkLook(budget, in: standing, day: day)
                 await budget.discardBooks()
-                if allowance?.budget === budget {
-                    sinceLook = nil
-                }
                 try checkLook(budget, in: standing, day: day)
-                return NowActivity(
-                    lines: .tooMuch(at: moment), newestNotable: nil, looking: nil,
-                    connectionsReadThrough: .unknown(.notReported), worded: 0
-                )
+                hideBrowsers()
+                return .tooMuch(at: moment)
             }
-        } else {
-            sinceLook = nil
+        } else if sinceLook != nil {
+            await letGoOfNewer(for: allowance?.budget)
         }
         guard let book else { throw DayNotTold(notice: .notRead) }
         let words = book.words(at: moment, depth: .glance)
@@ -126,39 +134,26 @@ extension ActivityWording {
     private func readNewer(
         _ standing: DayStanding, look: Date, source: DaySource, budget: LookBudget
     ) async throws(DayNotTold) -> (Date, Worded)? {
-        guard var browsers = book?.browsers else { throw DayNotTold(notice: .notRead) }
+        guard let browsers = book?.browsers else { throw DayNotTold(notice: .notRead) }
         let day = day
         let keeper = sinceLook ?? ActivitySinceLook(
             look, source: source.sharing(self.source.browsers), context: context, budget: budget, owner: self
         )
         sinceLook = keeper
-        let first = browsers
         let answer = await budget.read {
-            await keeper.answer(at: standing.moment, without: first)
+            await keeper.answer(at: standing.moment, without: browsers)
         }
         if budget.exhausted {
             return nil
         }
         guard let answer else { throw DayNotTold(notice: .notRead) }
-        var result = try answer.get()
-        while true {
-            guard !Task.isCancelled, day == self.day, self.standing?.position.book == standing.position.book,
-                  let current = book?.browsers else { throw DayNotTold(notice: .notRead) }
-            if current == browsers {
-                break
-            }
-            browsers = current
-            let next = await budget.read {
-                try? await keeper.word(at: standing.moment, without: current)
-            }
-            if budget.exhausted {
-                return nil
-            }
-            guard let next, let words = next else { throw DayNotTold(notice: .notRead) }
-            result = words
-        }
-        book?.include(result.1)
-        return (look, result.0)
+        try checkLook(budget, in: standing, day: day)
+        let result = try answer.get()
+        guard browsers == book?.browsers else { throw DayNotTold(notice: .notRead) }
+        hideBrowsers()
+        guard result.edition.isCurrent else { throw DayNotTold(notice: .notRead) }
+        book?.include(result.browsers)
+        return (look, result.words)
     }
 
     /// Lines and gaps as a timeline at 1×, which is what the page picks from.

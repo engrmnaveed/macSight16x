@@ -27,7 +27,7 @@ final class DayReads {
     /// The number of the last read asked for, or a later one once it was dropped.
     private var latest = 0
     /// Whether a read is out that is still the last one asked for.
-    private var isOut = false
+    private(set) var isOut = false
     /// Whether new data came while a read was out, so that another has to follow it.
     private var hasNewer = false
     /// The last read asked for, and the wait for its limit. Tests wait for them.

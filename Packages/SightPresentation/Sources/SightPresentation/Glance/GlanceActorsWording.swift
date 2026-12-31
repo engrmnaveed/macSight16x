@@ -23,6 +23,7 @@ struct GlanceActorsWording: Sendable {
     /// One read, and what the feed keeps of it once it is published.
     struct Read: Sendable {
         /// What stands under the strip, with no part open.
+        let edition: BrowserSessions.Edition
         let actors: GlanceActors
         /// The places of the row asked for, or `nil` when none was, or when it is not listed any more.
         let opened: Opened?
@@ -44,21 +45,21 @@ struct GlanceActorsWording: Sendable {
         opening row: AgentRow.Identity?,
         identities: AgentsIdentities
     ) async -> Read? {
-        guard let day = await source.reading(moment) else { return nil }
-        return await words(of: day, at: moment, isOffline: isOffline, opening: row, identities: identities)
+        guard let answer = await source.reading(moment) else { return nil }
+        return await words(of: answer, at: moment, isOffline: isOffline, opening: row, identities: identities)
     }
 
     /// A day that was read, as it is worded at a moment, which may be later than the one it was read at. It reads
     /// nothing.
     @concurrent
     func words(
-        of reading: AgentsReading,
+        of answer: (day: AgentsReading, edition: BrowserSessions.Edition),
         at moment: Date,
         isOffline: Bool,
         opening row: AgentRow.Identity?,
         identities: AgentsIdentities
     ) async -> Read {
-        let reading = recording == nil ? reading : reading.runsOnly
+        let reading = recording == nil ? answer.day : answer.day.runsOnly
         let day = ActorsDay(reading, at: moment, identities: identities)
         let actors = actors(day, isOffline: isOffline)
         var opened: Opened?
@@ -67,7 +68,10 @@ struct GlanceActorsWording: Sendable {
         {
             opened = Opened(row: row, places: places(of: run, in: reading, at: moment))
         }
-        return Read(actors: actors, opened: opened, header: day.header, identities: day.identities, day: reading)
+        return Read(
+            edition: answer.edition, actors: actors, opened: opened, header: day.header,
+            identities: day.identities, day: reading
+        )
     }
 
     /// What stands under the strip.

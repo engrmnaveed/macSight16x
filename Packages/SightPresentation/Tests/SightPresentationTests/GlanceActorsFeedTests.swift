@@ -34,7 +34,10 @@ struct GlanceActorsFeedTests {
             waitForLimit: { await pass(limit) },
             waitForCall: { await pass(callLimit) },
             waitForSoon: Pauses.given(pauses),
-            source: { GlanceActorsFeed.Source(AgentsSource(reading: reading), context: ActivityDemoTests.context) }
+            source: { GlanceActorsFeed.Source(
+                AgentsSource(browsers: .sampleDay, reading: reading),
+                context: ActivityDemoTests.context
+            ) }
         )
     }
 
@@ -124,7 +127,7 @@ struct GlanceActorsFeedTests {
         let feed = GlanceActorsFeed(isOfLooks: false, refresh: .everyMinute, now: { now }, source: {
             asked += 1
             return GlanceActorsFeed.Source(
-                AgentsSource { agents.reading(at: $0) }, context: ActivityDemoTests.context
+                AgentsSource(browsers: .sampleDay) { agents.reading(at: $0) }, context: ActivityDemoTests.context
             )
         })
         #expect(asked == 0)

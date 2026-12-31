@@ -37,7 +37,7 @@ struct GlanceActorsWordingTests {
     @Test func `the rows have a number each, which the next read keeps`() async throws {
         let agents = try AgentsDay.agents()
         let wording = GlanceActorsWording(
-            source: AgentsSource { agents.reading(at: $0) }, context: ActivityDemoTests.context
+            source: AgentsSource(browsers: .sampleDay) { agents.reading(at: $0) }, context: ActivityDemoTests.context
         )
         let first = try #require(await wording.read(
             at: AgentsDay.now, isOffline: false, opening: nil, identities: AgentsIdentities()

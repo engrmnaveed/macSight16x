@@ -140,7 +140,7 @@ struct NowFeedTests {
         let (reading, inputs) = (empty.reading, empty.inputs)
         let stage = Stage(source: {
             NowFeed.Source(
-                AgentsSource { _ in reading },
+                AgentsSource(browsers: .sampleDay) { _ in reading },
                 activity: ActivitySampledDayTests.feed(
                     .changes(begun: { activity.sessionStarts(through: $0) }, { _ in inputs })
                 ),
@@ -175,7 +175,7 @@ struct NowFeedTests {
         let whole = try Stage.sample()
         let stage = Stage(look: look, source: {
             NowFeed.Source(
-                AgentsSource { _ in never }, activity: whole.activity, sinceLook: whole.sinceLook,
+                AgentsSource(browsers: .sampleDay) { _ in never }, activity: whole.activity, sinceLook: whole.sinceLook,
                 context: whole.context
             )
         })

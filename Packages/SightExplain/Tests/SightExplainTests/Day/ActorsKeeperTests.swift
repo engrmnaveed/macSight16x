@@ -113,6 +113,7 @@ struct ActorsKeeperTests {
     /// The reader of a Mac whose store did not open and where nobody runs.
     private func unopened(names: DayNames) throws -> AgentsReader {
         let source = DaySource.notOpened(
+            browsers: .sampleDay,
             sources: [.sampling], names: { names }, dayStart: { _ in Clock.start },
             state: { ObserverState(.observing, since: nil, processesNotRead: .known(0)) }
         )
@@ -251,6 +252,7 @@ struct ActorsKeeperTests {
         let days = DayPage.days(over: store)
         let asks = Asks()
         let source = DaySource(
+            browsers: .sampleDay,
             coverage: DayCoverage([.sampling]),
             tell: { position, moment in
                 // Its second answer goes on from a position nobody has.

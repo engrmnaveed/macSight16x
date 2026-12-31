@@ -161,6 +161,7 @@ struct StoredDaysClosedTests {
         let state = ObserverState(.observing, since: nil, processesNotRead: .known(0))
         let midnight = DayStart(Clock.start)
         let source = DaySource.notOpened(
+            browsers: .sampleDay,
             sources: [.sampling], names: { .made }, dayStart: { _ in midnight.latest }, state: { state }
         )
         let first = try await source.tell(from: nil, at: Clock.at(10))

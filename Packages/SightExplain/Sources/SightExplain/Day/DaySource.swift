@@ -2,6 +2,7 @@
 
 import Foundation
 import SightNet
+import Synchronization
 
 /// Where a page reads the day from: demo mode's sample day, or the store's (`StoredDays`). Nothing after it knows
 /// which.
@@ -11,13 +12,22 @@ public struct DaySource: Sendable {
     /// What the sources of this build can know of a connection, for a page to lay itself out before its first read.
     public let coverage: DayCoverage
     public private(set) var stored: StoredDays?
-    public private(set) var browsers = BrowserSessions()
+    public let browsers: BrowserSessions
+    private final class Cursor: Sendable {
+        let request = Mutex(0)
+    }
+
+    private let cursor = Cursor()
 
     /// Separate cursors over the same day use the same browser classifications.
     public func sharing(_ browsers: BrowserSessions) -> Self {
-        var copy = self
-        copy.browsers = browsers
-        return copy
+        Self(browsers: browsers, coverage: coverage, tell: telling, state: observer, stored: stored)
+    }
+
+    /// Fixture and demo feeds may read the same value independently. Live feeds have
+    /// separate StoredDays as well, since those hold the saved positions.
+    public var separateCursor: Self {
+        sharing(browsers)
     }
 
     private let telling: @Sendable (LedgerPosition?, Date) async throws -> DayTelling
@@ -32,11 +42,12 @@ public struct DaySource: Sendable {
     ///     answer is wanted no longer: its task was cancelled, or the same page has asked again.
     ///   - state: What the source of connections is doing now.
     public init(
-        coverage: DayCoverage,
+        browsers: BrowserSessions, coverage: DayCoverage,
         tell: @escaping @Sendable (LedgerPosition?, Date) async throws -> DayTelling,
         state: @escaping @Sendable () async -> ObserverState,
         stored: StoredDays? = nil
     ) {
+        self.browsers = browsers
         self.coverage = coverage
         self.stored = stored
         telling = tell
@@ -46,9 +57,19 @@ public struct DaySource: Sendable {
     /// What the day has gained since a position, as it stood at a moment. While the answer's inputs have more
     /// (`LedgerInputs.hasMore`), the page asks again at once and shows nothing yet.
     public func tell(from position: LedgerPosition?, at moment: Date) async throws -> DayTelling {
-        let day = browsers.day
+        try Task.checkCancellation()
+        let day = browsers.edition.day
+        let request = cursor.request.withLock {
+            $0 += 1
+            return $0
+        }
         let answer = try await telling(position, moment)
-        await browsers.include(answer.sessions.browsers, of: day)
+        guard browsers.include(
+            answer.sessions.browsers,
+            of: day,
+            current: { cursor.request.withLock { $0 == request } }
+        )
+        else { throw CancellationError() }
         return answer
     }
 
@@ -61,14 +82,14 @@ public struct DaySource: Sendable {
     /// is live goes on, so the state is asked for as ever. `names` are those a stored day would have now: where they
     /// recognize nobody, no agent is found for that reason.
     public static func notOpened(
-        sources: [ProviderCapabilities],
+        browsers: BrowserSessions, sources: [ProviderCapabilities],
         names: @escaping @Sendable () async -> DayNames,
         dayStart: @escaping @Sendable (Date) -> Date,
         state: @escaping @Sendable () async -> ObserverState
     ) -> DaySource {
         let coverage = DayCoverage(sources)
         return DaySource(
-            coverage: coverage,
+            browsers: browsers, coverage: coverage,
             tell: { position, moment in
                 // One book for the whole day, so that the page keeps what it shows.
                 let book = LedgerBook(midnight: dayStart(moment), erased: nil, edition: 1)

@@ -21,7 +21,10 @@ import SightExplain
 public final class NowLastLook {
     /// The last look, or `nil` where the page has shown nothing yet in this run of the app. While a person looks, it is
     /// the look before.
-    private(set) var moment: Date?
+    var moment: Date? {
+        budget.moment
+    }
+
     private(set) var budget = LookBudget()
 
     /// How far the connections had been read in the last read that the page showed since it came into sight, or `nil`
@@ -38,7 +41,7 @@ public final class NowLastLook {
     /// Makes one that is always the same moment, whatever the page shows: demo mode's, whose clock stands still, so
     /// that nothing would be newer than a look at it.
     public init(staysAt moment: Date) {
-        self.moment = moment
+        budget = LookBudget(moment)
         stays = true
     }
 
@@ -54,10 +57,7 @@ public final class NowLastLook {
     /// The day was reset, even if there is no window.
     public func forget() {
         seen = nil
-        if !stays {
-            moment = nil
-        }
-        budget = LookBudget()
+        budget = LookBudget(stays ? moment : nil)
     }
 
     /// A later attempt can exhaust the same look after an earlier read was shown.
@@ -65,8 +65,7 @@ public final class NowLastLook {
         guard let seen else { return }
         self.seen = nil
         if !stays, !budget.exhausted, moment != seen {
-            moment = seen
-            budget = LookBudget()
+            budget = LookBudget(seen)
         }
     }
 }

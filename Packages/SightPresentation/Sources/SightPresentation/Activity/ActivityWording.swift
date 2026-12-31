@@ -4,7 +4,6 @@ import Foundation
 import SightCore
 import SightExplain
 import SightUI
-import Synchronization
 
 /// Words the lines of the day's timeline, off the main actor (views.md §12.3, §13.5, §13.8). What is kept of the day it
 /// words, and how another book takes its place, is `ActivityWording+Day.swift`'s.
@@ -71,36 +70,8 @@ actor ActivityWording: DayKeeping {
     var day = 0
     var standing: DayStanding?
     var whole: Connections
-    var book: Told? {
-        didSet {
-            if oldValue?.browsers != book?.browsers || oldValue?.start != book?.start {
-                validity.invalidate()
-                validity = PageValidity(source.browsers, book?.browsers.sessions ?? [])
-            }
-        }
-    }
-
-    /// The main actor checks this after wording, including a page reworded from an earlier read.
-    final class PageValidity: Sendable {
-        private let current = Mutex(true)
-        private let day: BrowserSessions?
-        private let masked: Set<SessionID>
-
-        init(_ day: BrowserSessions? = nil, _ masked: Set<SessionID> = []) {
-            self.day = day
-            self.masked = masked
-        }
-
-        var isCurrent: Bool {
-            current.withLock { $0 } && day?.ids.isSubset(of: masked) != false
-        }
-
-        func invalidate() {
-            current.withLock { $0 = false }
-        }
-    }
-
-    private(set) var validity = PageValidity()
+    var book: Told?
+    var validity: BrowserSessions.Edition?
 
     /// The connections since the person last looked at the Now page, while that page is in sight
     /// (`ActivityWording+Now.swift`).
@@ -130,7 +101,7 @@ actor ActivityWording: DayKeeping {
 
     /// One read: the page, and how many bursts and events were worded for it.
     struct Read: Sendable {
-        var validity: PageValidity?
+        var validity: BrowserSessions.Edition?
         let page: ActivityPage
         let worded: Int
         let eventsWorded: Int
@@ -176,7 +147,7 @@ actor ActivityWording: DayKeeping {
         sensitiveReads: (@Sendable (Date) -> [SensitiveRead])? = nil,
         context: SentenceContext
     ) {
-        self.source = source
+        self.source = source.separateCursor
         self.sensitiveReads = sensitiveReads
         self.context = context
         whole = Connections(context: context)
@@ -199,7 +170,12 @@ actor ActivityWording: DayKeeping {
         moved: @Sendable () async -> Void = {}
     ) async -> Read? {
         guard begin(day) else { return nil }
-        let latest = reword && standing?.isWhole == true ? standing : await catchUp(at: moment, moved: moved)
+        let before = source.browsers.edition
+        var latest = reword && standing?.isWhole == true ? standing : await catchUp(at: moment, moved: moved)
+        if latest == nil, !before.isCurrent, before.day == source.browsers.edition.day, day == self.day {
+            latest = await catchUp(at: moment, moved: moved)
+        }
+        hideBrowsers()
         guard let standing = latest, let book else { return nil }
         if let closed = standing.closed {
             let page = recording.map { ActivityPage.unavailable($0.line) }

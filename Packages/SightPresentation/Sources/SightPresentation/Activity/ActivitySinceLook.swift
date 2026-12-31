@@ -21,7 +21,9 @@ actor ActivitySinceLook: DayKeeping {
     private let context: SentenceContext
     private let budget: LookBudget
     private let parts = LookParts()
+    private let stored: StoredDays?
     private var beforeWords = 0
+    private(set) var answering = false
 
     var day = 0
     var standing: DayStanding?
@@ -29,28 +31,30 @@ actor ActivitySinceLook: DayKeeping {
     private var book: ActivityWording.Told?
 
     init(_ look: Date, source: DaySource, context: SentenceContext, budget: LookBudget, owner: ActivityWording) {
+        stored = source.stored
         self.look = look
         self.budget = budget
         self.source = source.limited(by: budget, after: look, parts: parts)
         self.context = context
         newer = ActivityWording.Connections(firstSeenAfter: look, context: context)
-        budget.register(parts) { [weak self, weak owner, stored = source.stored] in
+        budget.register(parts) { [weak self, weak owner] in
             guard let self else { return }
             await revoke()
             await owner?.discard(self)
-            await stored?.forget()
         }
     }
 
     deinit {
-        budget.release(parts)
+        Task { [parts, stored, budget] in await parts.end(stored, budget: budget) }
     }
 
     /// The lines at 1× at a moment, each worded once, with no place of `browsers` nor of those that the day itself
     /// tells of.
     func answer(
         at moment: Date, without browsers: TimelineBrowsers
-    ) async -> Result<(ActivityWording.Worded, TimelineBrowsers), DayNotTold> {
+    ) async -> Result<Answer, DayNotTold> {
+        answering = true
+        defer { answering = false }
         do throws(DayNotTold) {
             _ = try await stand(at: moment, context.formatter)
             return try .success(word(at: moment, without: browsers))
@@ -59,9 +63,17 @@ actor ActivitySinceLook: DayKeeping {
         }
     }
 
-    func word(
+    struct Answer {
+        let words: ActivityWording.Worded
+        let browsers: TimelineBrowsers
+        let edition: BrowserSessions.Edition
+    }
+
+    private func word(
         at moment: Date, without browsers: TimelineBrowsers
-    ) throws(DayNotTold) -> (ActivityWording.Worded, TimelineBrowsers) {
+    ) throws(DayNotTold) -> Answer {
+        let edition = source.browsers.edition
+        withdraw(edition.ids)
         guard !budget.exhausted, let book else { throw DayNotTold(notice: .notRead) }
         let worded = newer.word(
             browsers.withoutPlaces(book.browsers.withoutPlaces(newer.bursts)),
@@ -70,7 +82,7 @@ actor ActivitySinceLook: DayKeeping {
             keep: { [budget, beforeWords, parts] in budget.keep(bytes: beforeWords + $0, for: parts) }
         )
         guard !budget.exhausted else { throw DayNotTold(notice: .notRead) }
-        return (worded, book.browsers)
+        return Answer(words: worded, browsers: book.browsers, edition: edition)
     }
 
     func open(_ book: LedgerBook) {
@@ -86,7 +98,8 @@ actor ActivitySinceLook: DayKeeping {
     }
 
     func needsReplay(_: DayTelling) -> Bool {
-        newer.replay
+        withdraw(source.browsers.ids)
+        return newer.replay
     }
 
     func apply(_ told: DayTelling) {
@@ -102,7 +115,7 @@ actor ActivitySinceLook: DayKeeping {
 
     func revoke() async {
         begin(day + 1)
-        await parts.end()
+        await parts.end(stored, budget: budget)
     }
 
     func letGo() {

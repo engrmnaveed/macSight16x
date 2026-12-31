@@ -41,6 +41,7 @@ struct ActorsKeeperTurnTests {
         let (days, gate) = (DayPage.days(over: kept.store), Refusals())
         let reader = AgentsReader(
             source: DaySource(
+                browsers: .sampleDay,
                 coverage: DayCoverage([.sampling]),
                 tell: { position, moment in
                     guard await gate.lets() else { throw Refused() }

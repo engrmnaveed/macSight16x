@@ -173,7 +173,8 @@ struct WhoRunsNotKnownTests {
         let reading = day.reading
         let stage = NowStage(look: look, source: {
             NowFeed.Source(
-                AgentsSource { _ in reading }, activity: ActivitySampledDayTests.feed(closed), sinceLook: closed,
+                AgentsSource(browsers: .sampleDay) { _ in reading }, activity: ActivitySampledDayTests.feed(closed),
+                sinceLook: closed,
                 context: Self.context
             )
         })
@@ -237,7 +238,8 @@ struct WhoRunsNotKnownTests {
         let look = NowLastLook()
         let stage = NowStage(look: look, source: {
             NowFeed.Source(
-                AgentsSource { _ in nil }, activity: whole.activity, sinceLook: whole.sinceLook, context: whole.context
+                AgentsSource(browsers: .sampleDay) { _ in nil }, activity: whole.activity, sinceLook: whole.sinceLook,
+                context: whole.context
             )
         })
         await stage.show()

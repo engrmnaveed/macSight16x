@@ -14,26 +14,32 @@ final class SessionVisit {
     private let origin: AgentsWording.Origin
     private weak var window: MainWindowState?
     let reads: DayReads
+    private let browsers: BrowserSessions
     private let read: AgentsSource.Session
-    @ObservationIgnored private var last: AgentSessionPageMaker?
-    private(set) var page: AgentSessionPage?
+    @ObservationIgnored private var last = Masked<AgentSessionPageMaker>(nil)
+    private var shown = Masked<AgentSessionPage>(nil)
+    var page: AgentSessionPage? {
+        shown.current
+    }
+
     private(set) var unavailable: AgentsPage?
 
     init(
         _ row: AgentRow.Identity, _ origin: AgentsWording.Origin, window: MainWindowState, reads: DayReads,
-        read: @escaping AgentsSource.Session
+        browsers: BrowserSessions, read: @escaping AgentsSource.Session
     ) {
         self.row = row
         self.origin = origin
         self.window = window
         self.reads = reads
+        self.browsers = browsers
         self.read = read
     }
 
     func clear() {
         reads.beginAgain()
-        last = nil
-        page = nil
+        last = Masked(nil)
+        shown = Masked(nil)
         unavailable = nil
     }
 
@@ -47,7 +53,8 @@ final class SessionVisit {
     func ask(now: @escaping @Sendable () -> Date, recording: RecordingNotice?, context: SentenceContext) {
         let moment = now()
         let start = ContinuousClock.now
-        let identities = last?.identities ?? NetworkIdentities()
+        let edition = browsers.edition
+        let identities = last.current?.identities ?? NetworkIdentities()
         reads.ask(at: moment) { [weak self, reads, read, origin, row] request in
             guard reads.begin(request) else { return }
             guard let reading = await read(origin.id, moment), origin.matches(reading.session) else {
@@ -62,8 +69,10 @@ final class SessionVisit {
                 leave()
             } else if ContinuousClock.now - start >= AgentsFeed.readLimit {
                 late(request, at: now(), recording)
+            } else if !edition.isCurrent {
+                ask(now: now, recording: recording, context: context)
             } else if let maker {
-                last = maker
+                last = Masked(maker, edition)
                 show(maker.page(), recording)
             } else {
                 leave()
@@ -86,7 +95,7 @@ final class SessionVisit {
         guard reads.giveUp(request) else { return }
         if reads.isAnotherDate(moment) {
             leave()
-        } else if let last {
+        } else if let last = last.current {
             show(last.page(standingAt: moment), recording)
         } else {
             let why = recording.map { AgentsUnavailable(title: $0.title, detail: $0.detail) }
@@ -96,8 +105,8 @@ final class SessionVisit {
 
     private func show(_ value: AgentSessionPage, _ recording: RecordingNotice?) {
         unavailable = nil
-        page = recording.map {
+        shown = Masked(recording.map {
             AgentSessionPage(id: row, header: value.header, notReadAgain: value.notReadAgain, notice: $0.line)
-        } ?? value
+        } ?? value, last.edition)
     }
 }

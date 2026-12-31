@@ -41,12 +41,12 @@ actor LedgerKeeper: DayKeeping {
     var standing: DayStanding?
     private var ledger: DestinationLedger?
     private var sessions: DaySessions?
-    private var browsers: Set<SessionID> = []
+    private var edition: BrowserSessions.Edition?
     private var agentsInside = AgentsInside.none
 
     /// One page of the day, and what the feed goes by when it publishes it.
     struct Read: Sendable {
-        var browsers: Set<SessionID> = []
+        var edition: BrowserSessions.Edition?
         let page: NetworkPage
         /// Whether it is the page after "Show all".
         let isOpen: Bool
@@ -57,7 +57,7 @@ actor LedgerKeeper: DayKeeping {
     }
 
     init(source: DaySource, agentsInside: AsksAgentsInside? = nil, context: SentenceContext) {
-        self.source = source
+        self.source = source.separateCursor
         askAgentsInside = agentsInside
         self.context = context
     }
@@ -102,36 +102,25 @@ actor LedgerKeeper: DayKeeping {
     // MARK: - The ledger
 
     func open(_ book: LedgerBook) {
-        browsers = source.browsers.ids
+        edition = source.browsers.edition
         ledger = DestinationLedger(start: book.start)
     }
 
-    func withdraw() {
-        if !source.browsers.ids.isSubset(of: browsers) {
-            letGo()
-        }
-    }
-
     func needsReplay(_: DayTelling) -> Bool {
-        guard !source.browsers.ids.isSubset(of: browsers) else { return false }
-        // Ended connections are already summed by place. Drop the sums before asking again.
-        let all = source.browsers.ids
-        letGo()
-        browsers = all
-        return true
+        edition?.isCurrent != true
     }
 
     func apply(_ told: DayTelling) {
         sessions = told.sessions
         ledger?.hasUnreadable = told.unreadable > 0
-        ledger?.apply(told.hidingPlaces(of: browsers))
+        ledger?.apply(told.hidingPlaces(of: edition?.ids ?? []))
     }
 
     /// Lets go of the ledger, the rows and their places. The rows' numbers go on, so none is given twice.
     func letGo() {
         ledger = nil
         sessions = nil
-        browsers = []
+        edition = nil
         agentsInside = .none
         words.forget()
     }
@@ -149,7 +138,7 @@ actor LedgerKeeper: DayKeeping {
         guard let day = ledger?.day(at: standing.moment, recordingHeld: recording != nil) else { return nil }
         let made = words.card(of: day, agentsInside: agentsInside, isOpen: isOpen, context: context)
         return Read(
-            browsers: browsers, page: NetworkPage(
+            edition: edition, page: NetworkPage(
                 day: LedgerSummary(
                     day,
                     source: standing.existence,

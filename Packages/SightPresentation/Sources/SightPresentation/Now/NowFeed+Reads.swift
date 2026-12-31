@@ -6,36 +6,29 @@ import SightExplain
 import SightUI
 
 extension NowFeed: ActorsPage {
-    /// Only this request can supply the rows if the extra read is still waiting at the deadline.
-    @MainActor
-    final class Answer {
-        var day: AgentsReading?
-    }
-
     func work(at moment: Date) -> (@Sendable () async -> NowWording.Read?)? {
         guard let wording, recording?.keepsRuns != false else { return nil }
-        let given = given
-        let answer = Answer()
+        let given = given(active ?? lastLook.budget)
+        active = given.budget
+        let answer = LookBudget.Answer()
         answered = answer
-        if given.lastLook != nil {
-            given.budget.watch(self)
-        }
+        given.budget.watch(self)
         return { [weak answer] in
-            await wording.read(at: moment, given) { [weak answer] day in
-                answer?.day = day
+            await wording.read(at: moment, given) { [weak answer] rows in
+                answer?.rows = rows
             }
         }
     }
 
     func work(again read: NowWording.Read, at moment: Date) -> (@Sendable () async -> NowWording.Read)? {
         guard let wording else { return nil }
-        let given = given
+        let given = given(read.budget)
         return { await wording.words(again: read, at: moment, given) }
     }
 
-    private var given: NowWording.Given {
+    private func given(_ budget: LookBudget) -> NowWording.Given {
         NowWording.Given(
-            isOffline: isOffline, identities: identities, lastLook: lastLook.moment, budget: lastLook.budget
+            isOffline: isOffline, identities: identities, lastLook: budget.moment, budget: budget
         )
     }
 
@@ -54,18 +47,20 @@ extension NowFeed: ActorsPage {
     /// The numbers of the rows are kept for the next read, and the person has seen as far as this one goes.
     func finished(_ read: NowWording.Read) {
         answered = nil
-        guard read.activity?.validity?.isCurrent != false else {
+        guard read.edition.isCurrent else {
             reads.dayBeganAgain()
             return
         }
         identities = read.identities
         say(read)
-        lastLook.showed(connectionsReadThrough: read.shownThrough, at: read.moment)
+        if read.budget === lastLook.budget {
+            lastLook.showed(connectionsReadThrough: read.shownThrough, at: read.moment)
+        }
     }
 
     /// It is of a read that was shown already, so it is no look of its own.
     func wordedAgain(_ read: NowWording.Read) {
-        guard read.activity?.validity?.isCurrent != false else {
+        guard read.edition.isCurrent else {
             reads.dayBeganAgain()
             return
         }
@@ -73,7 +68,13 @@ extension NowFeed: ActorsPage {
     }
 
     func replaceLines(for budget: LookBudget) {
-        guard lastLook.budget === budget, case let .listed(day) = told.content, day.lines != nil else { return }
+        if let rows = answered?.rows, rows.budget === budget, rows.edition.isCurrent {
+            reads.letGoOfDay()
+            identities = rows.identities
+            say(rows)
+            return
+        }
+        guard told.budget === budget, case let .listed(day) = told.content, day.lines != nil else { return }
         reads.letGoOfDay()
         told.content = .listed(NowDay(actors: day.actors, lines: .tooMuch(at: now()), notice: day.notice))
         say()
@@ -86,15 +87,11 @@ extension NowFeed: ActorsPage {
             say()
             return
         }
-        if let day = answered?.day, let wording, lastLook.budget.stopIfRunning() {
-            let moment = now()
-            var activity = NowActivity(
-                lines: .tooMuch(at: moment), newestNotable: nil, looking: nil,
-                connectionsReadThrough: .unknown(.notReported), worded: 0
-            )
-            activity.browsers = wording.source.activity.wording?.source.browsers.ids ?? []
-            say(wording.words(of: day, activity, at: moment, given))
-            lettingGo = Task { [budget = lastLook.budget] in await budget.discardBooks() }
+        if let rows = answered?.rows, rows.edition.isCurrent {
+            rows.budget.stopIfRunning(atDeadline: true)
+            identities = rows.identities
+            say(rows)
+            lettingGo = Task { [budget = rows.budget] in await budget.discardBooks() }
             return
         }
         NowLog.readDropped()

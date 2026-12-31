@@ -81,7 +81,7 @@ final class DemoAgentsFeeds {
         guard let activity = day.reading.activity else { return nil }
         do {
             let agents = try DemoAgents(scenario: day.session.scenario, activity: activity)
-            return AgentsSource { agents.reading(at: $0) }
+            return AgentsSource(browsers: .sampleDay) { agents.reading(at: $0) }
         } catch {
             SightLog(.app).error("The sample day's agents were refused: Agents, Glance and Now have no source")
             return nil

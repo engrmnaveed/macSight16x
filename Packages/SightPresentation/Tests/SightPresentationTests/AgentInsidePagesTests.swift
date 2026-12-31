@@ -206,7 +206,10 @@ struct AgentInsidePagesTests {
         let whole = try day.whole()
         let wording = { (day: GivenDay) in
             let reading = day.reading
-            return AgentsWording(source: AgentsSource { _ in reading }, context: ActivityDemoTests.context)
+            return AgentsWording(
+                source: AgentsSource(browsers: .sampleDay) { _ in reading },
+                context: ActivityDemoTests.context
+            )
         }
         let before = try #require(await wording(whole).read(
             at: AgentsDay.now, isOffline: false, identities: AgentsIdentities()

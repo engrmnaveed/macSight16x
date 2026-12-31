@@ -15,23 +15,49 @@ import SightExplain
 public struct AgentsSource: Sendable {
     public typealias Session = @Sendable (SessionID, Date) async -> AgentSessionReading?
     let session: Session?
-    private(set) var browsers: BrowserSessions?
+    let browsers: BrowserSessions
 
     /// Everything a page reads, at a moment, or `nil` where that could not be read, which the page says.
-    let reading: @Sendable (Date) async -> AgentsReading?
+    private let read: @Sendable (Date) async -> AgentsReading?
+
+    func reading(_ moment: Date) async -> (day: AgentsReading, edition: BrowserSessions.Edition)? {
+        let start = browsers.edition.day
+        guard let given = await read(moment), browsers.include(given.ledger.browsers, of: start) else { return nil }
+        let edition = browsers.edition
+        guard start == edition.day else { return nil }
+        return (given.masked(with: edition), edition)
+    }
 
     /// Makes a source from a function that reads everything a page needs, as it stood at a moment, or gives `nil`
     /// where it could not.
-    public init(session: Session? = nil, reading: @escaping @Sendable (Date) async -> AgentsReading?) {
+    public init(
+        browsers: BrowserSessions, session: Session? = nil, reading: @escaping @Sendable (Date) async -> AgentsReading?
+    ) {
+        self.browsers = browsers
         self.session = session
-        self.reading = reading
+        read = reading
     }
 
     /// The source of a live day: the one reader the app has of it, for every page that says who runs. Whoever tells a
     /// page that the day began again has told the reader first (`AgentsReader.dayBeganAgain()`), or the page would read
     /// the day before again.
     public init(_ reader: AgentsReader) {
-        self.init(session: { await reader.reading(of: $0, at: $1) }, reading: { await reader.reading(at: $0) })
-        browsers = reader.browsers
+        self.init(
+            browsers: reader.browsers, session: { await reader.reading(of: $0, at: $1) },
+            reading: { await reader.reading(at: $0) }
+        )
+    }
+}
+
+extension AgentsReading {
+    func masked(with edition: BrowserSessions.Edition) -> Self {
+        guard !edition.ids.isSubset(of: ledger.browsers) else { return self }
+        var masked = ledger
+        masked.apply([], treatedAsBrowsers: edition.ids)
+        return Self(
+            ledger: masked, connectionsCountedSince: connectionsCountedSince,
+            connections: connections, closed: closed, sessions: goingOn, possibleAgents: possibleAgents,
+            recognizesBots: recognizesBots, notices: notices
+        )
     }
 }

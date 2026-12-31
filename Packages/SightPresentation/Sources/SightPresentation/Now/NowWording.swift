@@ -16,6 +16,8 @@ struct NowWording: Sendable {
 
     /// One read, and what the feed keeps of it once it is published.
     struct Read: Sendable {
+        let edition: BrowserSessions.Edition
+        let budget: LookBudget
         /// What stands between the status and the vitals.
         let content: NowPage.Content
         /// What the status says of the day, or `nil` where its lines could not be told: the page then shows no agent,
@@ -46,43 +48,41 @@ struct NowWording: Sendable {
     /// The day at a moment, or `nil` where who runs could not be read.
     @concurrent
     func read(
-        at moment: Date, _ given: Given, answered: @MainActor @Sendable (AgentsReading) -> Void = { _ in }
+        at moment: Date, _ given: Given, answered: @Sendable (Read) -> Void = { _ in }
     ) async -> Read? {
         // The agents first: a line has no place of a session that their day treats as a browser's.
-        guard let day = await source.agents.reading(moment) else { return nil }
+        let browsers = source.activity.browsers ?? source.agents.browsers
+        let start = browsers.edition.day
+        guard let (day, _) = await source.agents.reading(moment),
+              browsers.include(day.ledger.browsers, of: start) else { return nil }
+        let edition = browsers.edition
+        guard start == edition.day else { return nil }
         if recording != nil {
-            return words(of: day.runsOnly, nil, at: moment, given)
+            return words(of: day.runsOnly, nil, at: moment, given, edition)
         }
-        await answered(day)
+        answered(words(of: day, .tooMuch(at: moment), at: moment, given, edition))
+        guard !Task.isCancelled, browsers.edition.day == start else { return nil }
         let activity = await source.activity.newestLines(
             through: moment, lastLook: given.lastLook, agents: day.ledger, since: source.sinceLook,
-            budget: given.budget
+            budget: given.budget, browserDay: start
         )
-        return words(of: day, activity, at: moment, given)
+        guard !Task.isCancelled, browsers.edition.day == start else { return nil }
+        return words(of: day, activity, at: moment, given, activity?.validity ?? edition)
     }
 
     /// A read worded again at a later moment, as a day that was read less far than that. It reads nothing.
     @concurrent
     func words(again read: Read, at moment: Date, _ given: Given) async -> Read {
-        words(of: read.day, read.activity, at: moment, given)
+        words(of: read.day, read.activity, at: moment, given, read.edition)
     }
 
     func words(
         of reading: AgentsReading,
         _ activity: NowActivity?,
         at moment: Date,
-        _ given: Given
+        _ given: Given, _ edition: BrowserSessions.Edition
     ) -> Read {
-        var reading = reading
-        if let browsers = activity?.browsers, !browsers.isEmpty {
-            var ledger = reading.ledger
-            ledger.apply([], treatedAsBrowsers: browsers)
-            reading = AgentsReading(
-                ledger: ledger, connectionsCountedSince: reading.connectionsCountedSince,
-                connections: reading.connections, closed: reading.closed, sessions: reading.goingOn,
-                possibleAgents: reading.possibleAgents, recognizesBots: reading.recognizesBots, notices: reading.notices
-            )
-        }
+        let reading = reading.masked(with: edition)
         let day = ActorsDay(reading, at: moment, identities: given.identities)
         // A line's time is shown against the moment of the page, and one of the day before is none of today's.
         let lines = activity?.lines?.asOf(moment, calendar: source.context.formatter.calendar)
@@ -91,6 +91,7 @@ struct NowWording: Sendable {
         // the agents, that is what the page and the status go by.
         let untold = day.notice == nil && day.listed.closed == nil ? activity?.notice : nil
         return Read(
+            edition: edition, budget: given.budget,
             content: untold.map { .unavailable($0.inOneLine) }
                 ?? content(day, lines: lines, looking: activity?.looking, isOffline: given.isOffline),
             header: untold == nil && recording == nil ? day.header : nil,

@@ -6,35 +6,49 @@ import SightExplain
 /// The source may ignore cancellation. Only its cursor and the request go into that task.
 /// Ending a book releases the waiting reader without waiting for the source to come back.
 actor LookParts {
-    private var ended = false
-    private var pending: [UUID: AsyncStream<DayTelling>.Continuation] = [:]
+    let id = UUID()
+    private var ended: Task<Void, Never>?
+    private var pending: [UUID: () -> Void] = [:]
 
-    func end() {
-        ended = true
-        for reply in pending.values {
-            reply.finish()
+    func end(_ stored: StoredDays?, budget: LookBudget) async {
+        if ended == nil {
+            for cancel in pending.values {
+                cancel()
+            }
+            pending = [:]
+            ended = Task {
+                await stored?.forget(positionsOf: id)
+                budget.release(self)
+            }
         }
-        pending = [:]
+        await ended?.value
     }
 
     func read(_ source: DaySource, from position: LedgerPosition?, at moment: Date) async throws -> DayTelling {
-        guard !ended, !Task.isCancelled else { throw CancellationError() }
+        guard ended == nil, !Task.isCancelled else { throw CancellationError() }
         let id = UUID()
         let (answers, reply) = AsyncStream<DayTelling>.makeStream()
-        pending[id] = reply
         let task = Task {
             if let answer = try? await source.tell(from: position, at: moment) {
                 reply.yield(answer)
             }
             reply.finish()
         }
+        pending[id] = {
+            task.cancel()
+            reply.finish()
+        }
         defer {
             pending[id] = nil
             task.cancel()
         }
-        for await answer in answers where !ended && !Task.isCancelled {
-            return answer
+        return try await withTaskCancellationHandler {
+            for await answer in answers where ended == nil && !Task.isCancelled {
+                return answer
+            }
+            throw CancellationError()
+        } onCancel: {
+            task.cancel()
         }
-        throw CancellationError()
     }
 }

@@ -40,13 +40,9 @@ public final class NetworkFeed {
 
     /// What the Network section shows: `nil` before the first page, `.unavailable` with no source, while the source has
     /// no past connections to give and after a read that did not answer, and else the day (`NetworkPage`).
-    private var shown: NetworkPage?
-    @ObservationIgnored private var masked: Set<SessionID> = []
+    private var shown: Masked<NetworkPage>
     public var page: NetworkPage? {
-        if case .list = shown, let source, !source.keeper.source.browsers.ids.isSubset(of: masked) {
-            return nil
-        }
-        return shown
+        shown.current ?? recording.map { .unavailable(NetworkUnavailable(title: $0.title, detail: $0.detail)) }
     }
 
     @ObservationIgnored private var recording: RecordingNotice?
@@ -177,12 +173,13 @@ public final class NetworkFeed {
         self.loading = loading
         self.connectivity = connectivity
         self.now = now
-        shown = source == nil ? .unavailable(NetworkUnavailable(.notVisibleYet)) : nil
-        source?.keeper.source.browsers.watch(self) { @MainActor feed in
-            if feed.page == nil {
-                feed.publish(nil)
+        shown = Masked(source == nil ? .unavailable(NetworkUnavailable(.notVisibleYet)) : nil)
+        source?.keeper.source.browsers.watch(self) { feed in
+            guard feed.shown.edition?.isCurrent == false else { return }
+            feed.publish(nil)
+            if feed.source?.reads.isOut == false {
+                feed.refresh()
             }
-            await feed.keeper?.withdraw()
         }
     }
 
@@ -197,7 +194,7 @@ public final class NetworkFeed {
         }
         if hasGivenUp, !isClosed {
             hasGivenUp = false
-            self.shown = nil
+            publish(nil)
         }
         read()
     }
@@ -270,20 +267,16 @@ public final class NetworkFeed {
         } else {
             remake()
         }
-        if reads.takeNewer() {
+        if reads.takeNewer() || result.edition?.isCurrent == false {
             read()
         }
     }
 
     /// Publishes a page the keeper made, unless it was made for the other choice or before the one shown.
     func show(_ made: LedgerKeeper.Read) {
-        guard made.isOpen == isOpen, made.number > lastShown else { return }
-        if case .list = made.page, source?.keeper.source.browsers.ids.isSubset(of: made.browsers) == false {
-            return
-        }
-        masked = made.browsers
+        guard made.isOpen == isOpen, made.number > lastShown, made.edition?.isCurrent != false else { return }
         lastShown = made.number
-        publish(made.page)
+        publish(made.page, made.edition)
     }
 }
 
@@ -388,11 +381,11 @@ private extension NetworkFeed {
         publish(.unavailable(NetworkUnavailable(.notRead)))
     }
 
-    func publish(_ new: NetworkPage?) {
+    func publish(_ new: NetworkPage?, _ edition: BrowserSessions.Edition? = nil) {
         let fallback = recording.map { NetworkPage.unavailable(NetworkUnavailable(title: $0.title, detail: $0.detail)) }
         let new = hasGivenUp ? fallback ?? new : new ?? fallback
-        if new != shown {
-            shown = new
+        if new != shown.current || shown.edition?.isCurrent == false {
+            shown = Masked(new, edition)
             published += 1
         }
     }

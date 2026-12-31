@@ -40,6 +40,7 @@ extension DaySource {
         _ tell: @escaping @Sendable (LedgerPosition?, Date) async throws -> DayTelling
     ) -> DaySource {
         DaySource(
+            browsers: .sampleDay,
             coverage: coverage,
             tell: tell,
             state: { ObserverState(.observing, since: nil, processesNotRead: .known(0)) }
