@@ -24,16 +24,7 @@ struct SessionFillTests {
 
         /// How many pixels of a part are a color, within 3 of 255 on every channel.
         func count(_ name: String, of color: [Int]) throws -> Int {
-            let rect = try part(name)
-            var count = 0
-            for row in max(0, Int(rect.minY * 2)) ..< min(pixels.height, Int(rect.maxY * 2)) {
-                for column in max(0, Int(rect.minX * 2)) ..< min(pixels.width, Int(rect.maxX * 2)) {
-                    let start = (row * pixels.width + column) * 4
-                    let isColor = (0 ..< 3).allSatisfy { abs(Int(pixels.bytes[start + $0]) - color[$0]) <= 3 }
-                    count += isColor ? 1 : 0
-                }
-            }
-            return count
+            try pixels.count(in: part(name), of: color, tolerance: 3)
         }
     }
 

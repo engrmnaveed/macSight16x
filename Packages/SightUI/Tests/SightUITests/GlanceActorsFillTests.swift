@@ -23,14 +23,7 @@ struct GlanceActorsFillTests {
 
         /// How many pixels of a rectangle are a color, within 2 of 255 on every channel.
         func count(_ rect: CGRect, of color: [Int]) -> Int {
-            let rows = max(0, Int(rect.minY * 2)) ..< min(pixels.height, Int(rect.maxY * 2))
-            let columns = max(0, Int(rect.minX * 2)) ..< min(pixels.width, Int(rect.maxX * 2))
-            return rows.reduce(0) { sum, row in
-                sum + columns.count { column in
-                    let start = (row * pixels.width + column) * 4
-                    return (0 ..< 3).allSatisfy { abs(Int(pixels.bytes[start + $0]) - color[$0]) <= 2 }
-                }
-            }
+            pixels.count(in: rect, of: color)
         }
     }
 

@@ -35,17 +35,7 @@ struct AgentsFillTests {
 
     /// Whether any pixel of a rectangle (in points) is a color, within a tolerance on every channel.
     static func contains(_ pixels: Pixels, in rect: CGRect, _ color: [Int], tolerance: Int = 3) -> Bool {
-        for row in Int(rect.minY * 2) ..< Int(rect.maxY * 2) {
-            for column in Int(rect.minX * 2) ..< Int(rect.maxX * 2) {
-                guard let pixel = pixels[column, row] else {
-                    continue
-                }
-                if zip(pixel.prefix(3), color).allSatisfy({ abs($0 - $1) <= tolerance }) {
-                    return true
-                }
-            }
-        }
-        return false
+        pixels.count(in: rect, of: color, tolerance: tolerance) > 0
     }
 
     // MARK: The card

@@ -158,6 +158,37 @@ struct PictureComparisonTests {
         }
     }
 
+    /// What the fill tests ask of a picture (`Pixels.count(in:of:tolerance:)`), against each of its pixels judged by
+    /// itself: in the whole picture, in parts of it, and past its edges. Two of the rows are all one color, but for a
+    /// pixel that is one step off and one that differs in its alpha alone.
+    @Test(arguments: [0, 1, 3, 12])
+    func `a color is counted to the pixel, inside the rectangle and the picture`(tolerance: Int) throws {
+        var picture = Picture()
+        for index in Picture.width * 4 * 4 ..< Picture.width * 6 * 4 {
+            picture.bytes[index] = picture.bytes[Picture.width * 4 * 4 + index % 4]
+        }
+        picture = picture.moving(6, 4, by: 1).moving(3, 5, channel: 3, by: -4)
+        let pixels = try #require(Pixels(picture.image()))
+        let parts = [
+            CGRect(x: 0, y: 0, width: 4.5, height: 3.5), CGRect(x: 1, y: 1, width: 2.5, height: 1.5),
+            CGRect(x: 1.5, y: 2, width: 0.5, height: 0.5), CGRect(x: 2, y: 2, width: 0, height: 1),
+            CGRect(x: -3, y: -3, width: 20, height: 20), CGRect(x: 3, y: 2, width: 9, height: 9),
+        ]
+        for part in parts {
+            for color in [[96, 120, 152, 255], [97, 120, 152, 255], [60, 100, 180, 255], [90, 118, 158, 255]] {
+                let expected = (Int(part.minY * 2) ..< Int(part.maxY * 2)).reduce(0) { sum, row in
+                    sum + (Int(part.minX * 2) ..< Int(part.maxX * 2)).count { column in
+                        guard let pixel = pixels[column, row] else { return false }
+                        return zip(pixel.prefix(3), color).allSatisfy { abs($0 - $1) <= tolerance }
+                    }
+                }
+                #expect(pixels.count(in: part, of: color, tolerance: tolerance) == expected, "\(color) in \(part)")
+            }
+        }
+        // Two rows of nine, less the pixel that is one step off.
+        #expect(pixels.count(in: parts[0], of: [96, 120, 152, 255], tolerance: 0) == 17)
+    }
+
     @Test
     func `another size never passes, even with as many pixels or the same rows`() throws {
         let picture = Picture()
