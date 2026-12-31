@@ -33,6 +33,7 @@ actor LedgerKeeper: DayKeeping {
     private let context: SentenceContext
     private var words = NetworkCardWords()
     private var isOffline = false
+    private var recording: RecordingNotice?
     private var pages: UInt64 = 0
 
     // The day, as `DayKeeping` has it told.
@@ -69,6 +70,7 @@ actor LedgerKeeper: DayKeeping {
         isOpen: Bool = false,
         isOffline: Bool = false,
         of day: Int = 0,
+        recording: RecordingNotice? = nil,
         moved: @Sendable () async -> Void = {}
     ) async -> Read? {
         guard begin(day), var standing = await catchUp(at: moment, moved: moved) else { return nil }
@@ -80,6 +82,7 @@ actor LedgerKeeper: DayKeeping {
             (standing, agentsInside) = (now, inside)
         }
         self.isOffline = isOffline
+        self.recording = recording
         return read(of: standing, isOpen: isOpen)
     }
 
@@ -134,7 +137,7 @@ actor LedgerKeeper: DayKeeping {
             let notice = LedgerNotice(closed, formatter: context.formatter)
             return Read(page: .unavailable(NetworkUnavailable(notice)), isOpen: isOpen, number: pages, worded: 0)
         }
-        guard let day = ledger?.day(at: standing.moment) else { return nil }
+        guard let day = ledger?.day(at: standing.moment, recordingHeld: recording != nil) else { return nil }
         let made = words.card(of: day, agentsInside: agentsInside, isOpen: isOpen, context: context)
         return Read(
             page: NetworkPage(
@@ -145,6 +148,7 @@ actor LedgerKeeper: DayKeeping {
                     context: context
                 ),
                 card: made.card,
+                recording: recording,
                 fold: made.fold,
                 notListed: made.notListed,
                 isOffline: isOffline,

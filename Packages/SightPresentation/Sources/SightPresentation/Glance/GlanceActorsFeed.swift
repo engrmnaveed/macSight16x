@@ -51,6 +51,7 @@ public final class GlanceActorsFeed {
     /// is asked for once, when the strip first shows, so that nothing is read of a day nobody looks at.
     @ObservationIgnored private var source: (@MainActor () -> Source?)?
     @ObservationIgnored private var wording: GlanceActorsWording?
+    @ObservationIgnored private var recording: RecordingNotice?
     @ObservationIgnored private let now: @Sendable () -> Date
 
     /// The heading of the kind of day that was read last, which the rows that load have too.
@@ -162,9 +163,17 @@ public extension GlanceActorsFeed {
 
     func stopDay() {
         close()
+        recording = nil
         dayBeganAgain()
         source = nil
         wording = nil
+    }
+
+    func recordingChanged(_ notice: RecordingNotice?) {
+        guard notice != recording else { return }
+        recording = notice
+        wording?.recording = notice
+        dayBeganAgain()
     }
 }
 
@@ -181,9 +190,11 @@ extension GlanceActorsFeed {
     func show(_ connectivity: NetworkConnectivity?) {
         if let source {
             self.source = nil
-            wording = source().map { GlanceActorsWording(source: $0.agents, context: $0.context) }
+            wording = source().map {
+                GlanceActorsWording(source: $0.agents, context: $0.context, recording: recording)
+            }
             if wording == nil {
-                actors = Self.notVisible
+                actors = recording.map { .unavailable($0.line) } ?? Self.notVisible
             }
         }
         let wasOffline = isOffline
@@ -212,7 +223,7 @@ extension GlanceActorsFeed {
 
 extension GlanceActorsFeed: ActorsPage {
     func work(at moment: Date) -> (@Sendable () async -> GlanceActorsWording.Read?)? {
-        guard let wording else { return nil }
+        guard let wording, recording?.keepsRuns != false else { return nil }
         let (row, isOffline, identities) = (wantedRow, isOffline, identities)
         return {
             await wording.read(at: moment, isOffline: isOffline, opening: row, identities: identities)
@@ -236,8 +247,8 @@ extension GlanceActorsFeed: ActorsPage {
 
     /// Lets go of what was shown, rows and header. The part the person opened stays asked for.
     func load() {
-        guard wording != nil else { return }
-        actors = .loading(heading)
+        actors = recording.map { .unavailable($0.line) }
+            ?? (wording == nil && source == nil ? Self.notVisible : .loading(heading))
         header = nil
         opened = nil
     }
@@ -255,7 +266,7 @@ extension GlanceActorsFeed: ActorsPage {
         SightLog(.presentation).error("Glance's agents: a read gave nothing in time")
         header = nil
         opened = nil
-        publish(.unavailable(GlanceNotice.notRead.text.text))
+        publish(.unavailable(recording?.line ?? GlanceNotice.notRead.text.text))
         onRead?()
     }
 
@@ -267,7 +278,7 @@ extension GlanceActorsFeed: ActorsPage {
 
     /// Shows the words of a read, its rows and its header in one turn.
     private func say(_ read: GlanceActorsWording.Read) {
-        header = read.header
+        header = recording == nil ? read.header : nil
         opened = read.opened
         if case let .listed(list) = read.actors {
             heading = list.heading.ofNow

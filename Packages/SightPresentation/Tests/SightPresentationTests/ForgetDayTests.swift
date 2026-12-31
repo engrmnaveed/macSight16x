@@ -79,7 +79,9 @@ struct ForgetDayTests {
             glance.dayBeganAgain()
             stage.feed.dayBeganAgain()
         }
-        for _ in 0 ..< 3 { await gate.letOneThrough() }
+        for _ in 0 ..< 3 {
+            await gate.letOneThrough()
+        }
         await feed.settle()
         await glance.settle()
         await stage.settle()

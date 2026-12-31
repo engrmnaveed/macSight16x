@@ -8,7 +8,7 @@ import Synchronization
 /// One allowance for the extra book, including dropped reads and reads in a later window.
 /// Work is cumulative. Space is charged for the book in hand and both saved source positions.
 final class LookBudget: Sendable {
-    private struct Used {
+    struct Used {
         var time = Duration.zero
         var inputs = 0
         var bytes = 0
@@ -22,8 +22,13 @@ final class LookBudget: Sendable {
     }
 
     private let used = Mutex(Used())
-    var exhausted: Bool { used.withLock { $0.exhausted } }
-    var measured: (Duration, Int, Int) { used.withLock { ($0.time, $0.inputs, $0.bytes + $0.source) } }
+    var exhausted: Bool {
+        used.withLock { $0.exhausted }
+    }
+
+    var measured: Used {
+        used.withLock { $0 }
+    }
 
     func use(_ time: Duration) {
         used.withLock { $0.time += time }
@@ -43,7 +48,9 @@ final class LookBudget: Sendable {
     /// The page's own deadline can expire first, while this read waits for a source.
     func stopIfRunning() -> Bool {
         used.withLock {
-            if $0.running { $0.stopped = true }
+            if $0.running {
+                $0.stopped = true
+            }
             return $0.stopped
         }
     }
@@ -64,7 +71,7 @@ final class LookBudget: Sendable {
         guard !exhausted else { return nil }
         let (answers, reply) = AsyncStream<Value>.makeStream()
         let task = Task {
-            reply.yield(await work())
+            await reply.yield(work())
             reply.finish()
         }
         let limit = Task {
@@ -76,7 +83,9 @@ final class LookBudget: Sendable {
             task.cancel()
             limit.cancel()
         }
-        for await answer in answers { return answer }
+        for await answer in answers {
+            return answer
+        }
         return nil
     }
 }
@@ -99,14 +108,18 @@ extension DaySource {
                         continue
                     }
                     bytes += connections.insert(record.id.rawValue).inserted ? 6144 : 128
-                    if case let .observed(name) = record.subject.name { bytes += name.untrusted.utf8.count * 4 }
-                    if case let .named(tool) = record.tool { bytes += tool.untrusted.utf8.count * 4 }
+                    if case let .observed(name) = record.subject.name {
+                        bytes += name.untrusted.utf8.count * 4
+                    }
+                    if case let .named(tool) = record.tool {
+                        bytes += tool.untrusted.utf8.count * 4
+                    }
                 case .gap, .lookedOnly: bytes += 1024
                 case .watermark: break
                 }
             }
-            guard budget.take(
-                inputs: inputs.count, bytes: bytes, source: await stored?.retainedBytes ?? 0,
+            guard await budget.take(
+                inputs: inputs.count, bytes: bytes, source: stored?.retainedBytes ?? 0,
                 startsBook: told.inputs.follows == nil
             ) else { throw CancellationError() }
             return told

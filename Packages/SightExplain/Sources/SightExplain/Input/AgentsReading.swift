@@ -121,6 +121,13 @@ public struct AgentsReading: Sendable {
         connections.knowledge(of: day)
     }
 
+    public var runsOnly: AgentsReading {
+        AgentsReading(
+            ledger: ledger.withoutConnections, connectionsCountedSince: connectionsCountedSince,
+            connections: .notWatched, closed: closed, sessions: goingOn, recognizesBots: recognizesBots
+        )
+    }
+
     /// Whether Sight treats the program of an agent's or a bot's session as a browser, so that no place of the session
     /// is kept.
     public func isTreatedAsBrowser(_ subject: Subject) -> Bool {

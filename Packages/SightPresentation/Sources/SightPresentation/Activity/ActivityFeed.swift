@@ -39,6 +39,17 @@ public final class ActivityFeed {
     /// What the Activity section shows: `nil` before the first timeline, `.unavailable` with no source, while the
     /// source has no past connections to give and after a read that did not answer.
     public private(set) var page: ActivityPage?
+    @ObservationIgnored private var recording: RecordingNotice?
+
+    public func recordingChanged(_ notice: RecordingNotice?) {
+        guard !isClosed, recording != notice else { return }
+        recording = notice
+        guard source != nil else {
+            publish(notice == nil ? ActivityPage(.notVisibleYet) : nil)
+            return
+        }
+        dayBeganAgain()
+    }
 
     /// Whether Activity can be seen, as the window last said.
     public private(set) var isShown = false
@@ -209,6 +220,7 @@ public final class ActivityFeed {
 
     public func stopDay() {
         close()
+        recording = nil
         beginAgain()
         source = nil
     }
@@ -269,7 +281,8 @@ private extension ActivityFeed {
     }
 
     func read() {
-        guard let source, !isClosed else { return }
+        guard let source, !isClosed, recording?.keepsLists != false else { return }
+        let recording = recording
         let moment = now()
         if source.reads.isAnotherDate(moment) {
             beginAgain()
@@ -280,7 +293,7 @@ private extension ActivityFeed {
             let isOffline = await connectivity?.isOffline(moment) ?? false
             guard self != nil, reads.begin(request) else { return }
             let result = await wording.read(
-                at: moment, depth: depth, isOffline: isOffline, showing: showing, of: day
+                at: moment, depth: depth, isOffline: isOffline, showing: showing, of: day, recording: recording
             ) {
                 await reads.moved(request)
             }
@@ -321,6 +334,8 @@ private extension ActivityFeed {
     }
 
     func publish(_ new: ActivityPage?) {
+        let fallback = recording.map { ActivityPage.unavailable($0.line) }
+        let new = hasGivenUp ? fallback ?? new : new ?? fallback
         if new != page {
             page = new
             published += 1

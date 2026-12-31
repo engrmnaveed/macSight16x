@@ -28,18 +28,11 @@ enum LedgerNoticeKey: WordsKey {
     case notCleared
     /// "Sight couldn't open its stored data." Proposal: the store did not open at this start.
     case storeNotOpened
-    /// "It tries again the next time it starts. Until then, no connections are recorded." Proposal.
+    /// "Sight isn't adding to the record, but vitals are still live." Proposal.
     case nothingRecorded
-    /// "Sight saw too much activity to sum up here." Proposal for Now.
-    case tooMuchActivity
 
     func resource(_ first: String, _: String, _: String, _: String) -> LocalizedStringResource {
         switch self {
-        case .tooMuchActivity:
-            LocalizedStringResource(
-                "Sight saw too much activity to sum up here.",
-                comment: "Under Since you last looked, in place of the lines."
-            )
         case .connectionsNotVisible:
             LocalizedStringResource(
                 "Connections aren't visible yet.",
@@ -85,7 +78,7 @@ enum LedgerNoticeKey: WordsKey {
             )
         case .nothingRecorded:
             LocalizedStringResource(
-                "It tries again the next time it starts. Until then, no connections are recorded.",
+                "Sight isn't adding to the record, but vitals are still live.",
                 comment: "Under 'Sight couldn't open its stored data.' 'It' is Sight."
             )
         }

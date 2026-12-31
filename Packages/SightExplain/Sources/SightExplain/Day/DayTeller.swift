@@ -9,20 +9,9 @@ import SightNet
 /// (`FlowDayPart`) and gives the inputs the pages are made from, in the order the pages need them, each change once
 /// (`LedgerInputs`).
 ///
-/// **A connection is told of twice.** First as it was first seen, at its place in time, and then as it stands, at its
-/// latest sighting or its end. A day that is told at once then reads as one that was told minute by minute, but for
-/// what was known only after it was told (store.md §15.12).
-///
-/// **In order, and never past what was read.** The store gives connections by when they were first seen, or by when
-/// they changed, and the pages want them by their latest moment. So a connection waits here until everything before
-/// that moment is known: until the parts have come past it, and the day was read through it.
-///
-/// **Nothing can be taken back.** When the store no longer has what was told, `take(_:)` gives `nil`, and the day is to
-/// be told again from its start, by another teller. That is so when a run, a gap or a connection has other times than
-/// it was told of with, when something new lies before what was told, when one that was told whole has changed, when a
-/// run or a connection that was told as going on was over before the day, and when where a connection went was told of
-/// and may not be any more.
-///
+/// First tell each connection as first seen, then at its latest sighting or end. Wait until all earlier moments
+/// are known, even across parts and revisions. Where a connection, gap or run now contradicts a telling, or a
+/// place must no longer be told, return `nil` so another teller starts over.
 /// Every time in here is the store's, as it is stored. What is told has the times of the Mac's clock (`DayClock`).
 struct DayTeller {
     /// Something the store gave, for one book.

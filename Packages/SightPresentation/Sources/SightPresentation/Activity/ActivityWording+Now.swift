@@ -62,7 +62,9 @@ extension ActivityWording {
                 after = try await readNewer(standing, look: lastLook, source: source, budget: budget)
             }
             if budget.exhausted {
-                if allowance?.budget === budget { sinceLook = nil }
+                if allowance?.budget === budget {
+                    sinceLook = nil
+                }
                 await source.stored?.forget()
                 guard day == self.day, !Task.isCancelled else { throw DayNotTold(notice: .notRead) }
                 return NowActivity(
@@ -116,13 +118,17 @@ extension ActivityWording {
         let answer = await budget.read {
             await keeper.answer(at: standing.moment, without: first)
         }
-        if budget.exhausted { return nil }
+        if budget.exhausted {
+            return nil
+        }
         guard let answer else { throw DayNotTold(notice: .notRead) }
         var result = try answer.get()
         while true {
             guard !Task.isCancelled, day == self.day, self.standing?.position.book == standing.position.book,
                   let current = book?.browsers else { throw DayNotTold(notice: .notRead) }
-            if current == browsers { break }
+            if current == browsers {
+                break
+            }
             browsers = current
             let start = ContinuousClock.now
             result = try await keeper.word(at: standing.moment, without: browsers)

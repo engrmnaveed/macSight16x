@@ -69,7 +69,9 @@ public struct NowLines: Sendable, Hashable {
     /// The same lines as they are shown at a later moment, or `nil` where none of them is of today any more. Nothing is
     /// picked again: what was not among them then is not now.
     public func asOf(_ moment: Date, calendar: Calendar) -> NowLines? {
-        if let unavailable { return NowLines(unavailable: unavailable, at: moment) }
+        if let unavailable {
+            return NowLines(unavailable: unavailable, at: moment)
+        }
         let midnight = calendar.startOfDay(for: moment)
         let today = entries.filter { $0.time >= midnight }
         return today.isEmpty ? nil : NowLines(heading: heading, entries: today, now: moment)

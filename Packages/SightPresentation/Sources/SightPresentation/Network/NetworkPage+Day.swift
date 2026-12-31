@@ -16,12 +16,13 @@ extension NetworkPage {
     init(
         day: LedgerSummary?,
         card: NetworkList.Card,
+        recording: RecordingNotice? = nil,
         fold: NetworkFold?,
         notListed: [String],
         isOffline: Bool,
         covers: ProcessList.Scope? = nil
     ) {
-        let notes = day?.notes.map(\.text) ?? []
+        let notes = [recording?.line].compactMap(\.self) + (day?.notes.map(\.text) ?? [])
         if !card.isEmpty || !notListed.isEmpty {
             self = .list(NetworkList(
                 headline: day?.headline?.text,
@@ -34,6 +35,8 @@ extension NetworkPage {
                 covers: covers,
                 isOffline: isOffline
             ))
+        } else if let recording {
+            self = .unavailable(NetworkUnavailable(title: recording.title, detail: recording.detail))
         } else if let headline = day?.headline {
             self = .empty(NetworkEmpty(
                 title: headline.text, detail: day?.closing?.text, notes: notes, covers: covers, isOffline: isOffline

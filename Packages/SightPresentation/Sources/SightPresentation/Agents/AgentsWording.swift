@@ -32,8 +32,11 @@ struct AgentsWording: Sendable {
     /// The page at a moment, with whether the Mac was offline then, or `nil` where the source could not be read.
     /// `identities` are those of the read published last, so that a row on both pages is one row.
     @concurrent
-    func read(at moment: Date, isOffline: Bool, identities: AgentsIdentities) async -> Read? {
-        guard let reading = await source.reading(moment) else { return nil }
+    func read(
+        at moment: Date, isOffline: Bool, identities: AgentsIdentities, recording: RecordingNotice? = nil
+    ) async -> Read? {
+        guard let given = await source.reading(moment) else { return nil }
+        let reading = recording == nil ? given : given.runsOnly
         var identities = identities
         let day = ListedDay(reading, at: moment)
         let today = day.today
@@ -64,17 +67,15 @@ struct AgentsWording: Sendable {
         let maker = AgentsPageMaker(
             rows: rows,
             possible: possible,
-            marked: marked,
-            apps: apps,
-            appsSummary: today.appsSummary,
-            macOS: today.macOS,
+            marked: marked, apps: apps, appsSummary: today.appsSummary, macOS: today.macOS,
             notices: reading.notices(context.formatter),
             recognizesBots: reading.recognizesBots,
             leftOut: day.refused,
             lacks: Sentence.connectionsLacking(day, context: context),
             now: day.now,
             isOffline: isOffline,
-            context: context
+            context: context,
+            warning: recording?.underRows(reading.goingOn, context.formatter)
         )
         return Read(
             page: maker.page(),

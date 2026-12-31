@@ -190,8 +190,7 @@ struct WhoRunsNotKnownTests {
     /// With nobody running either, the reason stands alone: nobody can know that nothing was online.
     @Test func `with nobody running such a day is no empty day`() async throws {
         let day = Self.nobody().closed(.notOpened)
-        let why = "Sight couldn't open its stored data. It tries again the next time it starts. "
-            + "Until then, no connections are recorded."
+        let why = "Sight couldn't open its stored data. Sight isn't adding to the record, but vitals are still live."
         let glance = try await GlanceDay.list(GlanceDay.read(day).actors)
         #expect(glance.rows.isEmpty && glance.notice == why)
         let list = try await AgentsDay.list(AgentsDay.page(day.reading))

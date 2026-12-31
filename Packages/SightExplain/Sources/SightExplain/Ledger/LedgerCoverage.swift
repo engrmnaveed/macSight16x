@@ -65,6 +65,7 @@ public struct LedgerCoverage: Sendable, Equatable {
     /// Whether some of what is stored of the day could not be read (`DestinationLedger.hasUnreadable`), so that there
     /// may have been more connections than the ledger was told of.
     public let hasUnreadable: Bool
+    var recordingHeld = false
 
     /// Makes the coverage of a day.
     public init(
@@ -115,7 +116,8 @@ public struct LedgerCoverage: Sendable, Equatable {
     /// could not follow, and what is stored and could not be read.
     public var mayHaveMissed: Bool {
         // The ledger asked the time of each sighting as it came, and keeps only the answer.
-        gapsLeftOut > 0 || looksLeftOut > 0 || notFollowed > 0 || hasUnreadable || hasSightings || isBehind
+        recordingHeld || gapsLeftOut > 0 || looksLeftOut > 0 || notFollowed > 0
+            || hasUnreadable || hasSightings || isBehind
             || time.mayHaveMissed(gaps: gaps, looks: looks, sightings: [])
     }
 

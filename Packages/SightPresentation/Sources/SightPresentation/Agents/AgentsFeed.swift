@@ -39,6 +39,17 @@ public final class AgentsFeed {
     /// What the Agents section shows: `nil` before the first page, `.unavailable` with no source and after a read that
     /// did not answer.
     public private(set) var page: AgentsPage?
+    @ObservationIgnored private var recording: RecordingNotice?
+
+    public func recordingChanged(_ notice: RecordingNotice?) {
+        guard !isClosed, recording != notice else { return }
+        recording = notice
+        guard source != nil else {
+            publish(notice == nil ? .unavailable(AgentsUnavailable(.notVisibleYet)) : nil)
+            return
+        }
+        dayBeganAgain()
+    }
 
     /// Whether Agents can be seen, as the window last said.
     public private(set) var isShown = false
@@ -201,6 +212,7 @@ public extension AgentsFeed {
 
     func stopDay() {
         close()
+        recording = nil
         beginAgain()
         source = nil
     }
@@ -267,7 +279,8 @@ private extension AgentsFeed {
     }
 
     func read() {
-        guard let source, !isClosed else { return }
+        guard let source, !isClosed, recording?.keepsRuns != false else { return }
+        let recording = recording
         let moment = now()
         if source.reads.isAnotherDate(moment) {
             beginAgain()
@@ -276,7 +289,9 @@ private extension AgentsFeed {
         reads.ask(at: moment) { [weak self] request in
             let isOffline = await connectivity?.isOffline(moment) ?? false
             guard self != nil, reads.begin(request) else { return }
-            let result = await wording.read(at: moment, isOffline: isOffline, identities: identities)
+            let result = await wording.read(
+                at: moment, isOffline: isOffline, identities: identities, recording: recording
+            )
             self?.finish(result, request: request)
         } isLate: { [weak self] request in
             self?.giveUp(request, "Agents list: a read did not answer in time and was dropped")
@@ -313,6 +328,8 @@ private extension AgentsFeed {
     }
 
     func publish(_ new: AgentsPage?) {
+        let fallback = recording.map { AgentsPage.unavailable(AgentsUnavailable(title: $0.title, detail: $0.detail)) }
+        let new = hasGivenUp ? fallback ?? new : new ?? fallback
         if new != page {
             page = new
             published += 1
