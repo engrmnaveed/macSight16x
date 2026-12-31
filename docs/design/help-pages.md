@@ -1,6 +1,6 @@
 # The help pages
 
-What 16x Sight says in its help (M6-04), word for word. The pages are part of the app, so reading them needs no network. The words are proposals for the copy guide. The window that shows them is built, and nothing in the app opens it yet.
+What 16x Sight says in its help (M6-04), word for word. The pages are part of the app, so reading them needs no network. The words are proposals for the copy guide. “16x Sight Help” in the Help menu (Command-?) and in the menu bar item's menu opens the same window.
 
 The second part of this document is what the code has: `HelpDocumentTests` compares the two, so a sentence is changed in the code and here together. How the pages are made, and where each number in them comes from, is in [views.md](../engineering/views.md) §21.
 
@@ -12,6 +12,7 @@ The second part of this document is what the code has: `HelpDocumentTests` compa
 | now | The section Now in the window |
 | first run | The first run's window, with the switch for updates |
 | updates | An address to ask for updates, which only a release has. A copy built from source has none |
+| in place | The release runs where it can be updated. Until it is moved there, the page gives the same instruction as Settings and names what a check sends without giving a schedule |
 | proxies and VPNs | A trial, on a Mac, of what a look shows of a proxy and of a VPN ([sampling.md](../engineering/connections/sampling.md) §8). Until then no copy says it |
 | privacy and data | The tab of that name in Settings |
 | uninstall | The uninstall, in Settings, under Advanced |
@@ -226,15 +227,15 @@ Sight never sends what it records.
 
 #### A check for updates
 
-Once a day. A check says which version of Sight you have, and nothing else about this Mac. The server also sees your internet address, as any server does. [updates]
+Once a day. A check says which version of Sight you have, and nothing else about this Mac. The server also sees your internet address, as any server does. [updates, in place]
 
 It also sees when a check came, and can tell roughly which version of macOS you have. [updates]
 
-The check goes to {the update address}. [updates]
+The check goes to {the update address}. [updates, in place]
 
-The first check comes after Sight has shown you the switch for it, unless you ask for one sooner. [first run, updates]
+The first check comes after Sight has shown you the switch for it, unless you ask for one sooner. [first run, updates, in place]
 
-You can turn it off in Settings, under General. Then Sight checks only when you ask. [updates]
+You can turn it off in Settings, under General. Then Sight checks only when you ask. [updates, in place]
 
 Whoever runs the update address can hold a new version back. Sight then finds none, and can't tell that from there being no new version. [updates]
 
@@ -244,17 +245,17 @@ Button: “Open the download page” [updates]
 
 #### An update you ask for
 
-Sight downloads it when you choose to update. The server it comes from sees your internet address too. [updates]
+Sight downloads it when you choose to update. The server it comes from sees your internet address too. [updates, in place]
 
 #### Other requests
 
-Nothing else. [updates]
+Nothing else. [updates, in place]
 
 The lists Sight recognizes agents and browsers by come with the app. Sight doesn't fetch newer ones. They come with a new version of Sight. [looks]
 
 A page that you open from Sight, such as its source code, opens in your browser. What your browser sends is between it and that site.
 
-Sight's own connections are in view, as any other app's are. A check for updates is short, so it can be missed. [looks, updates]
+Sight's own connections are in view, as any other app's are. A check for updates is short, so it can be missed. [looks, updates, in place]
 
 ### What Sight keeps
 
@@ -367,5 +368,8 @@ Pages
 - Without “looks”: This Mac's vitals, hour by hour.
 - Without “updates”: This copy was built from source, so it doesn't check for updates.
 - Without “updates”: Nothing.
+- Without “in place”: Move Sight to Applications first.
+- Without “in place”: Sight's version, to {the update address}. The server also sees your internet address, as any server does.
+- Without “in place”: Nothing.
 
 <!-- The end of that part. -->

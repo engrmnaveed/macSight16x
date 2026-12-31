@@ -90,10 +90,14 @@ public extension HelpFacts {
         /// The server that is asked, from the app's Info.plist.
         public let host: String
 
+        /// Whether Settings asks the person to move this release before it can check.
+        public let mustMove: Bool
+
         /// `nil` when `host` is not a host's name: the Info.plist is a file that anyone can edit in a copy of theirs.
-        public init?(host: String) {
+        public init?(host: String, mustMove: Bool) {
             guard UpdateText.isHostName(host) else { return nil }
             self.host = host
+            self.mustMove = mustMove
         }
     }
 

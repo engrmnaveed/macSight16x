@@ -10,7 +10,7 @@ import Foundation
 enum HelpLeaves {
     static func sections(_ facts: HelpFacts) -> [HelpSection] {
         let looks = facts.looks != nil
-        let checks = facts.updates != nil
+        let checks = facts.updates?.mustMove == false
         return [
             HelpSection(nil, [.text(PrivacyAndDataText.footer), .text(WhatLeaves.recordStays)]),
             HelpSection(Words.check, facts.updates.map { check($0, facts) } ?? [.text(WhatLeaves.builtFromSource)]),
@@ -26,12 +26,23 @@ enum HelpLeaves {
 
     /// What a check sends and to whom, when it comes, and what whoever is asked can do.
     private static func check(_ updates: HelpFacts.Updates, _ facts: HelpFacts) -> [HelpBlock?] {
-        [
-            .text(UpdateText.whatACheckSends),
-            .text(UpdateText.whatElseTheServerSees),
-            UpdateText.whereACheckGoes(host: updates.host).map(HelpBlock.text),
-            .text(UpdateText.whenTheFirstCheckComes, if: facts.hasFirstRun),
-            .text(UpdateText.howToTurnChecksOff),
+        let details: [HelpBlock?] = if updates.mustMove {
+            // The shorter wording names the server and what it sees without promising a daily check.
+            [
+                .text(UpdateText.limit(.notInApplications)),
+                UpdateText.whatLeaves(host: updates.host).map(HelpBlock.text),
+                .text(UpdateText.whatElseTheServerSees),
+            ]
+        } else {
+            [
+                .text(UpdateText.whatACheckSends),
+                .text(UpdateText.whatElseTheServerSees),
+                UpdateText.whereACheckGoes(host: updates.host).map(HelpBlock.text),
+                .text(UpdateText.whenTheFirstCheckComes, if: facts.hasFirstRun),
+                .text(UpdateText.howToTurnChecksOff),
+            ]
+        }
+        return details + [
             .text(UpdateText.whoCanHoldAVersionBack),
             .text(UpdateText.howToCompare),
             .openDownloadPage,

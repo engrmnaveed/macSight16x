@@ -11,8 +11,8 @@ extension HelpFacts {
     /// The same in demo mode: the help is about the copy on this Mac, and never about the sample day. So a part that
     /// demo mode alone has is not in it. Whoever brings live mode one of the parts that are missing here says so here.
     ///
-    /// - Parameter updateHost: The server that the copy asks for updates, or `nil` for one that asks nobody.
-    static func ofTheApp(updateHost: String?) -> HelpFacts {
+    /// The host identifies a release even when the update setup says it has to move first.
+    static func ofTheApp(updateHost: String?, updateLimit: UpdateLimit?) -> HelpFacts {
         HelpFacts(
             // Nothing in the app looks at connections yet (M6-14).
             looks: nil,
@@ -20,7 +20,7 @@ extension HelpFacts {
             hasTriedProxiesAndVPNs: false,
             showsNow: MainSection.now.isBuilt,
             hasFirstRun: FirstRunModel.isTrueOfLiveMode,
-            updates: updateHost.flatMap(HelpFacts.Updates.init(host:)),
+            updates: updateHost.flatMap { Updates(host: $0, mustMove: updateLimit == .notInApplications) },
             hasPrivacyAndData: SettingsTab.shown(isDemo: false).contains(.privacyAndData),
             // Settings has no Advanced yet (M6-03).
             canUninstall: false,
