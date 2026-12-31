@@ -74,7 +74,8 @@
 #                       without an app: that the license is unchanged and goes into the app with the notices, and that
 #                       NOTICE names every third-party package and holds the license in step 15's checkout of it; and
 #                       the test of the workflow in which GitHub builds a tag without a signature
-#                       (Scripts/test-build-to-compare)
+#                       (Scripts/test-build-to-compare). Every Mac job must use CI's image and Xcode
+#                       (Scripts/check-workflow-xcode and Scripts/test-check-workflow-xcode).
 #  18. package tests    swift build --build-tests and swift test, with no warnings, in every folder under Packages/,
 #                       in the probe tool (Scripts/probe), in the traffic lab (Scripts/traffic-lab: its tests make one
 #                       short run of it, on the loopback address and with processes of their own) and in spike S3's
@@ -405,6 +406,8 @@ else
 fi
 
 step "Release script (its tests, with stand-ins: nothing is fetched, built or signed)"
+python3 -I Scripts/check-workflow-xcode || fail "release script: use CI's image and Xcode in every Mac job"
+python3 -I Scripts/test-check-workflow-xcode || fail "release script: the tests of Scripts/check-workflow-xcode"
 python3 -I Scripts/check-release-app --source "$build_dir/DerivedData/SourcePackages" \
     || fail "release script: a license or a notice would be missing from the app, or the build above left no packages to look at (see above, and docs/engineering/releasing.md §4)"
 release_app_log="$log_dir/test-check-release-app.log"

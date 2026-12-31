@@ -1,0 +1,131 @@
+#!/usr/bin/env -S python3 -I
+# SPDX-License-Identifier: Apache-2.0
+"""Hold every Mac job to the runner image and Xcode of .github/workflows/ci.yml.
+
+Read the indented keys used here, with literal, single-line runner and environment settings.
+This is no YAML or shell interpreter. It looks for literal overrides and actions named for Xcode.
+It cannot see inside scripts or actions, or follow names assembled from pieces, escapes or variables.
+It treats a space followed by # outside simple quotes as a comment, including in shell commands.
+"""
+
+from pathlib import Path
+import re
+import sys
+
+WORKFLOWS = Path(__file__).resolve().parent.parent / ".github" / "workflows"
+CI = WORKFLOWS / "ci.yml"
+PINS = ("DEVELOPER_DIR", "XCODE_VERSION")
+
+
+def refuse(file, line, message):
+    sys.exit(f".github/workflows/{file.name}:{line}: {message}.")
+
+
+def code(raw):
+    for token in re.finditer(r"""'[^']*'|"(?:\\.|[^"\\])*"|(?<!\S)#""", raw):
+        if token[0] == "#":
+            return raw[:token.start()].rstrip()
+    return raw.rstrip()
+
+
+def literal(value):
+    if len(value) >= 2 and value[0] in "\"'" and value[-1] == value[0]:
+        return value[1:-1]
+    return value
+
+
+def read_jobs(file):
+    if file.is_symlink() or not file.is_file():
+        refuse(file, 1, "Provide a regular workflow file")
+    try:
+        lines = file.read_text(encoding="utf-8-sig").splitlines()
+    except (OSError, UnicodeError):
+        refuse(file, 1, "Provide a readable UTF-8 workflow")
+    jobs, stack = [], []
+    for number, raw in enumerate(lines, 1):
+        if "\t" in raw:
+            refuse(file, number, "Replace tabs with spaces")
+        text = code(raw).lstrip()
+        if not text:
+            continue
+        indent = len(raw) - len(raw.lstrip())
+        while stack and stack[-1][0] >= indent:
+            stack.pop()
+        parents = [key for _, key in stack]
+        field = re.fullmatch(r"(?:- +)?(['\"]?)([\w.-]+)\1 *:(?: +(.*))?", text)
+        key, value = (field[2], literal(field[3] or "")) if field else (None, "")
+        # A list can start at the same indentation as steps. Its first key still belongs to a step.
+        item = text.startswith("- ")
+        stack.append((indent, "- " + (key or "") if item else key))
+        command = any(parent in ("run", "- run") for parent in parents[2:])
+        if not command and re.search(r"(?:^|: |^- |\[|,) *\{", text):
+            refuse(file, number, "Expand the mapping in braces onto separate lines")
+        if len(parents) >= 3 and parents[-1] in (*PINS, "runs-on"):
+            refuse(file, number, f"Write {parents[-1]} on a single line")
+        if not parents and key == "jobs" and value:
+            refuse(file, number, "Write each job on its own line under jobs")
+        if parents == ["jobs"]:
+            if not key or item or value:
+                refuse(file, number, "Write each job on its own line under jobs")
+            job = {"line": number}
+            jobs.append(job)
+            continue
+        in_job = parents[:1] == ["jobs"] and len(parents) == 2 and not item
+        if in_job and key == "uses":
+            refuse(file, number, "Write the job here so its image and Xcode can be checked")
+        in_env = parents[:1] == ["jobs"] and parents[2:] == ["env"] and not item
+        if (in_job and key in ("env", "runs-on")) or (in_env and key in PINS):
+            if key in job:
+                refuse(file, number, f"Remove the second {key} from this job")
+            if key == "runs-on" and not re.fullmatch(r"[a-zA-Z0-9_.-]+", value):
+                refuse(file, number, "Write runs-on as one literal image name")
+            if key == "env" and value:
+                refuse(file, number, "Write the job environment as indented keys")
+            job[key] = (value, number)
+            continue
+
+        # CI reads both variables to check the installed compiler. A second assignment could change it.
+        if key == "DEVELOPER_DIR":
+            refuse(file, number, "Set DEVELOPER_DIR only in the job's env")
+        if key == "uses" and (not re.fullmatch(r"[\w./@-]+", value) or "xcode" in value.lower()):
+            refuse(file, number, "Remove the action or use a literal action that leaves Xcode alone")
+        if re.search(r"(?<!\$)(?<!\$\{)\b(DEVELOPER_DIR|XCODE_VERSION)\b|/Applications/Xcode|xcode-select", text):
+            refuse(file, number, "Remove the Xcode override and use the job's DEVELOPER_DIR")
+
+    if not jobs:
+        refuse(file, 1, "Add a job under jobs so its image and Xcode can be checked")
+    for job in jobs:
+        if "runs-on" not in job:
+            refuse(file, job["line"], "Write runs-on in this job")
+        job["mac"] = not job["runs-on"][0].startswith(("ubuntu-", "windows-"))
+    return jobs
+
+
+def main():
+    workflows = {CI: read_jobs(CI)}
+    jobs = [job for job in workflows[CI] if job["mac"]]
+    pin = next((job for job in jobs if "XCODE_VERSION" in job), None)
+    if not pin:
+        refuse(CI, jobs[0]["line"] if jobs else 1, "Set XCODE_VERSION in the env of CI's Mac job")
+    version, line = pin["XCODE_VERSION"]
+    if not re.fullmatch(r"[0-9]+(?:\.[0-9]+)*", version):
+        refuse(CI, line, "Set XCODE_VERSION to a literal version number")
+    image = pin["runs-on"][0]
+    directory = f"/Applications/Xcode_{version}.app/Contents/Developer"
+    for file in sorted(WORKFLOWS.iterdir()):
+        if file != CI and file.name.endswith((".yml", ".yaml")):
+            workflows[file] = read_jobs(file)
+    for file, jobs in workflows.items():
+        for job in jobs:
+            if job["mac"] and job["runs-on"][0] != image:
+                refuse(file, job["runs-on"][1], f"Use CI's {image} image for this job")
+            path, line = job.get("DEVELOPER_DIR", (None, job["line"]))
+            if (job["mac"] or path is not None) and path != directory:
+                refuse(file, line, f"Set DEVELOPER_DIR to {directory} in the job's env")
+            if "XCODE_VERSION" in job and job["XCODE_VERSION"][0] != version:
+                refuse(file, job["XCODE_VERSION"][1], f"Use CI's XCODE_VERSION of {version}")
+    print(f"Every Mac job uses Xcode {version} on {image}.")
+
+
+if __name__ == "__main__":
+    main()
