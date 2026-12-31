@@ -128,6 +128,28 @@ struct SystemFeedMergeTests {
 
     // MARK: - A pass that should not wait
 
+    /// A refresh ranked the first waiting pass, but put off publishing it until the store answers. With no
+    /// wakeup in between, the next pass must publish even though the lists the refresh made are recent.
+    @Test func `a pass ranked but unseen still counts as waiting`() async {
+        let (world, store) = await SystemFeedStoreTests.world(range: .day, from: -60)
+        await world.show()
+        world.feed.take(Self.pass(at: 0, cores: 1))
+        await world.feed.settle()
+        await store.hold()
+        world.clock.set(World.start.addingTimeInterval(2))
+        world.feed.take(Self.pass(at: 2, cores: 2))
+        world.feed.refresh()
+        await world.feed.settle(awaitingHistory: false)
+        await store.waitUntilHeld()
+        #expect(Self.coresShown(world) == 1)
+        world.clock.set(World.start.addingTimeInterval(4))
+        world.feed.take(Self.pass(at: 4, cores: 4))
+        await world.feed.settle(awaitingHistory: false)
+        #expect(Self.coresShown(world) == 4)
+        await store.release()
+        await world.feed.settle()
+    }
+
     /// The first pass, and one that comes once the last is too old to stand for now, are published at once: the lists
     /// draw skeleton rows until then.
     @Test func `a pass is published at once while no list stands for now`() async {
@@ -165,7 +187,7 @@ struct SystemFeedMergeTests {
     }
 
     /// The sampler stalled while the per-process sampler goes on: a pass waits for a wakeup only until the next pass,
-    /// so the lists keep moving, at most two passes behind, and never read as not reported.
+    /// so the lists keep moving, at most one pass behind, and never read as not reported.
     @Test func `with the sampler stalled, a pass waits no longer than until the next`() async {
         let world = await Self.shown()
         var shown: [Double?] = []
