@@ -31,7 +31,7 @@ struct UninstallViewTests {
         let tree = AccessibilityTree(tab(), size: CGSize(width: SettingsLayout.width, height: 800), getsSheets: true)
         let row = UninstallSamples.row
         #expect(tree.elements.map(\.words) == [
-            "AXStaticText | \(row.title) | \(row.caption)", "AXButton | \(row.button)",
+            "AXHeading | Uninstall", "AXStaticText | \(row.title) | \(row.caption)", "AXButton | \(row.button)",
         ])
         #expect(tree.button(row.button)?.press() == true)
         #expect(presses.log == ["ask"])

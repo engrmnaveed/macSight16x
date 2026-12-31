@@ -2,12 +2,14 @@
 
 /// The only row of Advanced in 1.0 (E6).
 public struct UninstallRow: Sendable, Hashable {
+    let heading: String
     let title: String
     let caption: String
     let button: String
 
     /// Makes the row, with the button that asks the question.
-    public init(title: String, caption: String, button: String) {
+    public init(heading: String, title: String, caption: String, button: String) {
+        self.heading = heading
         self.title = title
         self.caption = caption
         self.button = button

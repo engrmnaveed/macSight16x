@@ -144,6 +144,25 @@ struct UninstallFilesTests {
     }
 
     @MainActor
+    @Test(arguments: [1, 2])
+    func `both synchronizations must succeed before deleting the plist`(failure: Int) throws {
+        defer { try? files.removeItem(at: root) }
+        try put(place(.settings))
+        var calls: [String] = []
+        let removed = parts.deleteSettings(
+            synchronize: { domain in
+                #expect(domain == name)
+                calls.append("flush")
+                return calls.count(where: { $0 == "flush" }) != failure
+            },
+            removeDomain: { _ in calls.append("remove") }, isEmpty: { _ in true }
+        )
+        #expect(!removed)
+        #expect(calls == (failure == 1 ? ["flush"] : ["flush", "remove", "flush"]))
+        #expect(exists(place(.settings)))
+    }
+
+    @MainActor
     @Test func `the app domain with every updater key and its file alone go`() throws {
         defer { try? files.removeItem(at: root) }
         let other = place(.settings).appendingPathExtension("other")
@@ -154,7 +173,7 @@ struct UninstallFilesTests {
         var domains = others
         domains[name] = ["SUEnableAutomaticChecks", "other", "SUSkippedVersion"]
         let removed = parts.deleteSettings(
-            removeDomain: { domains[$0] = nil },
+            synchronize: { _ in true }, removeDomain: { domains[$0] = nil },
             isEmpty: { domains[$0] == nil }
         )
         #expect(removed)
@@ -162,16 +181,16 @@ struct UninstallFilesTests {
         #expect(!exists(place(.settings)))
         #expect(exists(place(.cookies)))
         #expect(exists(other))
-        #expect(parts.deleteSettings(removeDomain: { _ in }, isEmpty: { _ in true }))
+        #expect(parts.deleteSettings(synchronize: { _ in true }, removeDomain: { _ in }, isEmpty: { _ in true }))
     }
 
     @MainActor
     @Test func `neither an empty domain nor an absent file suffices alone`() throws {
         defer { try? files.removeItem(at: root) }
         try put(place(.settings))
-        #expect(!parts.deleteSettings(removeDomain: { _ in }, isEmpty: { _ in false }))
+        #expect(!parts.deleteSettings(synchronize: { _ in true }, removeDomain: { _ in }, isEmpty: { _ in false }))
         #expect(!exists(place(.settings)))
-        let recreated = parts.deleteSettings(removeDomain: { _ in }, isEmpty: { _ in
+        let recreated = parts.deleteSettings(synchronize: { _ in true }, removeDomain: { _ in }, isEmpty: { _ in
             try? put(place(.settings))
             return true
         })
@@ -180,7 +199,7 @@ struct UninstallFilesTests {
         try files.removeItem(at: place(.settings))
         let stranger = place(.settings).appending(path: "keep")
         try put(stranger)
-        #expect(!parts.deleteSettings(removeDomain: { _ in }, isEmpty: { _ in true }))
+        #expect(!parts.deleteSettings(synchronize: { _ in true }, removeDomain: { _ in }, isEmpty: { _ in true }))
         #expect(exists(stranger))
     }
 
@@ -192,6 +211,7 @@ struct UninstallFilesTests {
         try link(place(.settings), to: target)
         var asked: [String] = []
         let removed = parts.deleteSettings(
+            synchronize: { _ in !exists(place(.settings)) },
             removeDomain: {
                 #expect(!exists(place(.settings)))
                 asked.append($0)

@@ -21,7 +21,12 @@ struct SettingsWindowSourceTests {
 
     /// The files of the app in which a line of code has a text.
     static func files(with text: String) throws -> [String] {
-        try sources().filter { source in source.code.contains { $0.contains(text) } }.map(\.file)
+        try sources().filter { source in
+            source.code.contains { line in
+                // A call to LoginItem(), excluding the names turnOnLoginItem and turnOffLoginItem.
+                text == "LoginItem()" ? line.contains(/\bLoginItem\s*\(/) : line.contains(text)
+            }
+        }.map(\.file)
     }
 
     /// Every line of the app's code that is asked for, each after its file's name.
@@ -34,7 +39,9 @@ struct SettingsWindowSourceTests {
         let code = try HoldWindowSourceTests.code(file)
         return code.indices.count { code[$0...].starts(with: lines) } == 1
     }
+}
 
+extension SettingsWindowSourceTests {
     // MARK: One place
 
     @Test(arguments: [
@@ -288,6 +295,7 @@ struct SettingsWindowSourceTests {
             "SettingsWindowController.swift", "GeneralSettings.swift", "MenuBarSettings.swift",
             "PrivacyAndDataSettings.swift", "SettingsRoom.swift", "SightWindow.swift", "UpdateWindowController.swift",
             "OnePressWindow.swift", "FirstRunWindowController.swift", "HelpWindowController.swift", "HelpWindow.swift",
+            "Uninstall/UninstallRun.swift",
         ] {
             #expect(try !HoldWindowSourceTests.code(file).contains { $0.contains(text) }, "\(file)")
         }

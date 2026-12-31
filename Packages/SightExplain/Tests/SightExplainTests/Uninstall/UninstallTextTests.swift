@@ -7,6 +7,7 @@ import Testing
 /// The row in Settings, Advanced, that uninstalls Sight, and the closed list of what goes with it.
 struct UninstallTextTests {
     @Test func `the row says what goes and what the person decides`() {
+        #expect(UninstallText.heading == "Uninstall")
         #expect(UninstallText.rowTitle == "Remove \(SightProduct.name) from this Mac")
         #expect(UninstallText.rowCaption == "Removes the app and its settings, and stops it opening at login. You "
             + "choose whether what Sight recorded for this account is deleted too.")

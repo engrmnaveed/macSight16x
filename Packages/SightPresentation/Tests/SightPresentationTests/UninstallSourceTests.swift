@@ -37,11 +37,14 @@ struct UninstallSourceTests {
             "Uninstall/UninstallRun.swift: let files: UninstallFiles",
             "Uninstall/UninstallRun.swift: let login: UninstallLogin",
             "Uninstall/UninstallRun.swift: let updates: UninstallUpdates",
-            "Uninstall/UninstallRun.swift: let deleteSettings: @MainActor (UninstallFiles) -> Bool",
+            "Uninstall/UninstallRun.swift: let noticeAction: @MainActor (UninstallPress) -> Void",
             "Uninstall/UninstallRun.swift: final class UninstallRun: UninstallParts {",
             "Uninstall/UninstallRun.swift: private let actions: UninstallActions",
             "Uninstall/UninstallRun.swift: init(_ owner: LiveWiring<RealParts>, actions: UninstallActions) async {",
             "Uninstall/UninstallRun.swift: let end = clock.elapsed() + min(limit, Uninstaller.stopLimit)",
+            "Uninstall/UninstallRun.swift: let page = UninstallPage<UninstallPress>(notice)",
+            "Uninstall/UninstallRun.swift: let host = NSHostingController(rootView: "
+                + "UninstallContentView(page, press: actions.noticeAction))",
             "Uninstall/UninstallServices.swift: struct UninstallLogin: Sendable {",
             "Uninstall/UninstallServices.swift: struct UninstallUpdates {",
         ])

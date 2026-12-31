@@ -9,6 +9,8 @@ import SightCore
 /// which are E6's. They name neither a system extension nor a helper, since 1.0 has neither, and none says that moving
 /// the app to the Trash does the same.
 public enum UninstallText {
+    public static let heading = String(localized: "Uninstall", comment: "Heading above the only row in Advanced.")
+
     /// The row's title (E6).
     public static let rowTitle = String(
         localized: "Remove \(SightProduct.name) from this Mac",
