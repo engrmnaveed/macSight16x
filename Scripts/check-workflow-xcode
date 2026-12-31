@@ -4,8 +4,10 @@
 
 Read indented keys and literal pins. Look for literal overrides and actions named for Xcode.
 This cannot see inside scripts or actions or follow names built from pieces, escapes or variables.
-In commands only whole # lines are comments. An old Xcode after a command is refused even after #.
-An override on a line starting with # inside a quote split over two lines is missed.
+In a bracketed list the check can miss anchors, aliases and mappings after the first line.
+A /Applications/Xcode… path after a command on the same line is refused even after #. The check
+does not look for bare words like "Xcode 27.2". It skips whole # lines in commands, so it can
+miss an override on a line starting with # inside a quote split over two lines.
 An if condition may read DEVELOPER_DIR freely. Outside conditions and the job pin the word must
 immediately follow $ or ${ or occur in the direct expression ${{ env.DEVELOPER_DIR }}. This refuses
 the bare name in step names and printenv, and ${#DEVELOPER_DIR}. In run and shell values the check
