@@ -24,6 +24,16 @@ struct StandIn {
     /// stays among its children until then, where the fork watch would find it.
     private static let shellsAreLookedAtEvery: Int32 = 5
 
+    /// How long it goes on ending its shells at the most, once the lab is gone. It takes milliseconds, and more on a
+    /// busy Mac. `LabStage.stop()` gives a stand-in five seconds from the same moment and then kills it, so it has to
+    /// be over by itself before that.
+    static let endsShellsWithin: Duration = .seconds(4)
+
+    /// Its exit status when that was not enough and it left something running. Nobody reads its output by then, a
+    /// write there could end it by a signal, and its errors go nowhere: the status still reaches whoever waits for it.
+    /// The lab's own statuses go up to 4.
+    static let leftSomething: Int32 = 5
+
     static let curl = "/usr/bin/curl"
     static let shell = "/bin/sh"
 
@@ -57,15 +67,15 @@ struct StandIn {
         folder = String(program.dropLast(name.path.count))
     }
 
-    /// Says that it runs, and works until there is nothing more to do or the lab is gone.
-    mutating func run() {
+    /// Says that it runs, and works until there is nothing more to do or the lab is gone. It gives its exit status: 0,
+    /// or `leftSomething`.
+    mutating func run() -> Int32 {
         let line = Array("started \(getpid())\n".utf8)
         _ = line.withUnsafeBytes { write(STDOUT_FILENO, $0.baseAddress, $0.count) }
         while !isInputOver || !later.isEmpty || !sockets.isEmpty || !shells.isEmpty {
             waitForSomething()
             guard !isLabGone else {
-                shells.union(keptShells.map(\.pid)).forEach { kill(-$0, SIGKILL) }
-                return
+                return Self.end(shells.union(keptShells.map(\.pid))) ? 0 : Self.leftSomething
             }
             shells = shells.filter { shell in
                 var status: Int32 = 0
@@ -79,6 +89,39 @@ struct StandIn {
                 letGoOfTheKeptShells()
             }
         }
+        return 0
+    }
+
+    /// Ends shells, each with all that is in its process group, and waits for them: `false` if some group still had
+    /// somebody in it when the time was over.
+    ///
+    /// One signal to a group is not enough: a `curl` that its shell is just starting can miss it, and would call later.
+    /// So a group is signalled until nobody in it is left to take the signal.
+    static func end(_ shells: Set<pid_t>, within limit: Duration = endsShellsWithin) -> Bool {
+        let clock = LabClock()
+        var left = shells
+        while true {
+            left = left.filter { !hasEnded($0) }
+            guard !left.isEmpty, clock.now < limit else { return left.isEmpty }
+            usleep(1000)
+        }
+    }
+
+    /// Signals a shell's group, and waits for the shell once that finds nobody. The system gives the shell's number,
+    /// which is the group's too, to no other process until then, and it is not signalled after.
+    ///
+    /// The order counts: a shell that had ended before the signal starts nobody any more, so whoever it started is in
+    /// the group by then.
+    private static func hasEnded(_ shell: pid_t) -> Bool {
+        var end = siginfo_t()
+        // This leaves an ended shell to be waited for. It fails only for one that was waited for already.
+        guard waitid(P_PID, id_t(shell), &end, WEXITED | WNOHANG | WNOWAIT) == 0 else { return true }
+        // While the shell runs, the number in `end` stays 0. The dead and the dying take no signal: with only them left
+        // in the group, it fails.
+        guard kill(-shell, SIGKILL) != 0, end.si_pid == shell else { return false }
+        var status: Int32 = 0
+        waitpid(shell, &status, 0)
+        return true
     }
 
     /// Closes the kept shells' inputs, at which each exits once its last `curl` has ended, and waits for them as for
