@@ -36,6 +36,17 @@ struct GlanceActorsReferenceTests {
         try ReferenceImages.check(name, image: Self.render(name, scheme: scheme), scheme: scheme)
     }
 
+    @Test(
+        .enabled(if: ReferenceImages.runs, Comment(rawValue: ReferenceImages.skipReason)),
+        arguments: [ColorScheme.light, .dark]
+    )
+    func `the row under the pointer with Increase Contrast`(scheme: ColorScheme) throws {
+        let shot = try #require(GlanceActorsPreviewContent.shots["glance-actors-pointed"])
+        let view = GlanceActorsPreviewContent.content(shot).environment(\.sightIncreasedContrast, true)
+        let image = try ReferenceImages.render(view, scheme: scheme)
+        try ReferenceImages.check("glance-actors-pointed-contrast", image: image, scheme: scheme)
+    }
+
     /// Whatever the references are, they are not blank: each draws something, and the two themes differ.
     @Test(arguments: names)
     func `each state draws something, differently in light and dark`(name: String) throws {
