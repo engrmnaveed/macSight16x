@@ -79,7 +79,7 @@ extension StoreSQL {
       remote_address = NULL, remote_port = NULL, remote_unknown = 3,
       host = NULL, host_truncated = 0, host_source = NULL, host_unknown = 3,
       new_for_actor = NULL, new_for_actor_unknown = 3, new_for_mac = NULL, new_for_mac_unknown = 3,
-      destination = 1, destination_unknown = NULL
+      destination = 1, destination_unknown = NULL, rev = coalesce(:rev, rev)
     WHERE id = :id
     """
 

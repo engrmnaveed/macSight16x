@@ -117,7 +117,7 @@ public actor FlowStore: FlowSink, FlowDayReads {
             guard !batch.isEmpty else { return false }
             var writer = try FlowWriter(connection, memory: memory, classifier: classifier)
             let stored = try database.time.life?.stored(batch) { try writer.runToEnd($0) }
-            try writer.write(stored ?? batch)
+            try writer.write(stored ?? batch, room: room)
             database.farEnds.withLock { $0.memory.take(writer) }
             if writer.hasCleared {
                 database.debt.withLock { $0.owe(.cleared) }

@@ -69,6 +69,24 @@ extension FlowPipeline {
         }
     }
 
+    /// During a hold even a revision may still be waiting to teach a row the signature.
+    func saveSignatures() async {
+        let signatures = core.queue.items.compactMap { item -> FlowSignature? in
+            if case let .signature(signature) = item {
+                return signature
+            }
+            guard case let .change(.revised(revision), _) = item,
+                  let process = revision.attribution.process, process.signing.isKnown else { return nil }
+            return FlowSignature(process: process, connection: revision.connection)
+        }
+        guard !signatures.isEmpty else { return }
+        do {
+            try await sink.writeSignaturesAtStop(signatures)
+        } catch {
+            consecutiveFailures += 1
+        }
+    }
+
     func saveLosses(_ losses: [FlowGap]) async {
         do {
             try await sink.writeLosses(losses)

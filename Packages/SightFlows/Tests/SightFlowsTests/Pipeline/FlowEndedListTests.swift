@@ -55,7 +55,8 @@ struct FlowEndedListTests {
         #expect(!list.holds(process.key))
     }
 
-    @Test func `over the most that are remembered, the one that ended first is given up`() {
+    @Test(arguments: [false, true])
+    func `only the last exit check can tell the store about the oldest one over the bound`(checked: Bool) {
         var (bench, flows) = CoreBench.handedOver(
             .renamed(10, signedAt: 200), .renamed(11, signedAt: 200), .renamed(12, signedAt: 200),
             limits: FlowLimits(ended: 2),
@@ -68,11 +69,14 @@ struct FlowEndedListTests {
         bench.commit()
         #expect(bench.core.ended.count == 2)
         #expect(bench.core.counts.farEndsUnsettled.roomLimit == 1)
+        if checked {
+            bench.pass(1)
+        }
         for pid in Int32(10) ... 12 {
             bench.add(.renamed(pid))
         }
         bench.pass(10)
-        #expect(flows.map { bench.isFarEndKept($0) } == [true, false, false])
+        #expect(flows.map { bench.isFarEndKept($0) } == [checked, false, false])
         #expect(bench.core.asks.isEmpty)
     }
 

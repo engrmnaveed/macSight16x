@@ -123,7 +123,10 @@ extension SeamWorld {
                 stored.honest += 1
                 if !isKept {
                     stored.honestNotKept.append(id)
-                    if isKnownInTime(flow) {
+                    // Outside a session a second program cannot keep its place by the first one's row.
+                    let replaced = row.attribution.session == nil && (processes[flow.process]?.runs.count ?? 0) > 1
+                        && bench.sink.processes[flow.process]?.covers(row.attribution.program) == false
+                    if isKnownInTime(flow), !replaced {
                         stored.honestLost.append(id)
                     }
                 }

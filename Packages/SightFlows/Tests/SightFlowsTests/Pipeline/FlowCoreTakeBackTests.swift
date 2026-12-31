@@ -202,7 +202,9 @@ struct FlowCoreTakeBackTests {
         bench.add(process)
         bench.pass(5)
         bench.commit()
-        #expect(bench.isFarEndKept(flows[0]) == true)
+        // The settled answer names a different path. The first program on the row cannot vouch for it.
+        #expect(bench.isFarEndKept(flows[0]) == false)
+        #expect(bench.sink.farEndsLeftOut == 1)
         #expect(bench.row(flows[0])?.attribution.joinFlags == .revised)
     }
 

@@ -12,7 +12,7 @@ import Testing
 struct FlowStoreConnectionTests {
     // MARK: - The first write
 
-    @Test func `a connection is read back with every fact it was written with`() async throws {
+    @Test func `the facts come back except for the place of a connection with nobody to vouch for it`() async throws {
         let fixture = try await FlowStoreFixture.make()
         let process = try Made.process(4242)
         var ended = try MadeFlow.exact(1, Made.agent(process: process))
@@ -36,10 +36,11 @@ struct FlowStoreConnectionTests {
 
         let page = try await fixture.store.changes(after: 0, limit: 10)
         #expect(page.unreadable == 0)
-        #expect(try page.records.map(\.facts) == flows.map { try $0.facts() })
+        let expected = try [ended.facts(), bare.facts().farEndNotKept(), inbound.facts(), local.facts()]
+        #expect(page.records.map(\.facts) == expected)
         #expect(page.records.map(\.attribution) == flows.map(\.attribution))
         #expect(page.records.map(\.run) == runs)
-        #expect(try page.records.map(\.destination) == flows.map { try $0.facts().destination })
+        #expect(page.records.map(\.destination) == expected.map(\.destination))
         #expect(page.records.map(\.revision) == [1, 2, 3, 4])
         #expect(page.records.map { $0.sessionID == nil } == [false, true, true, true])
     }

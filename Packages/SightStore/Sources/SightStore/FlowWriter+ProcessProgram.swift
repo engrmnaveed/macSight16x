@@ -49,6 +49,7 @@ private extension FlowRow {
     /// it so: it would miss a browser (`FlowBrowserPrograms`).
     func program() throws -> FlowProgram? {
         do {
+            guard try hasProgramMarks("") else { return nil }
             return try FlowProgram(
                 path: text("path", truncated: "path_truncated").map { .known($0) } ?? .unknown(.notReported),
                 signing: signingIdentity().map { .known($0) } ?? .unknown(.notReported)

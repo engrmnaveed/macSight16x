@@ -156,6 +156,7 @@ public actor FlowPipeline {
         core.quit(at: cutoff)
         await takeSteps()
         if sink.hold != nil {
+            await saveSignatures()
             await saveLosses(core.discarded(at: cutoff))
         }
         core.countUnsettled()

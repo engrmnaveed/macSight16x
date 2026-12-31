@@ -24,7 +24,7 @@ extension FlowCore {
         }
         putRight(process, answer)
         // An answer that nothing here waited for, as after an erase, tells nothing.
-        let isAwaited = exitChecks.remove(process) != nil || !held.isEmpty
+        let isAwaited = exitChecks.removeValue(forKey: process) != nil || !held.isEmpty
         if isAwaited, waiting.connections(of: process).isEmpty {
             noteExit(of: process, answer)
         }

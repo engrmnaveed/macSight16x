@@ -21,7 +21,30 @@ extension FlowCore {
     /// One that is written, or being written, is revised: as there is room while its connection is open, and whether
     /// there is room or not, over or open, where its far end may not be kept.
     mutating func putRight(_ process: ProcessKey, _ answer: FlowAnswer) {
-        guard let correction = correction(of: process, answer) else { return }
+        let change = correction(of: process, answer)
+        // Even a provisional answer can already know the signature. Take it once, before forgetting an ended
+        // connection. A first record put right in place or a revision already tells the store.
+        guard let record = answer.records.first, record.signing.isKnown, let told = try? joiner.stored(record)
+        else {
+            putRight(change)
+            return
+        }
+        if let last = exitChecks[process]?.unsigned, !hasProvisional(of: process) {
+            queue.append(.signature(FlowSignature(process: told, connection: last)))
+            isCommitDue = true
+        }
+        let over = ended.takeUnsigned(of: process)
+        let corrected = putRight(change)
+        guard change?.keepsFarEnds != false else { return }
+        for id in over + open.takeUnsigned(of: process) where corrected.attributed[id] == nil {
+            queue.append(.signature(FlowSignature(process: told, connection: id)))
+            isCommitDue = true
+        }
+    }
+
+    @discardableResult
+    private mutating func putRight(_ change: FlowCorrection?) -> FlowCorrected {
+        guard let correction = change else { return FlowCorrected() }
         var corrected = queue.putRight(correction)
         counts.farEndsTakenBack.beforeStored += corrected.takenBack
         for connection in corrected.settled {
@@ -31,6 +54,7 @@ extension FlowCore {
         if let sample = correction.revisions.values.first?.attribution {
             noteUnsigned(sample, decision(for: sample), connections: kept)
         }
+        return corrected
     }
 
     /// What an answer says of the connections handed over before it, or `nil` when it changes nothing.
@@ -178,16 +202,11 @@ extension FlowCore {
 
     /// Remembers a connection that is over, where a later answer may still take its far end back. Its process is asked
     /// about until then.
-    mutating func remember(
-        ended connection: ConnectionID,
-        of process: ProcessKey?,
-        _ owner: FlowOwner,
-        _ joinFlags: JoinFlags,
-        at moment: FlowMoment
-    ) {
-        guard let process, joinFlags.contains(.provisional) else { return }
+    mutating func remember(ended connection: ConnectionID, _ flow: OpenFlow, at moment: FlowMoment) {
+        guard let process = flow.process, flow.joinFlags.contains(.provisional) else { return }
         ended.add(EndedFlow(
-            connection: connection, process: process, owner: owner, joinFlags: joinFlags, ended: moment.elapsed
+            connection: connection, process: process, owner: flow.owner, joinFlags: flow.joinFlags,
+            ended: moment.elapsed, needsSignature: flow.needsSignature
         ))
         asks.ask(process, at: moment.elapsed + limits.askForFinal)
     }

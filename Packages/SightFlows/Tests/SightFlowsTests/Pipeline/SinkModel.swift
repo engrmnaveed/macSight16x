@@ -34,6 +34,7 @@ struct SinkModel {
     private(set) var sessions: [SessionRoot: FlowSession] = [:]
     /// The program each session was recognized by, as far as the sessions and the connections it was given told of it.
     private var programs: [SessionRoot: FlowRootProgram] = [:]
+    private(set) var processes: [ProcessKey: FlowProgram] = [:]
     private(set) var exits: [ProcessKey: FlowProcessExit] = [:]
     private(set) var gaps: [GapKey: Date] = [:]
     private(set) var coverage: [Minute: CoverageReading] = [:]
@@ -107,7 +108,15 @@ struct SinkModel {
     /// program, as it did when it was written, and not by what its own answer knew.
     private func mayKeepFarEnd(_ row: Row, by list: BrowserList) -> Bool {
         guard let session = row.attribution.session else {
-            return BrowserRule.decision(for: BrowserEvidence(row.attribution), in: list).isKept
+            guard let key = row.attribution.process?.key, let program = processes[key],
+                  list.keepsFarEnds(of: program, storedFor: row.attribution.actor.key) else { return false }
+            if program.signing.isKnown {
+                return true
+            }
+            return !processes.values.contains {
+                $0.signing.isKnown && BrowserRule.isSameText(program.path.value, $0.path.value)
+                    && !list.keepsFarEnds(ofProgramAt: $0.path, signing: $0.signing)
+            }
         }
         return programs[session].map { list.standing(of: $0).keepsFarEnds } ?? false
     }
@@ -158,9 +167,11 @@ struct SinkModel {
             sessions: sessions.values.filter { $0.end == nil }
         )
     }
+}
 
-    // MARK: - A batch
+// MARK: - A batch
 
+extension SinkModel {
     private mutating func write(_ batch: FlowBatch) throws(Refusal) {
         for session in batch.sessions {
             sessions[session.root] = session
@@ -172,6 +183,9 @@ struct SinkModel {
         }
         for change in batch.changes {
             try apply(change)
+        }
+        for signature in batch.signatures {
+            learn(signature)
         }
         for exit in batch.exits where rows.values.contains(where: { $0.attribution.process?.key == exit.process }) {
             exits[exit.process] = exit
@@ -223,6 +237,35 @@ struct SinkModel {
         guard facts.end?.isInsideGap != true else { throw .endInsideGap }
     }
 
+    /// The first program a process ran stands, even across a restart.
+    private mutating func learn(_ process: FlowProcess) {
+        if let stored = processes[process.key], !process.program.covers(stored) {
+            return
+        }
+        processes[process.key] = process.program
+    }
+
+    private mutating func learn(_ signature: FlowSignature) {
+        let process = signature.process
+        guard processes[process.key] != nil, process.signing.isKnown else { return }
+        learn(process)
+        guard let stored = processes[process.key], stored.covers(process.program) else {
+            if let row = rows[signature.connection], row.attribution.process?.key == process.key,
+               row.attribution.session == nil, row.attribution.joinFlags.contains(.provisional),
+               !row.facts.isFarEndNotKept
+            {
+                clear(signature.connection)
+                farEndsLeftOut += 1
+            }
+            return
+        }
+        if browsers?.keepsFarEnds(ofProgramAt: stored.path, signing: stored.signing) == false {
+            for (id, row) in rows where row.attribution.process?.key == process.key && row.attribution.session == nil {
+                clear(id)
+            }
+        }
+    }
+
     /// Notes what is told of the program a session was recognized by. The first program stands: another word is taken
     /// for it only where that has all that is stored, and the same.
     private mutating func learn(_ told: FlowRootProgram) {
@@ -258,7 +301,8 @@ struct SinkModel {
         guard !attribution.joinFlags.contains(.mayHaveLostSession) else { throw .lostSessionFarEnd }
         guard let told = attribution.rootProgram else {
             guard !browsers.clearsFarEnd(of: attribution) else { throw .browserFarEnd }
-            return true
+            guard let process = attribution.process, let stored = processes[process.key] else { return false }
+            return stored.covers(process.program) && browsers.keepsFarEnds(of: stored, storedFor: attribution.actor.key)
         }
         guard let stored = programs[told.session], Self.has(stored, allOf: told) else { return false }
         guard browsers.standing(of: told).keepsFarEnds || browsers.standing(of: stored).keepsFarEnds else {
@@ -272,6 +316,7 @@ struct SinkModel {
         guard rows[facts.connection] == nil else { throw .openTwice }
         try check(facts, opening.run)
         opening.attribution.rootProgram.map { learn($0) }
+        opening.attribution.process.map { learn($0) }
         if !facts.isFarEndNotKept, try !keepsFarEnd(by: opening.attribution) {
             facts = facts.farEndNotKept()
             farEndsLeftOut += 1
@@ -305,6 +350,7 @@ struct SinkModel {
         guard isProvisional else { throw .notProvisional }
         guard row.attribution.process?.key == revision.attribution.process?.key else { throw .otherProcess }
         revision.attribution.rootProgram.map { learn($0) }
+        revision.attribution.process.map { learn($0) }
         var isKept = revision.keepsFarEnd
         if isKept, try !keepsFarEnd(by: revision.attribution) {
             isKept = false

@@ -49,8 +49,13 @@ struct FlowCore: Sendable {
     /// What an opening or a resync still has to apply, from `nextEffect` on. No provider is read meanwhile.
     var effects: [Effect] = []
     var nextEffect = 0
-    /// Processes whose exit is looked for once more, since a connection of theirs ended.
-    var exitChecks: Set<ProcessKey> = []
+    /// The last check for an exit can also be the first to read a signature, even for a connection whose
+    /// place was left out. One per process, bounded by `limits.held`.
+    struct ExitCheck: Sendable {
+        let unsigned: ConnectionID?
+    }
+
+    var exitChecks: [ProcessKey: ExitCheck] = [:]
 
     // Where the writing stands.
 
@@ -122,8 +127,8 @@ struct FlowCore: Sendable {
     // MARK: - Room
 
     /// How many more changes fit in the queue. Two are kept free for each connection that waits, its first record and
-    /// an end inside a gap, so that it can always be written. It is below zero while revisions that take a far end back
-    /// are over the limit: they do not wait for room, and there is one at most for each connection handed over.
+    /// an end inside a gap, so that it can always be written. A late signature or a revision taking a far end back
+    /// can take it below zero, once each per connection handed over.
     var room: Int {
         limits.queue - queue.items.count - 2 * waiting.count
     }

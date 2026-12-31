@@ -64,7 +64,14 @@ extension FlowWriter {
         process: Int64?
     ) throws(FlowRefusal) -> Bool {
         guard let program = attribution.rootProgram else {
-            return attribution.process.map { rowHasProgram(of: $0, id: process) } ?? true
+            guard let told = attribution.process, let process, rowHasProgram(of: told, id: process) else {
+                return false
+            }
+            // On a later run the row can know the signature before the pipeline does.
+            if !told.signing.isKnown, let stored = programs[process], stored.signing.isKnown {
+                return memory.browsers?.keepsFarEnds(of: stored, storedFor: attribution.actor.key) == true
+            }
+            return true
         }
         guard let session, let root = roots[session], root.program?.covers(program) == true else { return false }
         guard !root.keepsFarEnds else { return true }

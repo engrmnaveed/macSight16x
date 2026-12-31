@@ -74,8 +74,8 @@ struct FlowQueueTests {
         #expect(queue.items.map(\.connection) == [flows[1].id])
     }
 
-    /// What store.md §15.9 says the queue takes at the most: 16 MB with one provider and 20 MB with two. That is the
-    /// items' own size, without the text they point to.
+    /// The bound for clearing revisions alone, then with a separate signature for every provisional connection,
+    /// including those with something still in the queue. This excludes the text they point to (store.md §15.9).
     @Test(arguments: [(1, 16_000_000), (2, 20_000_000)])
     func `an item is small enough for the queue to stay within its bound`(providers: Int, bound: Int) {
         let limits = FlowLimits()
@@ -85,6 +85,8 @@ struct FlowQueueTests {
         let open = providers * ProviderStream.openRecordLimit
         let most = limits.queue + open + limits.ended + limits.batch
         #expect(MemoryLayout<FlowItem>.stride * most <= bound)
+        let withSignatures = limits.queue + 2 * (limits.queue + open + limits.ended) + limits.held
+        #expect(MemoryLayout<FlowItem>.stride * withSignatures <= (providers == 1 ? 37_000_000 : 45_000_000))
     }
 
     // MARK: - Far ends taken back

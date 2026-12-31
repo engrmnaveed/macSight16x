@@ -20,6 +20,8 @@ struct EndedFlow: Sendable {
 
     /// When it was found over, on the pipeline's clock.
     let ended: Duration
+
+    var needsSignature = true
 }
 
 /// The connections of that kind, the one that ended first in front. A later answer that names a browser still takes
@@ -56,6 +58,17 @@ struct FlowEndedList: Sendable {
     /// Those of a process.
     func flows(of process: ProcessKey) -> [EndedFlow] {
         holds(process) ? flows.filter { $0.process == process } : []
+    }
+
+    /// The first signature counts even when the answer still waits on another program.
+    mutating func takeUnsigned(of process: ProcessKey) -> [ConnectionID] {
+        guard holds(process) else { return [] }
+        var ids: [ConnectionID] = []
+        for index in flows.indices where flows[index].process == process && flows[index].needsSignature {
+            ids.append(flows[index].connection)
+            flows[index].needsSignature = false
+        }
+        return ids
     }
 
     /// Takes one in.

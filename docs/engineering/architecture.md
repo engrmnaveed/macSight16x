@@ -1318,7 +1318,7 @@ Whoever asks waits two seconds for a quit and ten for a removal, on one clock fr
 
 A rebuild of the store's files that is owed ([store.md](store.md) §15.8) is tried in one of the three, the removal that keeps the record. A quit has no time for it and the next start does it.
 
-**A stop during a hold of the writing** (§17.5) loses what waits. What was stored of a new browser before the change stays in the record, and so do the sums that the jobs made of it during the hold. The next start clears both once its lists are in force. Every start owes that clearing, including a start over a record kept on removal. No mark in the file is needed (§17.6).
+**A stop during a hold of the writing** (§17.5) loses the connections that wait. For connections already stored, late signatures still reach their processes' rows so the next start can clear by them. Every start owes that clearing, including a start over a record kept on removal. It covers the sums the jobs made during the hold too. No mark in the file is needed (§17.6).
 
 **How it went** is one of three answers (`LiveStopped`), and only after the first may the files of the record be deleted ([store.md](store.md) §18):
 
@@ -1348,7 +1348,7 @@ The default is checked at the start, after minute pulls, on wake and on request.
 - *Once this start has cleared by its list, the minute's jobs go on.* They make their sums from connections that are stored already, so a minute's sum made during a hold can name a place that a stored connection names too. They add no new place, and the store's clearing covers their sums. The same jobs delete what is past its time, and that must not stop for as long as a hold lasts. The vitals' store has no connections and is not held.
 - *What is seen waits in memory,* up to the 16,384 changes that the pipeline holds ([store.md](store.md) §15.9), and it goes over them by the new lists before it writes them. So a hold that ends in time leaves nothing out.
 - *Past that bound* the pipeline reads no more, and once the provider's own stream is full too the record has a gap. At the pace of the made-up history of [store.md](store.md) §15.8 the two last for 57 minutes, and at four times that pace for 14.
-- *A stop during a hold loses what waits.* The pipeline writes a gap for the unsaved time through the stop, leaving out losses already recorded. The next start covers only what remains. That start reads the lists before anything looks.
+- *A stop during a hold loses the connections that wait.* The pipeline writes a gap for the unsaved time through the stop, leaving out losses already recorded. Separately it passes on signatures for programs already stored ([store.md](store.md) §15.9). This can only complete existing rows and clear places. The next start covers only the time that remains and reads the lists before anything looks.
 - *The pages must let go of what they have.* The store and the pipeline give no far end during a hold, even while the new list is being read.
 - *There is no limit after which it writes all the same.* A gap that is told is honest, and the place of a browser on the disk is not. So lists that can never be read keep Sight from recording connections for as long as that lasts, as they do at a start. The vitals go on.
 
