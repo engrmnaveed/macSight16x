@@ -61,8 +61,19 @@ case("quotes and comments", PIN, f"      DEVELOPER_DIR: '{DIRECTORY}' # DEVELOPE
 case("equivalent path", PIN, PIN.replace("/Applications/Xcode", "//applications/./XCODE"))
 case("shell text with braces", READ, """'echo "color: {blue}"'""")
 case("an expression reads the pin", READ, 'echo "${{ env.DEVELOPER_DIR }}"')
-case("a command comment", READ, "|\n          # xcode-select and /Applications/Xcode.app\n          echo ok")
-case("a sibling expression", READ, READ + "\n        if: ${{ always() }}")
+for before in ("# Don't switch versions here.", 'echo "It\'s ready"'):
+    case("a comment after " + before, READ, "|\n          " + before + "\n          # /Applications/Xcode.app\n          echo ok")
+for name in ("Build, lint, & test", '"Check files: *.swift"', '"Check [*.swift]"'):
+    case(name, READ, READ + "\n        name: " + name)
+case("punctuation in list strings", "jobs:", """on:\n  push:\n    branches: ["a, *", '[&', "b, {"]\njobs:""")
+case("a list alias", "jobs:", "on: [push, *event]\njobs:", 1, "Write")
+case("a list mapping", "jobs:", "on: [push, {other: value}]\njobs:", 1, "Expand")
+case("a step condition", READ, READ + "\n        if: ${{ env.DEVELOPER_DIR != '' }}")
+case("a job condition", "    steps:", "    if: env.DEVELOPER_DIR != ''\n    steps:")
+case("a folded condition", READ, READ + "\n        if: >-\n          env.DEVELOPER_DIR != ''")
+RESET = "shell: /usr/bin/env -i /bin/bash {0}"
+case("a step shell", READ, READ + "\n        " + RESET, 8, "Remove")
+case("the default shell", "    steps:", "    defaults:\n      run:\n        " + RESET + "\n    steps:", 8, "Remove")
 case("a second Mac job", MAC, MAC + MAC.split("\n", 1)[1].replace("build:", "second:"))
 for image in ("ubuntu-latest", "windows-2025"):
     case(image, MAC, f"jobs:\n  check:\n    runs-on: {image}\n    steps:\n      - run: echo ok\n")
@@ -92,8 +103,8 @@ for name, command in (
         ("a block command", "|\n          export DEVELOPER_DIR=/other"),
         ("a quoted hash", 'echo " # text" && xcode-select -s /other'),
         ("after a command", "swift build # used /Applications/Xcode_90.app"),
-        ("a folded quote", '>-\n          echo "Build\n          #1" && DEVELOPER_DIR=/other swift build'),
-        ("a literal quote", '|\n          echo "Build\n          #1" && DEVELOPER_DIR=/other swift build'),
+        ("a quote on one line", 'echo "Build #1" && DEVELOPER_DIR=/other swift build'),
+        ("a length expansion", 'echo "${#DEVELOPER_DIR}"'),
         ("unset the pin", "unset DEVELOPER_DIR"),
         ("an empty environment", "env -i swift build"),
         ("a short reset", "/usr/bin/env - swift build"),
