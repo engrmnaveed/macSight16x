@@ -54,6 +54,7 @@ struct PrivacyAndDataSourceTests {
             "HistoryStore.swift: for: .applicationSupportDirectory,",
             #"HistoryStore.swift: log.error("No Application Support folder: running without history")"#,
             bundle + "&relation, of: .trashDirectory, in: .userDomainMask, toItemAt: url",
+            bundle + "self.url = parent.appending(component: url.lastPathComponent, directoryHint: .notDirectory)",
             bundle + #"let contents = url.appending(component: "Contents", directoryHint: .notDirectory)"#,
             bundle + #"let info = contents.appending(component: "Info.plist", directoryHint: .notDirectory)"#,
             files + "let library: URL",

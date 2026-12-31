@@ -10,12 +10,17 @@ struct UninstallFiles: Sendable {
     let library: URL
 
     @concurrent
-    func deleteCaches() async -> Set<UninstallLeftover> {
-        Set(UninstallLeftover.allCases.filter { $0 != .settings && !remove($0) })
+    func deleteCaches(using files: FileManager = .default) async -> Set<UninstallLeftover> {
+        let caches = UninstallLeftover.allCases.filter { $0 != .settings }
+        for item in caches {
+            _ = remove(item, using: files)
+        }
+        return Set(caches.filter { entry($0) != .missing })
     }
 
-    /// The caller has stopped every writer. Remove the persistent domain, including the updater's keys, before
-    /// removing any file still there. Never let a preferences service write through a link.
+    /// Call only once pending writes have finished, reporting `.settings` instead if that is unknown.
+    /// Remove the persistent domain, including the updater's keys, before removing any file still there.
+    /// Never let a preferences service write through a link.
     @MainActor
     func deleteSettings(removeDomain: (String) -> Void, isEmpty: (String) -> Bool) -> Bool {
         switch entry(.settings) {
@@ -30,7 +35,7 @@ struct UninstallFiles: Sendable {
     }
 
     /// FileManager removes a tree without following its links. Only the cache folders may be trees.
-    private func remove(_ item: UninstallLeftover) -> Bool {
+    private func remove(_ item: UninstallLeftover, using files: FileManager = .default) -> Bool {
         let kind = entry(item)
         switch kind {
         case .missing: return true
@@ -39,7 +44,7 @@ struct UninstallFiles: Sendable {
         case .folder, .file, .link: break
         }
         let path = library.appending(path: item.pathInLibrary, directoryHint: .notDirectory).path
-        try? FileManager.default.removeItem(atPath: path)
+        try? files.removeItem(atPath: path)
         return entry(item) == .missing
     }
 

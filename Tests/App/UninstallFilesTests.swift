@@ -55,6 +55,39 @@ struct UninstallFilesTests {
         #expect(await parts.deleteCaches() == [])
     }
 
+    private final class Recreate: NSObject, FileManagerDelegate {
+        let first: URL
+        let next: URL
+
+        init(first: URL, next: URL) {
+            self.first = first
+            self.next = next
+        }
+
+        func fileManager(_: FileManager, shouldRemoveItemAtPath path: String) -> Bool {
+            if path == next.path {
+                do {
+                    try Data([8]).write(to: first)
+                } catch {
+                    Issue.record(error)
+                }
+            }
+            return true
+        }
+    }
+
+    @Test func `a cache that comes back during the next removal is named as left`() async throws {
+        defer { try? files.removeItem(at: root) }
+        let delegate = Recreate(first: place(.caches), next: place(.webStorage))
+        try put(delegate.first)
+        try put(delegate.next)
+        let manager = FileManager()
+        manager.delegate = delegate
+        #expect(await parts.deleteCaches(using: manager) == [.caches])
+        #expect(exists(delegate.first))
+        #expect(!exists(delegate.next))
+    }
+
     @Test(arguments: [UninstallLeftover.caches, .webStorage, .windowState, .cookies])
     func `a link in place of a cache goes alone`(item: UninstallLeftover) async throws {
         try await checkLinks(item, nested: false)
