@@ -213,7 +213,8 @@ import SwiftUI
         )
 
         /// A notice under a list, in the caller's words (a sample's: the real ones are the page maker's).
-        static let notice = "Possible agents aren't found while network visibility is off."
+        static let notice = "Sight recognizes agents by a list that comes with the app. "
+            + "An agent that isn't on the list isn't shown as one."
 
         /// Rows are listed and something cannot be seen: the list with one line under it (the lead's ruling G3).
         static let listWithNotice = AgentsList(

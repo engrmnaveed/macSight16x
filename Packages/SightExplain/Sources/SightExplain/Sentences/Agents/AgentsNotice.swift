@@ -34,9 +34,8 @@ public enum AgentsNotice: Sendable, Hashable {
     case notListed(Count)
     /// So many go on in other people's logins on this Mac, which are not listed (`../decisions.md` #62 a).
     case inAnotherAccount(Count)
-    /// Possible agents cannot be found while network visibility is off (F3, Unavailable; Q7 re-ruled): a line under
-    /// the list when agents are listed, and under "No agents found." when none is (ruling P1 on the list's view).
-    case possibleAgentsNeedNetworkVisibility
+    /// The list that comes with the app is the only way this build recognizes an agent.
+    case listedOnly
 
     /// How many agents a notice speaks of, one or more.
     public struct Count: Sendable, Hashable {
@@ -142,7 +141,7 @@ public extension AgentsNotice {
         case .empty, .notVisibleYet: listsRows ? nil : .inPlaceOfRows
         case .registryRefused, .cannotTell, .stillLooking, .notListedYet, .notListed, .inAnotherAccount:
             listsRows ? .underTheRows : .inPlaceOfRows
-        case .possibleAgentsNeedNetworkVisibility: .underTheRows
+        case .listedOnly: .underTheRows
         }
     }
 
@@ -157,7 +156,7 @@ public extension AgentsNotice {
         case .notListed: 5
         case .inAnotherAccount: 6
         case .empty: 7
-        case .possibleAgentsNeedNetworkVisibility: 8
+        case .listedOnly: 8
         }
     }
 }
@@ -176,7 +175,7 @@ public extension AgentsNotice {
         case let .notListedYet(count): count.text(one: .notListedYet, other: .severalNotListedYet)
         case let .notListed(count): count.text(one: .notListed, other: .severalNotListed)
         case .inAnotherAccount: AgentsNotListedKey.noneInYourAccount.text()
-        case .possibleAgentsNeedNetworkVisibility: AgentsNoticeKey.networkVisibilityOff.text()
+        case .listedOnly: AgentsNoticeKey.listedOnly.text()
         }
         return Sentence(body: text)
     }
@@ -196,18 +195,14 @@ public extension AgentsNotice {
         case .stillLooking: AgentsNotListedKey.checkingWhatRuns.text()
         case let .notListedYet(count): count.text(one: .usuallyShows, other: .usuallyShow)
         case .inAnotherAccount: alone.body
-        case .possibleAgentsNeedNetworkVisibility: AgentsNoticeKey.findsPossibleAgents.text()
-        case .notVisibleYet, .registryRefused, .notListed: nil
+        case .notVisibleYet, .registryRefused, .notListed, .listedOnly: nil
         }
         return text.map { Sentence(body: $0) }
     }
 
     /// A quiet line under the notice, or `nil`.
     var caption: Sentence? {
-        switch self {
-        case .possibleAgentsNeedNetworkVisibility: Sentence(body: AgentsNoticeKey.vitalsWithoutIt.text())
-        default: nil
-        }
+        nil
     }
 
     /// What it says where one line has to say it, with no row above it, as in Glance.
@@ -231,7 +226,7 @@ extension AgentsNotice {
             [Sentence(body: count.text(one: .moreInAnotherAccount, other: .severalMoreInOtherAccounts))]
         case .cannotTell, .notListed:
             [heading]
-        case .empty, .notVisibleYet, .registryRefused, .possibleAgentsNeedNetworkVisibility:
+        case .empty, .notVisibleYet, .registryRefused, .listedOnly:
             [heading, detail].compactMap(\.self)
         }
     }

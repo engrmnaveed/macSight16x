@@ -15,8 +15,8 @@ import Testing
 struct AgentsPageMakerTests {
     nonisolated static let noBots = "Sight's list of agents has no bots yet, so it recognizes none."
     nonisolated static let refused = "Sight couldn't read its list of agents, so it recognizes none."
-    nonisolated static let network = "Network visibility is off. Sight finds possible agents by seeing which programs "
-        + "talk to model providers. Turn on network visibility to see them."
+    nonisolated static let network = "Sight recognizes agents by a list that comes with the app. "
+        + "An agent that isn't on the list isn't shown as one."
 
     /// The connections of the sample day's apps that have no agent inside, with no agent's. What the page says over one
     /// that has, Cursor, is `AgentInsidePagesTests`' to hold.
@@ -132,7 +132,7 @@ struct AgentsPageMakerTests {
     /// The lead's close-out P1 on the list's view: agents can be seen and none runs, so the page says so, and the
     /// notice under it says what cannot be found.
     @Test func `while only possible agents cannot be found, the page is Empty with the notice under it`() async throws {
-        let notices: Set<AgentsNotice> = [.possibleAgentsNeedNetworkVisibility]
+        let notices: Set<AgentsNotice> = [.listedOnly]
         let empty = try await AgentsDay.list(AgentsDay.page(AgentsDay.reading(notices: notices)))
         #expect(empty.isEmpty && empty.notice == Self.network)
         let apps = try await AgentsDay.list(
@@ -178,7 +178,7 @@ struct AgentsPageMakerTests {
         #expect(plain.footnote == nil && plain.notice == nil)
         let noBots = try await list(false, [])
         #expect(noBots.footnote == Self.noBots && noBots.notice == nil && noBots.bots.isEmpty)
-        let offNetwork = try await list(false, [.possibleAgentsNeedNetworkVisibility])
+        let offNetwork = try await list(false, [.listedOnly])
         #expect(offNetwork.footnote == Self.noBots && offNetwork.notice == Self.network)
         // Nothing is recognized, which says the bots too.
         let refused = try await list(false, [.registryRefused])
@@ -263,7 +263,7 @@ struct AgentsPageMakerTests {
             codex + bots + claude,
             possible: AgentsDay.possible(2),
             recognizesBots: false,
-            notices: [.possibleAgentsNeedNetworkVisibility]
+            notices: [.listedOnly]
         ))
         let crowd = try AgentsDay.crowd(page)
         #expect(crowd.filter == nil && crowd.count == "15 of 15 agents and bots")

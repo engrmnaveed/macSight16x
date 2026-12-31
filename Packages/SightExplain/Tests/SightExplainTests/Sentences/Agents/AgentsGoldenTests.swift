@@ -261,26 +261,14 @@ extension AgentsGoldenTests {
         try Self.expect(Sentence.agentsListComplete, words[1], frame: Self.statesFrame)
     }
 
-    @Test func `the F3 unavailable state, kept only for finding possible agents (ruling Q7)`() throws {
-        let words = try Self.guide("Unavailable")
-        #expect(words.count == 4)
-        let notice = AgentsNotice.possibleAgentsNeedNetworkVisibility
-        try Self.expect(notice.heading, words[0], frame: Self.statesFrame)
-        try Self.expect(notice.caption, words[3], frame: Self.statesFrame)
-        // "Turn on" (words[2]) is a button, the view's, drawn only when it has something to do.
-        #expect(words[2] == "Turn on")
-    }
-
-    /// The lead's re-ruling of Q7 (F3 on the review): once recognized agents show without network visibility, F3's
-    /// detail misstates how Sight finds agents; the detail speaks of possible agents only.
-    @Test func `departure: the F3 unavailable detail speaks of possible agents (Q7 re-ruled)`() throws {
-        let frameWords = try Self.guide("Unavailable")[1]
-        #expect(try Frames.draws(frameWords, in: Self.statesFrame))
-        let words = "Sight finds possible agents by seeing which programs talk to model providers. "
-            + "Turn on network visibility to see them."
+    @Test func `the list explains its coverage in every reading without asking for permission`() throws {
+        let words = "Sight recognizes agents by a list that comes with the app. "
+            + "An agent that isn't on the list isn't shown as one."
+        let notice = AgentsNotice.listedOnly
         for kind in SentenceReading.Kind.allCases {
-            #expect(AgentsNotice.possibleAgentsNeedNetworkVisibility.detail?.reading(kind).text == words)
+            #expect(notice.heading.reading(kind).text == words)
         }
+        #expect(notice.detail == nil && notice.caption == nil)
         #expect(try !Frames.draws(words, in: Self.statesFrame))
     }
 

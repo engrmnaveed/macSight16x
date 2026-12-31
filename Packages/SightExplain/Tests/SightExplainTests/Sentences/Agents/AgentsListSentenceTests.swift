@@ -180,10 +180,10 @@ struct AgentsListSentenceTests {
                 == "Sight couldn't read its list of agents, so it recognizes none."
         )
         #expect(
-            Sentence.agentsNotices([.registryRefused, .possibleAgentsNeedNetworkVisibility], lacks: nil)?.text
-                == "Sight couldn't read its list of agents, so it recognizes none. Network visibility is off. "
-                + "Sight finds possible agents by seeing which programs talk to model providers. "
-                + "Turn on network visibility to see them."
+            Sentence.agentsNotices([.registryRefused, .listedOnly], lacks: nil)?.text
+                == "Sight couldn't read its list of agents, so it recognizes none. "
+                + "Sight recognizes agents by a list that comes with the app. "
+                + "An agent that isn't on the list isn't shown as one."
         )
     }
 
@@ -203,9 +203,9 @@ struct AgentsListSentenceTests {
     @Test func `with no bot recognized, the notices end with that`() {
         let none = "Sight's list of agents has no bots yet, so it recognizes none."
         #expect(Sentence.agentsNotices([], lacks: nil, recognizesBots: false)?.text == none)
-        let notices: [AgentsNotice] = [.possibleAgentsNeedNetworkVisibility]
+        let notices: [AgentsNotice] = [.listedOnly]
         #expect(Sentence.agentsNotices(notices, lacks: nil, recognizesBots: false)?.text
-            .hasSuffix("Turn on network visibility to see them. " + none) == true)
+            .hasSuffix("An agent that isn't on the list isn't shown as one. " + none) == true)
     }
 
     @Test func `with none of the person's apps, the row's title counts none`() {

@@ -212,7 +212,7 @@ struct AgentsNotListedTests {
         let elsewhere = try AgentsNotice.inAnotherAccount(AgentsNotice.count(1))
         #expect(Sentence.activeRunsNotice([elsewhere], lacks: nil, listsRows: false)?.text
             == "1 agent is running in another account on this Mac. Sight lists only yours.")
-        let network = AgentsNotice.possibleAgentsNeedNetworkVisibility
+        let network = AgentsNotice.listedOnly
         #expect(Sentence.activeRunsNotice([.empty, network], lacks: nil, listsRows: false) == nil)
         #expect(Sentence.activeRunsNotice([.empty, network], lacks: lacks, listsRows: false) == lacks)
         #expect(Sentence.activeRunsNotice([network], lacks: nil, listsRows: true) == nil)

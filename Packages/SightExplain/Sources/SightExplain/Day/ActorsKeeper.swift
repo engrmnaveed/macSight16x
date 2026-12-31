@@ -44,7 +44,7 @@ actor ActorsKeeper: DayKeeping {
             sessions: now.goingOn,
             // With no session read there is no bot to miss, and it is not known whether one would be recognized.
             recognizesBots: now.sessions.recognizesBots ?? true,
-            notices: now.sessions.recognizesNone ? [.registryRefused] : []
+            notices: now.sessions.recognizesNone ? [.registryRefused] : [.listedOnly]
         )
     }
 

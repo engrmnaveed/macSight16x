@@ -118,7 +118,7 @@ public extension Sentence {
         listsRows: Bool
     ) -> Sentence? {
         let shown = AgentsNotice.shown(notices, listsRows: listsRows).map(\.notice)
-            .filter { $0 != .empty && $0 != .possibleAgentsNeedNetworkVisibility }
+            .filter { $0 != .empty && $0 != .listedOnly }
         let lacks = [lacks?.body].compactMap(\.self)
         return joined(
             listsRows ? lacks + shown.flatMap { $0.underRows.map(\.body) } : shown.map(\.alone.body) + lacks

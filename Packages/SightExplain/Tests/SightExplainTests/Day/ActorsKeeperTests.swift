@@ -100,9 +100,9 @@ struct ActorsKeeperTests {
         let refused = try KeptDay(KeptDay.day([]), KeptDay.word([]))
         let known = try KeptDay(KeptDay.day([]), KeptDay.word([]), names: named)
         #expect(try await refused.reader.read(at: 100).notices == [.registryRefused])
-        #expect(try await known.reader.read(at: 100).notices.isEmpty)
+        #expect(try await known.reader.read(at: 100).notices == [.listedOnly])
         #expect(try await unopened(names: .made).read(at: 100).notices == [.registryRefused])
-        #expect(try await unopened(names: named).read(at: 100).notices.isEmpty)
+        #expect(try await unopened(names: named).read(at: 100).notices == [.listedOnly])
         // And where it opened and could not be read yet.
         await refused.store.fail(.readFailed)
         await refused.reader.dayBeganAgain()
