@@ -7,8 +7,8 @@ import SightCore
 import Testing
 
 /// What a place on the list of browsers covers: the programs of whoever signs the browser there, and no other's
-/// (store.md §15.9). Whoever signs there, a program is asked about by its own signature, and there only a confirmed one
-/// says that it is somebody else's.
+/// (store.md §15.9). Whoever signs there, a program is asked about by its own signature. That it is somebody else's
+/// only a confirmed one says there, or the kernel's word that there is none.
 struct BrowserPlaceRuleTests {
     private static let app = "/Applications/Example Browser.app"
 
@@ -16,9 +16,10 @@ struct BrowserPlaceRuleTests {
     enum Says {
         /// It is that signer's.
         case itsOwn
-        /// It is somebody else's, or one that anybody can write, and the check confirmed it.
+        /// It is somebody else's, or one that anybody can write, and the check confirmed it. Or there is none, by the
+        /// kernel's word.
         case anothers
-        /// It doesn't name that signer, and the check confirmed nothing. In the place that is no word of whose it is.
+        /// It doesn't name that signer, and the check confirmed nothing. Whatever it names is no word of whose it is.
         case notConfirmed
         /// Nothing: it was not read.
         case nothing
@@ -60,14 +61,6 @@ struct BrowserPlaceRuleTests {
             team: .anothers, macOS: .anothers
         ),
         Signed("another team's", made(team: "EXAMPLETEAM"), team: .anothers, macOS: .anothers),
-        Signed(
-            "another team's, no longer valid", made(team: "EXAMPLETEAM", .invalid),
-            team: .notConfirmed, macOS: .notConfirmed
-        ),
-        Signed(
-            "another team's, not checked", made(team: "EXAMPLETEAM", .notChecked),
-            team: .notConfirmed, macOS: .notConfirmed
-        ),
         // A team is ten letters and digits to a byte, and one that was cut may be any.
         Signed("a team's that begins alike", made(team: "EXAMPLEWEB2"), team: .anothers, macOS: .anothers),
         Signed("macOS's", made(team: nil), team: .anothers, macOS: .itsOwn),
@@ -84,24 +77,11 @@ struct BrowserPlaceRuleTests {
             )),
             team: .anothers, macOS: .anothers
         ),
-        // Of these something was read. The first is also what is read of a program of Safari's that isn't valid, and of
-        // a browser whose file is written out of order. The second is of a program with a bad certificate part.
-        Signed(
-            "nobody's: not valid, and with no team",
-            .known(MadeProcess.signature("com.example.any", team: nil, validity: .invalid)),
-            team: .notConfirmed, macOS: .notConfirmed
-        ),
-        Signed(
-            "nobody's: not checked, and with no team",
-            .known(MadeProcess.signature("com.example.any", team: nil, validity: .notChecked)),
-            team: .notConfirmed, macOS: .notConfirmed
-        ),
-        Signed(
-            "none, as nobody signed the program", .known(.ofNobody), team: .notConfirmed, macOS: .notConfirmed
-        ),
+        // By the kernel's word, and not by the file alone.
+        Signed("none, as nobody signed the program", .known(.ofNobody), team: .anothers, macOS: .anothers),
         Signed("one that is still to come", .unknown(.notReported), team: .nothing, macOS: .nothing),
         Signed("one that cannot be read", .unknown(.notCovered), team: .nothing, macOS: .nothing),
-    ]
+    ] + unconfirmed
 
     /// Where a program is, and whom the session seam names for it.
     enum Place: CaseIterable {
@@ -163,15 +143,15 @@ struct BrowserPlaceRuleTests {
         case (.itsOwn, _): .browser
         // Knowing where it is could still make it one.
         case (_, .notKnown): .mayBeBrowser
-        case (.anothers, _), (.notConfirmed, .elsewhere): .kept(isVerified ? .signature : .path)
+        case (.anothers, _): .kept(isVerified ? .signature : .path)
         // It stands under the browser's name, and nobody can say that it isn't the browser's.
-        case (.nothing, .elsewhere): .mayBeBrowser
+        case (.nothing, .elsewhere), (.notConfirmed, .elsewhere): .mayBeBrowser
         case (.nothing, _), (.notConfirmed, _): .unreadInPlace
         }
     }
 
     @Test(arguments: signatures, Place.allCases)
-    func `a place covers whom its signer signed, and holds back whom no confirmed signature tells from it`(
+    func `a place covers whom its signer signed, and holds back whom nothing tells from it for sure`(
         signed: Signed, place: Place
     ) throws {
         let isVerified = signed.signing.value?.validity == .anchoredToApple
@@ -191,19 +171,20 @@ struct BrowserPlaceRuleTests {
     /// A program that a browser started from elsewhere has a name of its own, read or not. Under the browser's name it
     /// stands only from before the browser joined the list, and then it has to be known for somebody else's.
     @Test(arguments: signatures)
-    func `under a browser's own name only what is known to be another's is kept`(signed: Signed) throws {
+    func `outside a place an unconfirmed signature costs nothing, but under a browser's own name it does`(
+        signed: Signed
+    ) throws {
         let list = Self.list(.team("EXAMPLEWEB"))
         let program = FlowProgram(path: Place.elsewhere.path, signing: signed.signing)
         let app = ActorKey(of: Place.elsewhere.actor)
         let itself = AttributedActor.program(path: ObservedString("/opt/example/bin/any"))
         #expect(list.keepsFarEnds(of: program, startedBy: app) == (signed.toTeam != .itsOwn))
-        let isAnothers = signed.toTeam == .anothers || signed.toTeam == .notConfirmed
-        #expect(list.keepsFarEnds(of: program, storedFor: app) == isAnothers)
+        #expect(list.keepsFarEnds(of: program, storedFor: app) == (signed.toTeam == .anothers))
         #expect(list.keepsFarEnds(of: program, storedFor: ActorKey(of: itself)))
         let (old, own) = try (
             Self.attribution(.elsewhere, signed.signing), Self.attribution(.elsewhere, signed.signing, actor: itself)
         )
-        #expect(list.clearsFarEnd(of: old) == !isAnothers)
+        #expect(list.clearsFarEnd(of: old) == (signed.toTeam != .anothers))
         #expect(!list.clearsFarEnd(of: own))
     }
 
@@ -309,4 +290,32 @@ struct BrowserPlaceRuleTests {
             }
         }
     }
+}
+
+extension BrowserPlaceRuleTests {
+    /// Signatures that name neither signer, and that the check did not confirm. Of the browser's own file, while it is
+    /// written over, each kind of name can be read (`HoledSignatureTests` in SightSampling).
+    private static let unconfirmed: [Signed] = {
+        let names: [(String, team: String?)] = [
+            // What is read of a program with a bad certificate part, and of one of Safari's that isn't valid.
+            ("nobody", nil),
+            ("another team", "EXAMPLETEAM"),
+            // The browser's own team with a hole: its beginning, nothing, a part of the identifier, an older byte.
+            ("the team's first letter", "E"), ("the team but for its last letter", "EXAMPLEWE"), ("an empty text", ""),
+            ("a part of the identifier", "ample.any"), ("the team with another first letter", "4XAMPLEWEB"),
+        ]
+        let read = names.flatMap { name, team in
+            [("not valid", SignatureValidity.invalid), ("not checked", .notChecked)].map { word, validity in
+                Signed(
+                    "one that names \(name), \(word)",
+                    .known(MadeProcess.signature("com.example.any", team: team, validity: validity)),
+                    team: .notConfirmed, macOS: .notConfirmed
+                )
+            }
+        }
+        var noName = SigningIdentity.ofNobody
+        noName.validity = .notChecked
+        let unnamed = Signed("none that was found", .known(noName), team: .notConfirmed, macOS: .notConfirmed)
+        return read + [unnamed]
+    }()
 }

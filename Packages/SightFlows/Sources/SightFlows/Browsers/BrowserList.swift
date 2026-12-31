@@ -172,12 +172,13 @@ public struct BrowserList: Sendable, Hashable {
         actor.path.map(places.hold) ?? false
     }
 
-    /// Whether a program counts as unread though something was read of its signature: it is in a listed place, and the
-    /// check did not confirm the signature. There only a confirmed one says that a program is somebody else's. One that
-    /// names who signs there is the browser's all the same, which is asked first.
+    /// Whether a program counts as unread though something was read of its signature: that says nothing for sure
+    /// (`BrowserRule.saysWhose(_:)`), and the program is in a listed place, or its file is called like a listed program
+    /// of macOS's. One that names who signs at the place is the browser's all the same, which is asked first.
     public func countsAsUnread(_ program: FlowProgram) -> Bool {
-        guard let path = program.path.value, let signing = program.signing.value else { return false }
-        return !BrowserRule.isConfirmed(signing) && places.hold(path.untrusted.utf8)
+        guard let path = program.path.value, program.signing.isKnown, !BrowserRule.saysWhose(program.signing)
+        else { return false }
+        return places.hold(path.untrusted.utf8) || BrowserRule.couldBeListedOfMacOS(path, in: self)
     }
 
     /// Whether the far ends of a program's connections may be stored, by where the program is and who signed it. It

@@ -281,6 +281,35 @@ struct BrowserRuleTests {
     }
 }
 
+extension BrowserRuleTests {
+    /// What connects for Safari's pages lies outside Safari's folder. That a program is macOS's is read of a confirmed
+    /// signature alone. So of one that wasn't, the file's name tells, as where no signature is there. Nothing changes
+    /// for a listed program of a team's, nor for a file of another name.
+    @Test func `outside a place an unconfirmed signature costs only a file called like a listed program of macOS's`(
+    ) throws {
+        func keeps(
+            _ team: String?, _ signing: FlowFact<SigningIdentity>, at path: String = "/usr/libexec/web-helper"
+        ) throws -> Bool {
+            let list = BrowserList(bundlePaths: [], signatures: [BrowserSignature(
+                teamIdentifier: team, signingIdentifier: "com.example.web-helper", programName: "web-helper"
+            )])
+            let program = Case("", actor: .system, path: Self.known(path), signing: signing, expected: .browser)
+            let decision = try Self.decision(program, in: list)
+            #expect(list.keepsFarEnds(ofProgramAt: program.path, signing: signing) == decision.isKept)
+            #expect(decision == .mayBeBrowser || decision == .kept(.path))
+            return decision.isKept
+        }
+        let unconfirmed = [Self.signed(.invalid, team: nil), Self.signed(.notChecked, team: nil)]
+        for signing in unconfirmed + [Self.signed(.invalid, team: "EXAMPLETEAM")] {
+            #expect(try !keeps(nil, signing))
+            #expect(try keeps(nil, signing, at: "/usr/libexec/another"))
+            #expect(try keeps("EXAMPLEWEB", signing))
+        }
+        #expect(try keeps(nil, .known(.ofNobody)))
+        #expect(try keeps(nil, Self.signed(.validWithoutAppleAnchor, team: nil)))
+    }
+}
+
 private extension BrowserRuleTests.Case {
     init(
         _ name: String,
