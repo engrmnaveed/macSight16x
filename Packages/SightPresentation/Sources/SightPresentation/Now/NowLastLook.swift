@@ -22,6 +22,7 @@ public final class NowLastLook {
     /// The last look, or `nil` where the page has shown nothing yet in this run of the app. While a person looks, it is
     /// the look before.
     private(set) var moment: Date?
+    private(set) var budget = LookBudget()
 
     /// How far the connections had been read in the last read that the page showed since it came into sight, or `nil`
     /// where it showed none.
@@ -54,8 +55,9 @@ public final class NowLastLook {
     func ended() {
         guard let seen else { return }
         self.seen = nil
-        if !stays {
+        if !stays, moment != seen {
             moment = seen
+            budget = LookBudget()
         }
     }
 }

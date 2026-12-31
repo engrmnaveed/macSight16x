@@ -92,6 +92,7 @@ actor ActivityWording: DayKeeping {
     /// The connections since the person last looked at the Now page, while that page is in sight
     /// (`ActivityWording+Now.swift`).
     var sinceLook: ActivitySinceLook?
+    var allowance: (look: Date, budget: LookBudget)?
 
     // The lines of its gaps, with what their words hang on.
     var gapLines: [StreamGap: ActivityGapLine] = [:]

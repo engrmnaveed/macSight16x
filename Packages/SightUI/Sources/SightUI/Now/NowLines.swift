@@ -31,6 +31,12 @@ public struct NowLines: Sendable, Hashable {
 
     /// What stands over the lines.
     public let heading: Heading
+    public private(set) var unavailable: String?
+
+    public init(unavailable: String, at moment: Date) {
+        self.init(heading: .sinceYouLooked, entries: [], now: moment)
+        self.unavailable = unavailable
+    }
 
     /// The lines and the stretches that Sight could not see, newest first.
     let entries: [ActivityEntry]
@@ -63,6 +69,7 @@ public struct NowLines: Sendable, Hashable {
     /// The same lines as they are shown at a later moment, or `nil` where none of them is of today any more. Nothing is
     /// picked again: what was not among them then is not now.
     public func asOf(_ moment: Date, calendar: Calendar) -> NowLines? {
+        if let unavailable { return NowLines(unavailable: unavailable, at: moment) }
         let midnight = calendar.startOfDay(for: moment)
         let today = entries.filter { $0.time >= midnight }
         return today.isEmpty ? nil : NowLines(heading: heading, entries: today, now: moment)

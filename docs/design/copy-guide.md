@@ -195,6 +195,8 @@ Not hidden, and said otherwise: a connection still waiting for its first bytes r
 
 **Empty and unavailable states:**
 
+- Now, under "Since you last looked" with "See all activity" (proposal for 1.0) — “Sight saw too much activity to sum up here.”
+
 - Activity, empty: "Nothing yet. Activity appears here as soon as something on your Mac goes online."
 - Agents, empty: "No agents found. When you run one, it appears here by itself." Where the card "Apps with an agent inside" stands under it on the page, the first sentence is "No agents found outside the apps below." and the second stays (the owner's decision of 30 December 2026, M2-41).
 - Review, empty: "Nothing to review."

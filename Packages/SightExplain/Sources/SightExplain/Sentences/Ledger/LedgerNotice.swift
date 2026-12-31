@@ -2,6 +2,11 @@
 
 import SightCore
 
+public extension Sentence {
+    /// Proposal for Now, in place of all the lines since the last look.
+    static var tooMuchActivity: Sentence { Sentence(body: LedgerNoticeKey.tooMuchActivity.text()) }
+}
+
 /// Why the day's connections cannot be shown, on the pages that list them, in words that stand in the list's place
 /// (F4 and F2, Unavailable).
 public enum LedgerNotice: Sendable, Hashable {

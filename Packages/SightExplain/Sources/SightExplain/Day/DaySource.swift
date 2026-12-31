@@ -10,6 +10,7 @@ import SightNet
 public struct DaySource: Sendable {
     /// What the sources of this build can know of a connection, for a page to lay itself out before its first read.
     public let coverage: DayCoverage
+    public private(set) var stored: StoredDays?
 
     private let telling: @Sendable (LedgerPosition?, Date) async throws -> DayTelling
     private let observer: @Sendable () async -> ObserverState
@@ -25,9 +26,11 @@ public struct DaySource: Sendable {
     public init(
         coverage: DayCoverage,
         tell: @escaping @Sendable (LedgerPosition?, Date) async throws -> DayTelling,
-        state: @escaping @Sendable () async -> ObserverState
+        state: @escaping @Sendable () async -> ObserverState,
+        stored: StoredDays? = nil
     ) {
         self.coverage = coverage
+        self.stored = stored
         telling = tell
         observer = state
     }

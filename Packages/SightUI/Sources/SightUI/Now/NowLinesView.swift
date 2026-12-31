@@ -20,6 +20,11 @@ struct NowLinesView: View {
                 }
             }
             VStack(spacing: 0) {
+                if let unavailable = lines.unavailable {
+                    HairlineDivider()
+                    AgentsNoticeLine(text: unavailable)
+                        .padding(.vertical, NowLayout.entryPadding)
+                }
                 ForEach(Array(lines.entries.enumerated()), id: \.element.id) { place, entry in
                     HairlineDivider()
                         .frameProbe("entry.\(place).line")

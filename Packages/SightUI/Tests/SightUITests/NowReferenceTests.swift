@@ -11,6 +11,16 @@ import Testing
 /// when it is recorded. See `ReferenceImages`.
 @MainActor
 struct NowReferenceTests {
+    @Test(.enabled(if: ReferenceImages.runs), arguments: [ColorScheme.light, .dark])
+    func unavailableLines(_ scheme: ColorScheme) throws {
+        let page = NowPage(status: NowSamples.calm.status, content: .listed(NowDay(
+            actors: NowActorList(heading: .workingNow, rows: NowSamples.rows, more: nil),
+            lines: NowLines(unavailable: "Sight saw too much activity to sum up here.", at: GlanceSamples.now)
+        )))
+        let image = try WindowCheck.image(of: NowPreviewContent.content(.init(page: page)), scheme: scheme)
+        try ReferenceImages.check("now-unavailable-lines", image: image, scheme: scheme)
+    }
+
     static func render(_ name: String, scheme: ColorScheme) throws -> CGImage {
         let shot = try #require(NowPreviewContent.shots[name], "no reference is named \(name)")
         return try WindowCheck.image(
