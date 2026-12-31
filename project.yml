@@ -96,8 +96,8 @@ packages:
     path: Packages/SightDemo
   SightPresentation:
     path: Packages/SightPresentation
-  # The app links its live readers alone, for the reader of one app on the disk (docs/engineering/architecture.md §16.9).
-  # Nothing in the app starts what looks at processes and connections yet.
+  # Only the app links the live readers for installed apps and the sampler (docs/engineering/architecture.md §16.9).
+  # App/Live assembles the sampler and pipeline. Nothing calls that assembly at launch yet.
   SightSampling:
     path: Packages/SightSampling
   # Holds Sparkle, the update library, as built code. The app alone links it: never the network filter or the helper
@@ -166,8 +166,8 @@ targets:
         # The app's icon, App/AppIcon.icon, by its file's name. Scripts/gen-icon draws it from the design tokens (M6-17).
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         ENABLE_HARDENED_RUNTIME: true
-        # A file may use a member only of a module it imports itself (SE-0444). Without it the app could hand the store
-        # a batch of connections with no import of SightFlows, which Scripts/check-imports.swift refuses it for now.
+        # A file may use a member only of a module it imports itself (SE-0444). Scripts/check-imports.swift permits
+        # SightFlows only in App/Live, so only those files can hand the store a batch of connections.
         SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY: true
 
   # The tests of the app's own code (Tests/App, M1-36). They have no host app: a host is the app itself, started, with
