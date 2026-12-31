@@ -2,7 +2,7 @@
 
 Version 1.0 of 16x Sight is to be built and signed on the maintainer's Mac, not by GitHub ([decisions](../decisions.md) #172). So nobody but the maintainer sees it being made. What anybody can do instead is build the same commit with the same script, and compare the two builds file by file. This document says how both work.
 
-**What there is today (M6-01, the first four pieces):** the script, both halves of it. The first needs no certificate. It builds the app from a commit on `main`, checks that the app is what a release must be, and lists its files. A workflow has GitHub do the same for a version's tag, to compare with (§2). The second signs the app, has Apple notarize it, and packs it into a disk image (§6). **No version has been released, and the second half has never run with a real certificate.** It was tested with stand-ins for Apple's tools. What only a first run can show is marked **Verify** in §6. The words of a release's page on GitHub are not written yet.
+`Scripts/make-release` has two halves. The first needs no certificate. It builds the app from a commit on `main`, checks that the app is what a release must be, and lists its files. A workflow has GitHub do the same for a version's tag, to compare with (§2). The second signs the app, has Apple notarize it, and packs it into a disk image (§6). **No version has been released, and the second half has never run with a real certificate.** It was tested with stand-ins for Apple's tools. What only a first run can show is marked **Verify** in §6. Step 5 of §6.4 gives the text of the release page.
 
 ## 1. The script
 
@@ -391,7 +391,25 @@ After the four steps, on the very app that they looked at:
 
 3. Compare `unsigned-files.txt` with that of GitHub's build of the same tag, and write the reason for every file that is different (§2). One's own `Assets.car` and `AppIcon.icns`, for the comparison on one Mac, are in the app of the work folder's archive, as they were before the signature.
 4. Open the disk image on a Mac that has never run Sight.
-5. Only then publish, in the browser: the disk image, `SHA256SUMS`, the list, the commit, and what was compared. A release that is out is never changed. What its page says is still to be written (M6-01).
+5. Only then publish in the browser. Attach the disk image, `SHA256SUMS` and `unsigned-files.txt`. Fill in the page below, taking the image's digest from `SHA256SUMS` and linking the run in §2. A release that is out is never changed.
+
+   > ### 16x Sight [version] · build [number]
+   >
+   > For Apple silicon and macOS [minimum] or later.
+   >
+   > [Plain-text changes and known limitations for this version.]
+   >
+   > Download [image.dmg] and SHA256SUMS to the same folder. The image’s SHA-256 is `[digest]`.
+   > Run `shasum -a 256 -c SHA256SUMS` there. If the check fails, don’t open the image. If it passes, open the image and drag the app to Applications.
+   >
+   > We built tag [tag] at commit [40 characters] with Xcode [version and build] on macOS [version and build]. We signed the app and disk image and had Apple notarize both.
+   >
+   > We compared the app’s files before signing with GitHub’s unsigned build of this tag [run]. The attached unsigned-files.txt lists our files.
+   > [Count] matched byte for byte. [Count] matched after allowing for [actual linker, catalog and macOS differences by file]. [Count] differed.
+   >
+   > [For each difference give the file, both sizes, executable status, what we checked on one Mac and why it differs. For icons include pixel counts, maximum color change, visual comparison and which sizes we couldn’t inspect.]
+   >
+   > The comparison excludes release signatures, Apple’s tickets, the disk image, extended attributes, empty folders and permissions beyond the owner’s execute bit. See docs/engineering/releasing.md §2 at this commit to repeat it.
 
 The list of versions that the app asks for updates is written after that, by a command of its own, which does not exist yet (M6-02). This script signs nothing with the update key and does not know it.
 
