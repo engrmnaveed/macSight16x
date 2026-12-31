@@ -227,21 +227,23 @@ struct NowSinceLookTests {
 
     /// The same day in another book, which a second read opens while the first waits for the lines since the look.
     /// What the first has worded of the day by then is of the book before.
-    @Test func `a read that another book of the day came into gives nothing of the one before`() async throws {
+    @Test(arguments: [false, true])
+    func `a read that another book of the day came into gives nothing of the one before`(atLimit: Bool) async throws {
         let agent = try LookedDay.subject("Claude Code", isAgent: true)
-        let (gate, lines) = try (Gate(), DaySource.giving(Self.books(agent).inputs))
+        let lines = try DaySource.giving(Self.books(agent).inputs)
+        let feed = try Self.feed(.giving(Self.books(agent).inputs))
+        let wording = try #require(feed.wording)
+        let (agents, budget) = (Day.agents, LookBudget())
         let source = DaySource.telling { position, moment in
-            await gate.pass()
+            // Open the second book during the first read without waiting for a turn on the main actor.
+            let second = await wording.forNow(through: moment, lastLook: nil, agents: agents, since: lines)
+            #expect(second.lines?.entries.count == 1, "of the second book")
+            budget.use(atLimit ? LookBudget.timeLimit : .zero)
             return try await lines.tell(from: position, at: moment)
         }
-        let feed = try Self.feed(.giving(Self.books(agent).inputs))
-        let read = Task {
-            await feed.newestLines(through: AgentsDay.now, lastLook: Self.look, agents: Day.agents, since: source)
-        }
-        await gate.waitForArrivals(1)
-        #expect(try await Day.newest(feed, lastLook: nil).lines?.entries.count == 1, "of the second book")
-        await gate.letOneThrough()
-        let told = await read.value
+        let told = await feed.newestLines(
+            through: AgentsDay.now, lastLook: Self.look, agents: agents, since: source, budget: budget
+        )
         #expect(told?.lines == nil && told?.newestNotable == nil && told?.notice == .notRead)
     }
 

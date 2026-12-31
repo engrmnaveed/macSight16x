@@ -65,11 +65,11 @@ extension ActivityWording {
                 after = try await readNewer(standing, look: lastLook, source: source, budget: budget)
             }
             if budget.exhausted {
-                if allowance?.budget === budget {
-                    sinceLook = nil
-                }
+                // A limit reached by a superseded read cannot clear the next book or speak for it.
+                try checkLook(budget, in: standing, day: day)
+                sinceLook = nil
                 await source.stored?.forget()
-                guard day == self.day, !Task.isCancelled else { throw DayNotTold(notice: .notRead) }
+                try checkLook(budget, in: standing, day: day)
                 return NowActivity(
                     lines: .tooMuch(at: moment), newestNotable: nil, looking: nil,
                     connectionsReadThrough: .unknown(.notReported), worded: 0
@@ -103,6 +103,14 @@ extension ActivityWording {
             connectionsReadThrough: words.watermark.observedThrough(.connections),
             worded: count
         )
+    }
+
+    private func checkLook(_ budget: LookBudget, in standing: DayStanding, day: Int) throws(DayNotTold) {
+        guard day == self.day, allowance?.budget === budget,
+              self.standing?.position.book == standing.position.book, !Task.isCancelled
+        else {
+            throw DayNotTold(notice: .notRead)
+        }
     }
 
     private func readNewer(
