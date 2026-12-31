@@ -5,7 +5,7 @@ import Testing
 // Reads: App
 
 /// How the app joins the Privacy and data tab, read from its sources (docs/engineering/views.md §20.7). It is demo
-/// mode's alone, and nothing in the app can delete the record or change a list of browsers yet.
+/// mode's alone. Nothing in the app can erase the record, and the tab has no way to change the list of browsers.
 ///
 /// That is held from three sides, since each alone has a way round it: what the models act on, what in the app can
 /// reach the record at all, and what a press in the tab does. Whoever brings the first real erase to the app, with
@@ -30,10 +30,20 @@ struct PrivacyAndDataSourceTests {
     }
 
     /// The record can go without that word too: the store deletes its files for the uninstall (`StoreFiles.delete()`),
-    /// and whoever knows where they are can. So one file knows the store and the place, and no file of the tab's does.
-    @Test(arguments: ["SightStore", "MetricsStore", "storeLocation(", "pplicationSupport"])
-    func `one file of the app reaches the record`(word: String) throws {
-        #expect(try SettingsWindowSourceTests.files(with: word) == ["HistoryStore.swift"])
+    /// and whoever knows where they are can. Only HistoryStore opens it today. LiveWiringSourceTests keeps the
+    /// recording parts out of reach. They use the store for browser lists, day readers, opening errors and the
+    /// shared database. Only their Mac assembly needs its location.
+    @Test(arguments: [
+        ("SightStore", [
+            "HistoryStore.swift", "Live/LiveLists.swift", "Live/LiveReport.swift", "Live/LiveWiring.swift",
+            "Live/RealParts+Mac.swift", "Live/RealParts.swift",
+        ]),
+        ("MetricsStore", ["HistoryStore.swift", "Live/RealParts.swift"]),
+        ("storeLocation(", ["HistoryStore.swift", "Live/RealParts+Mac.swift"]),
+        ("pplicationSupport", ["HistoryStore.swift", "Live/RealParts+Mac.swift"]),
+    ])
+    func `only history and the uncalled recording parts know the store`(word: String, files: [String]) throws {
+        #expect(try SettingsWindowSourceTests.files(with: word) == files)
     }
 
     /// A path written by hand leads to the record's files past the store and past `FileManager`, and there is no end to
@@ -41,9 +51,11 @@ struct PrivacyAndDataSourceTests {
     /// from a folder of macOS's, from the home folder or from the top of the disk, or names the folders on the way.
     /// Here is every line of the app that does, and the second only says that there is no such folder.
     @Test func `no file of the app has a path of its own to the record`() throws {
-        // UninstallSourceTests holds the two new users of FileManager out of the running app.
+        // The recording parts use the home folder for projects and Application Support for the shared record.
+        // UninstallSourceTests holds the two uninstall files out of the running app.
         #expect(try SettingsWindowSourceTests.files(with: "FileManager") == [
-            "HistoryStore.swift", "Uninstall/UninstallBundle.swift", "Uninstall/UninstallFiles.swift",
+            "HistoryStore.swift", "Live/RealParts+Mac.swift", "Uninstall/UninstallBundle.swift",
+            "Uninstall/UninstallFiles.swift",
         ])
         let bundle = "Uninstall/UninstallBundle.swift: "
         let files = "Uninstall/UninstallFiles.swift: "
@@ -53,6 +65,9 @@ struct PrivacyAndDataSourceTests {
         } == [
             "HistoryStore.swift: for: .applicationSupportDirectory,",
             #"HistoryStore.swift: log.error("No Application Support folder: running without history")"#,
+            "Live/RealParts+Mac.swift: let folder = FileManager.default.homeDirectoryForCurrentUser",
+            "Live/RealParts+Mac.swift: for: .applicationSupportDirectory, in: .userDomainMask, "
+                + "appropriateFor: nil, create: false",
             bundle + "&relation, of: .trashDirectory, in: .userDomainMask, toItemAt: url",
             bundle + "self.url = parent.appending(component: url.lastPathComponent, directoryHint: .notDirectory)",
             bundle + #"let contents = url.appending(component: "Contents", directoryHint: .notDirectory)"#,
@@ -65,7 +80,7 @@ struct PrivacyAndDataSourceTests {
         ])
     }
 
-    /// That file has one function, which one line of the app hands to the vitals' wiring. It opens the store, has it
+    /// HistoryStore has one function, which one line of the app hands to the vitals' wiring. It opens the store, has it
     /// follow the sampler and closes it: here is every line of it with a store, a file or a function in it.
     @Test func `that file keeps a record and takes nothing from it`() throws {
         #expect(try SettingsWindowSourceTests.lines { $0.contains("HistoryStore") } == [
