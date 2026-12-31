@@ -41,6 +41,9 @@ struct MigrationTests {
             "INSERT INTO metric_15m VALUES (1, 1796341500, 3, 1, 5, 4, 10, 2, 3)",
             "INSERT INTO metric_1h VALUES (1, 1796338800, 3, 1, 5, 4, 40, 2, 3)",
             "INSERT INTO metric_gap VALUES ('network', 1796342400.5, 1796342405, 'sourceFailed')",
+            "INSERT INTO metric_gap VALUES ('network', 1796342400.5, 1796371200, 'notRunning')",
+            "INSERT INTO metric_gap VALUES ('network', 1796342400.5, 1796371201, 'fellBehind')",
+            "INSERT INTO metric_gap VALUES ('cpu', 1796342400.5, 1796342400.5, 'switchedOff')",
             "UPDATE metric_progress SET pulled_through = 1796342400, clock_last_store_time = 1796342410.5 WHERE id = 1",
         ]),
         "flows-1": SampleRows(rows: FlowRows.graph),
@@ -61,12 +64,16 @@ struct MigrationTests {
             "INSERT INTO own_browsers_used VALUES (1, 1)",
         ]),
         "flows-3": SampleRows(rows: [TableRow(table: "process", columns: FlowRows.processSignedByNobody)]),
+        "metrics-2": SampleRows(statements: [
+            "INSERT INTO metric_gap VALUES ('network', 1796342400.5, 1796342405, 'future')",
+        ]),
     ]
 
     /// The rows each migration makes itself: `metrics-1` its progress row; `flows-1` its progress row and the one
     /// destination not kept, id 1; the others none.
     static let rowsMade = [
         "metrics-1": 1, "flows-1": 2, "answers-1": 0, "flows-2": 0, "browsers-1": 0, "flows-3": 0,
+        "metrics-2": 0,
     ]
 
     static func pool(_ folder: TemporaryFolder) throws -> DatabasePool {
@@ -122,7 +129,7 @@ struct MigrationTests {
 
     @Test func `the migrations are these, in this order`() {
         #expect(StoreMigrations.identifiers == [
-            "metrics-1", "flows-1", "answers-1", "flows-2", "browsers-1", "flows-3",
+            "metrics-1", "flows-1", "answers-1", "flows-2", "browsers-1", "flows-3", "metrics-2",
         ])
         #expect(StoreMigrations.migrator().migrations == StoreMigrations.identifiers)
     }
@@ -179,6 +186,12 @@ struct MigrationTests {
         let total = { (contents: [String: [[DatabaseValue]]]) in contents.values.map(\.count).reduce(0, +) }
         #expect(total(before) == inserted + made)
         #expect(total(after) == inserted + Self.rowsMade.values.reduce(0, +))
+        #expect(after["metric_gap"] == before["metric_gap"])
+        let fresh = try TemporaryFolder()
+        let empty = try await SightDatabase.open(at: fresh.file("Sight.sqlite"))
+        defer { empty.close() }
+        let schema = try await empty.pool.read(Self.schema)
+        #expect(try await database.pool.read(Self.schema) == schema)
         for (table, rows) in before {
             // A later migration may add columns, at a row's end.
             let kept = zip(after[table] ?? [], rows).map { Array($0.prefix($1.count)) }
@@ -231,23 +244,6 @@ struct MigrationTests {
         #expect(after.0.foreignKeyProblems == before.0)
         #expect(after.0.foreignKeys == 1, "a new row is still held to what it names")
         #expect(after.1["flow"] == before.1["flow"])
-    }
-
-    /// A database migrated from `metrics-1` with rows in it ends at the same schema as one created empty.
-    @Test func `a migrated database and a new one have the same schema`() async throws {
-        let folder = try TemporaryFolder()
-        let pool = try Self.pool(folder)
-        let migrator = StoreMigrations.migrator()
-        try migrator.migrate(pool, upTo: "metrics-1")
-        try await pool.write { try Self.sampleRows["metrics-1"]?.insert($0) }
-        try migrator.migrate(pool)
-        let migrated = try await pool.read(Self.schema)
-        try pool.close()
-
-        let fresh = try TemporaryFolder()
-        let database = try await SightDatabase.open(at: fresh.file("Sight.sqlite"))
-        defer { database.close() }
-        #expect(try await database.pool.read(Self.schema) == migrated)
     }
 
     /// The schema after the last migration, as committed. It fails if a released migration is edited: change the

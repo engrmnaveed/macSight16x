@@ -73,19 +73,14 @@ extension MetricsStore {
         let quarter = try connection.cachedStatement(sql: StoreSQL.quarterReplace)
         let hour = try connection.cachedStatement(sql: StoreSQL.hourReplace)
         let every = try connection.cachedStatement(sql: StoreSQL.seriesWithSource)
-        var gapsBySource: [String: [ObservationGap]] = [:]
+        var gapRows = HistoryReader.Gaps(from: day, to: day + 86400)
         var unreadable = 0
         for (series, source) in try HistoryReader.series(every, with: [], leavingOut: &unreadable) {
             let minutes = try HistoryReader.minutes(
                 of: series, from: day, to: day + 86400, in: connection, leavingOut: &unreadable
             )
             guard !minutes.isEmpty else { continue }
-            if let source, gapsBySource[source] == nil {
-                gapsBySource[source] = try HistoryReader.gaps(
-                    of: source, from: day, to: day + 86400, in: connection, leavingOut: &unreadable
-                )
-            }
-            let gaps = source.flatMap { gapsBySource[$0] } ?? []
+            let gaps = try source.map { try gapRows.read($0, in: connection) } ?? []
             let counted = MinuteRow.droppingQuietUnderGaps(minutes, gaps: gaps)
             for row in CoarseRow.combine(counted, every: 900) {
                 try quarter.execute(arguments: row.arguments(series: series))
@@ -94,7 +89,7 @@ extension MetricsStore {
                 try hour.execute(arguments: row.arguments(series: series))
             }
         }
-        tell(ofUnreadable: unreadable)
+        tell(ofUnreadable: unreadable + gapRows.unreadable, unrecognized: gapRows.unrecognized)
     }
 
     /// Once a UTC day of store time, deletes what is past its retention. The coarse tiers and gaps are measured from a

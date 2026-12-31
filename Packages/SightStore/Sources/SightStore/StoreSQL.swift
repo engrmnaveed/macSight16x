@@ -221,8 +221,10 @@ enum StoreSQL {
     ON CONFLICT (source, start, reason) DO UPDATE SET finish = max(finish, excluded.finish)
     """
 
+    /// Compare the entire name, including any embedded NUL. Only a name the writer knows enters memory as a String.
     static let gapsOfSource = """
-    SELECT start, finish, reason FROM metric_gap
+    SELECT start, finish, CASE WHEN reason COLLATE BINARY IN (?, ?, ?, ?) THEN reason END AS known_reason
+    FROM metric_gap
     WHERE source = ? AND finish >= ? AND start < ? ORDER BY start, reason
     """
 

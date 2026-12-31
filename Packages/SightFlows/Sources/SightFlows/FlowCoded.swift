@@ -66,8 +66,8 @@ extension AttributionStrength: FlowCoded {
 
 extension GapReason: FlowCoded {
     /// 0 not running, 1 switched off, 2 fell behind, 3 source failed, 4 subscriber fell behind, 5 not looking,
-    /// 6 watch limited, 7 look limited. The tables leave room up to 15, so a later reason needs no table rebuilt; until
-    /// one is defined here, a reader gives the gap with a reason that is not known (`FlowGapRecord`).
+    /// 6 watch limited, 7 look limited. Code 8 is reserved for asleep (M2-31). Codes 9 through 15 remain free.
+    /// Until a code is defined here it reads as a gap with an unknown reason (`FlowGapRecord`).
     public var code: Int64 {
         switch self {
         case .notRunning: 0

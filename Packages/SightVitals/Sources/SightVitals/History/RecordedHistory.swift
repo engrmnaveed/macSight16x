@@ -16,7 +16,7 @@ public struct RecordedHistory: Sendable, Codable, Equatable {
     public let buckets: [HistoryBucket]
 
     /// The gaps of the metric's source that overlap the range, oldest first.
-    public let gaps: [ObservationGap]
+    public let gaps: [RecordedGap]
 
     /// The time up to which history has been recorded, or `nil` when nothing has been. Buckets after it are unknown
     /// because they are not written yet.
@@ -27,7 +27,7 @@ public struct RecordedHistory: Sendable, Codable, Equatable {
         metric: MetricID,
         resolution: HistoryResolution,
         buckets: [HistoryBucket],
-        gaps: [ObservationGap],
+        gaps: [RecordedGap],
         recordedThrough: Date?
     ) {
         self.metric = metric

@@ -27,13 +27,14 @@ extension MetricsStore: VitalsHistoryProvider {
             let reached = try HistoryReader.reached(in: connection)
             let grid = HistoryReader.grid(for: range, resolution: resolution, reached: reached)
             var histories: [MetricID: RecordedHistory] = [:]
+            var gaps = HistoryReader.Gaps(from: grid.start, to: grid.end)
             var unreadable = 0
             for metric in Set(metrics) {
                 histories[metric] = try HistoryReader.history(
-                    of: metric, grid: grid, reached: reached, in: connection, leavingOut: &unreadable
+                    of: metric, grid: grid, in: connection, gapRows: &gaps, leavingOut: &unreadable
                 )
             }
-            Self.tell(ofUnreadable: unreadable)
+            Self.tell(ofUnreadable: unreadable + gaps.unreadable, unrecognized: gaps.unrecognized)
             return histories
         }
     }
@@ -57,10 +58,13 @@ extension MetricsStore: VitalsHistoryProvider {
         }
     }
 
-    /// Logs how many rows were left out because they could not be read: the number alone, never what one holds.
-    static func tell(ofUnreadable rows: Int) {
-        guard rows > 0 else { return }
-        log.error("\(rows, privacy: .public) rows of the vitals' history could not be read and were left out")
+    /// Count dropped rows apart from retained gaps. No value from a row goes to the log.
+    static func tell(ofUnreadable rows: Int, unrecognized: Int = 0) {
+        guard rows > 0 || unrecognized > 0 else { return }
+        log.error("""
+        Vitals history left out \(rows, privacy: .public) unreadable rows and kept \
+        \(unrecognized, privacy: .public) gaps with unknown reasons
+        """)
     }
 
     /// The time up to which history has been recorded, on the wall clock and on a whole minute, or `nil` when nothing

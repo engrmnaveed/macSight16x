@@ -74,19 +74,21 @@ public final class SightDatabase: Sendable {
     }
 
     /// Opens the database as `open(at:)` does, and rebuilds its files as the caller says, on a disk that has as much
-    /// room as the caller says. `whileChecking` is called while the copy that is checked is open.
+    /// room as the caller says. The same migrator checks the copy and upgrades the file. `whileChecking`
+    /// is called while the copy that is checked is open.
     @concurrent
     static func open(
         at url: URL,
         rebuild: @escaping Rebuild,
         room: DiskRoom? = nil,
+        migrator: DatabaseMigrator = StoreMigrations.migrator(),
         whileChecking: @Sendable () -> Void = {}
     ) async throws(StoreError) -> SightDatabase {
         let path = url.path(percentEncoded: false)
         let folder = url.deletingLastPathComponent()
         try createIfMissing(path: path, folder: folder)
         let destination = try resolvedPath(path)
-        try check(path: destination, in: checkFolder(for: url), whileChecking)
+        try check(path: destination, in: checkFolder(for: url), migrator: migrator, whileChecking)
         let pool: DatabasePool
         do {
             pool = try DatabasePool(path: destination, configuration: configuration())
@@ -94,7 +96,7 @@ public final class SightDatabase: Sendable {
             throw storeError(error)
         }
         do {
-            try StoreMigrations.migrator().migrate(pool)
+            try migrator.migrate(pool)
         } catch {
             log.error("Could not bring the database schema up to date (code \(resultCode(error), privacy: .public))")
             try? pool.close()
@@ -186,7 +188,12 @@ public final class SightDatabase: Sendable {
     /// both files while the check runs.
     /// It is removed afterwards, and a copy left by a check that never finished is removed before the next. So is a
     /// link that stands in the folder's place, wherever it leads, and what it leads to stays.
-    private static func check(path: String, in folder: URL, _ whileChecking: () -> Void) throws(StoreError) {
+    private static func check(
+        path: String,
+        in folder: URL,
+        migrator: DatabaseMigrator,
+        _ whileChecking: () -> Void
+    ) throws(StoreError) {
         let fileManager = FileManager.default
         do {
             if HeldFolder.entry(atPath: folder.path(percentEncoded: false)) != .nothing {
@@ -215,7 +222,7 @@ public final class SightDatabase: Sendable {
         do {
             let queue = try DatabaseQueue(path: clone, configuration: configuration)
             defer { try? queue.close() }
-            refusal = try queue.read { try Self.refusal(of: $0, whileChecking) }
+            refusal = try queue.read { try Self.refusal(of: $0, migrator: migrator, whileChecking) }
         } catch {
             throw storeError(error)
         }
@@ -225,14 +232,17 @@ public final class SightDatabase: Sendable {
     }
 
     /// Why a database may not be used, or `nil` where it may.
-    private static func refusal(of connection: Database, _ whileChecking: () -> Void) throws -> StoreError? {
+    private static func refusal(
+        of connection: Database,
+        migrator: DatabaseMigrator,
+        _ whileChecking: () -> Void
+    ) throws -> StoreError? {
         let results = try String.fetchAll(connection, sql: StoreSQL.quickCheck)
         whileChecking()
         guard results == ["ok"] else {
             log.error("The database failed its integrity check and was left as it was")
             return .failedIntegrityCheck
         }
-        let migrator = StoreMigrations.migrator()
         guard try !migrator.hasBeenSuperseded(connection) else {
             log.error("The database was written by a newer version and was left as it was")
             return .newerSchema

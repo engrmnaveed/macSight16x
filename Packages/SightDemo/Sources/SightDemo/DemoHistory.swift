@@ -100,7 +100,7 @@ struct DemoHistory: Sendable {
                 buckets: starts.map { start in
                     HistoryBucket(start: start, content: content(of: reader, at: start, resolution, window))
                 },
-                gaps: reader == nil ? [] : overlapping(starts, resolution),
+                gaps: reader == nil ? [] : overlapping(starts, resolution).compactMap(RecordedGap.init),
                 recordedThrough: through
             )
         }

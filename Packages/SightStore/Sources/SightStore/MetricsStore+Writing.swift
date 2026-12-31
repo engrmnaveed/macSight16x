@@ -7,6 +7,9 @@ import SightVitals
 
 /// The pull's one transaction.
 extension MetricsStore {
+    /// Only these names belong to vitals. Use the same list for the exact text comparison on read.
+    static let gapReasons: [GapReason] = [.notRunning, .switchedOff, .fellBehind, .sourceFailed]
+
     /// What a write learned about series.
     struct Written: Sendable {
         /// Series made or found during the write.
@@ -27,6 +30,7 @@ extension MetricsStore {
         within wait: WriterWait?
     ) async throws(StoreError) -> Written? {
         guard !database.isClosed else { throw .closed }
+        guard batch.gaps.allSatisfy({ Self.gapReasons.contains($0.gap.reason) }) else { throw .writeFailed }
         let known = seriesIDs
         let sealedBefore = progress.movedThrough ?? Int64.min
         do {
@@ -60,21 +64,26 @@ extension MetricsStore {
                         try recentMarker.execute(arguments: [item.row.start, id])
                     }
                 }
-                let gap = try connection.cachedStatement(sql: StoreSQL.gapUpsert)
-                for item in batch.gaps {
-                    try gap.execute(arguments: [
-                        item.source.text,
-                        item.gap.from.timeIntervalSince1970,
-                        item.gap.to.timeIntervalSince1970,
-                        item.gap.reason.rawValue,
-                    ])
-                }
+                try Self.writeGaps(batch.gaps, in: connection)
                 try database.time.save(progress, after: stored, by: stepper, reading: clock, in: connection)
                 return Written(added: resolver.added, refused: resolver.refused)
             }
         } catch {
             Self.log.error("A pull's write failed (code \(SightDatabase.resultCode(error), privacy: .public))")
             throw .writeFailed
+        }
+    }
+
+    private static func writeGaps(_ gaps: [SourceGap], in connection: Database) throws {
+        guard !gaps.isEmpty else { return }
+        let statement = try connection.cachedStatement(sql: StoreSQL.gapUpsert)
+        for item in gaps {
+            try statement.execute(arguments: [
+                item.source.text,
+                item.gap.from.timeIntervalSince1970,
+                item.gap.to.timeIntervalSince1970,
+                item.gap.reason.rawValue,
+            ])
         }
     }
 }

@@ -85,15 +85,13 @@ struct MinuteRow: Sendable, Equatable {
     }
 
     /// Whether a gap overlaps the minute.
-    func overlaps(_ gaps: [ObservationGap]) -> Bool {
-        let from = Date(timeIntervalSince1970: TimeInterval(start))
-        let end = from.addingTimeInterval(60)
-        return gaps.contains { $0.from < end && $0.to > from }
+    func overlaps(_ gaps: [RecordedGap]) -> Bool {
+        gaps.overlap(start: start, seconds: 60)
     }
 
     /// Minutes as their coarse buckets count them: a quiet minute that a gap of its source overlaps is left out, as
     /// missing, just as it reads as unknown at minute resolution.
-    static func droppingQuietUnderGaps(_ rows: [MinuteRow], gaps: [ObservationGap]) -> [MinuteRow] {
+    static func droppingQuietUnderGaps(_ rows: [MinuteRow], gaps: [RecordedGap]) -> [MinuteRow] {
         guard !gaps.isEmpty else { return rows }
         return rows.filter { !($0.isQuiet && $0.overlaps(gaps)) }
     }
@@ -112,5 +110,14 @@ struct MinuteRow: Sendable, Equatable {
             ))
         }
         return isQuiet && !overlapsGap ? .noReadDue : .unknown(.notReported)
+    }
+}
+
+extension [RecordedGap] {
+    /// A gap touching only the start or end leaves this bucket alone.
+    func overlap(start: Int64, seconds: Int64) -> Bool {
+        let from = Date(timeIntervalSince1970: TimeInterval(start))
+        let end = from.addingTimeInterval(TimeInterval(seconds))
+        return contains { $0.from < end && $0.to > from }
     }
 }

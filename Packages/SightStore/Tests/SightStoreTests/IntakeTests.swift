@@ -170,10 +170,10 @@ struct IntakeTests {
         let range = DateInterval(start: StoreFixture.midnight, end: StoreFixture.at(780))
         let history = try #require(try await relaunched
             .history(of: [source.metric], in: range, resolution: .minute)[source.metric])
-        #expect(try history.gaps == [#require(ObservationGap(
+        #expect(try history.gaps == [#require(RecordedGap(
             from: StoreFixture.at(120),
             to: StoreFixture.at(700),
-            reason: .notRunning
+            reason: .known(.notRunning)
         ))])
         #expect(history.buckets[0 ..< 2].allSatisfy { $0.summary != nil })
         #expect(history.buckets[2 ..< 11].allSatisfy { $0.content == .unknown(.notReported) })
@@ -194,10 +194,10 @@ struct IntakeTests {
         let history = try #require(try await fixture.store
             .history(of: [source.metric], in: range, resolution: .minute)[source.metric])
         let ringStart = StoreFixture.at(7260 - 3540)
-        #expect(try history.gaps == [#require(ObservationGap(
+        #expect(try history.gaps == [#require(RecordedGap(
             from: StoreFixture.at(60),
             to: ringStart,
-            reason: .fellBehind
+            reason: .known(.fellBehind)
         ))])
         #expect(history.buckets.first { $0.start == ringStart }?.summary != nil)
         #expect(history.buckets.first { $0.start == ringStart.addingTimeInterval(-60) }?
