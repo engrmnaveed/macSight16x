@@ -96,6 +96,7 @@ final class RecordingApps: InstalledApps {
 
 final class RecordingTime: SamplingClock, StoreClock {
     let clock = ScriptedClock()
+    let nextLook = Mutex(Duration.zero)
 
     func now() -> ClockReading {
         ClockReading(wall: wallTime(), monotonic: continuousTime() / .seconds(1))
@@ -109,7 +110,10 @@ final class RecordingTime: SamplingClock, StoreClock {
         clock.now
     }
 
-    func sleep(until deadline: Duration, tolerance _: Duration) async throws {
+    func sleep(until deadline: Duration, tolerance: Duration) async throws {
+        if tolerance == SamplingProvider.timerLeeway {
+            nextLook.withLock { $0 = max($0, deadline) }
+        }
         try await clock.sleep(until: deadline)
     }
 }
