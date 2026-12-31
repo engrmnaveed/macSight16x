@@ -8,7 +8,7 @@ import Testing
 
 /// Neither the bundle nor the Trash is a real one. Even a second bundle of the same version is a different copy.
 struct UninstallBundleTests {
-    private final class Trash: UninstallTrash, Sendable {
+    final class Trash: UninstallTrash, Sendable {
         let readOnly: Bool
         let permitted: Bool
         let available: Bool
