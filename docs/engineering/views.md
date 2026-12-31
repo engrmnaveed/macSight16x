@@ -4834,7 +4834,7 @@ It says `began` for a check of its own, `read` where it has read a list that it 
 
 ### 19.2 The sentence about what a check sends
 
-"Once a day. A check says which version of Sight you have, and nothing else about this Mac. The server also sees your internet address, as any server does." It is one constant, `UpdateText.whatACheckSends`, for the first run, Settings and the help page, and the line in "What leaves this Mac" (E5) ends with the same words.
+"Once a day. A check says which version of Sight you have, and nothing else about this Mac. The server also sees your internet address, as any server does." The first run, Settings and Help share `UpdateText.whatACheckSends`. For a release that must move first, Help gives the move instruction from Settings followed by E5's shorter line naming the server (`UpdateText.whatLeaves(host:)`).
 
 **It is a promise about the request**, so it holds only while the request does:
 
@@ -4849,7 +4849,7 @@ It says `began` for a check of its own, `read` where it has read a list that it 
 What the words mean:
 
 - "Once a day" is how often Sight asks by itself. A check that failed is not repeated before the next day either. "Check now" is the person's own.
-- "says" is about what Sight puts into the request. A server learns more from any connection: when it came, and from the way macOS opens it roughly which macOS that is. **The help page says so in one line right after the sentence**, `UpdateText.whatElseTheServerSees`: "It also sees when a check came, and can tell roughly which version of macOS you have."
+- "says" is about what Sight puts into the request. The connection itself can reveal more. In Help, `UpdateText.whatElseTheServerSees` follows either version. "It also sees when a check came, and can tell roughly which version of macOS you have."
 - No sentence says that a check always shows in Sight's own activity: it is short, and between two looks it can be missed.
 - The host in E5's line is read from the address the app was built with. It is named only if it has the shape of a host's name, and no text here writes one.
 
@@ -4862,15 +4862,15 @@ All in `UpdateText` and `UpdateAction` (`SightExplain/Updates/`), and one fault 
 | Where | Words | From |
 |---|---|---|
 | The switch, in the first run and E1 | Check for updates automatically | guide |
-| Under it, and on the help page | Once a day. A check says which version of Sight you have, and nothing else about this Mac. The server also sees your internet address, as any server does. | proposal, in place of the guide's "A check sends the app's version number and nothing else." |
-| On the help page alone, right after it | It also sees when a check came, and can tell roughly which version of macOS you have. | proposal |
-| On the help page alone, after that (§21) | The check goes to {host}. | proposal |
+| Under it, and in Help for a release in place | Once a day. A check says which version of Sight you have, and nothing else about this Mac. The server also sees your internet address, as any server does. | proposal, in place of the guide's "A check sends the app's version number and nothing else." |
+| Help, after either version (§19.2) | It also sees when a check came, and can tell roughly which version of macOS you have. | proposal |
+| Help, for a release in place (§21) | The check goes to {host}. | proposal |
 | | The first check comes after Sight has shown you the switch for it, unless you ask for one sooner. (where the first run has the switch) | proposal |
 | | You can turn it off in Settings, under General. Then Sight checks only when you ask. | proposal |
-| | Whoever runs the update address can hold a new version back. Sight then finds none, and can't tell that from there being no new version. | proposal |
+| Help, for any release | Whoever runs the update address can hold a new version back. Sight then finds none, and can't tell that from there being no new version. | proposal |
 | | You can compare for yourself: the download page has the newest version that is out. (with Open the download page) | proposal |
 | E5, "What leaves this Mac" | App update checks | guide |
-| Its text | Sight's version, to {host}. The server also sees your internet address, as any server does. | proposal, in place of the guide's "The app's version number, to the project's update address." |
+| E5, and Help before the move | Sight's version, to {host}. The server also sees your internet address, as any server does. | proposal, in place of the guide's "The app's version number, to the project's update address." |
 | E1, the section's title | Updates | the frame |
 | E1, the row's name | Version 1.0.0 | the frame |
 | The line under it | Up to date. Last checked today at 09:02. | guide |
@@ -4883,7 +4883,7 @@ All in `UpdateText` and `UpdateAction` (`SightExplain/Updates/`), and one fault 
 | | Couldn't check. Last checked yesterday at 09:02. | proposal |
 | | Couldn't check. Version 1.0.1 needs macOS 27 or later. Last checked yesterday at 09:02. (the last check, with the version known from one before it) | proposal |
 | | This copy was built from source. It doesn't check for updates. | proposal |
-| E1, the first run, the login switch | Move Sight to Applications first. | proposal |
+| E1, the first run, the login switch and Help | Move Sight to Applications first. | proposal |
 | Beside the row | Check now | guide |
 | | Update… | proposal |
 | The menu bar item's menu and the app's menu | Check for updates… · Update to version 1.0.1… | proposal |
@@ -5208,15 +5208,15 @@ Seven pages: what Sight shows, reading the meter, what Sight can't see, what a p
 | `looks` | How Sight looks at connections and at programs, from the providers' own tables (`ProviderCapabilities`, `ProcessCapabilities`) and the time between looks while a page is open. `nil` while nothing looks | Everything about connections, programs and agents |
 | `showsNow` | Whether the window has the section Now | Its part of “What Sight shows” |
 | `hasFirstRun` | Whether the first run has the switch for updates | When the first check comes |
-| `updates` | The host that is asked. `nil` for a copy built from source: only a release has an address (updates.md §3.1) | What a check sends, where, what whoever is asked could do, and the download page to compare with |
+| `updates` | The host and whether the release must move first (`mustMove`). `nil` for a copy built from source (updates.md §3.1) | What a check sends and where, what the server can hold back, and how to compare with the download page |
 | `hasTriedProxiesAndVPNs` | Whether it was tried, on a Mac, what a look shows of a proxy and of a VPN. **It was not, so whoever makes the pages passes `false`** | “Proxies and VPNs”, with `looks` |
 | `hasPrivacyAndData` | Whether Settings has that tab, with what it does | Browsers, and deleting everything |
 | `canUninstall` | Whether Sight can uninstall itself | All of “Removing Sight” but the files a person can delete by hand |
 | `meter` | Where the meter's rows light another cell | It is always there |
 
 - **A Sight that the pages don't describe is refused.** `HelpFacts.Looks` is `nil` for a provider that knows names or amounts, sees other accounts, can stop a connection, needs a permission, or looks at other times than the sentences say. So a filter in a later version can't leave these pages standing beside it: they have to be written anew.
-- **An empty page cannot be asked for.** A section with nothing left to say is not made (`HelpSection` has no other way to begin), a page with no sections is not in `HelpPages.pages`, and `page(_:)` answers `nil` for it, so that a link that would lead there is not drawn. A test goes through all 128 ways to have some of the parts and lack the others, and finds no empty page, no heading alone and no empty line.
-- **What a copy without a part says instead** is little, and listed at the end of the document: that it was built from source and asks for nothing, how long vitals are kept, and that Sight can't stop a connection, without the words that it shows it. A test has all that a copy says of connections while it looks at none.
+- **An empty page cannot be asked for.** A section with nothing left to say is not made (`HelpSection` has no other way to begin), a page with no sections is not in `HelpPages.pages`, and `page(_:)` answers `nil` for it, so that a link that would lead there is not drawn. A test checks all 256 combinations for empty pages, lone headings and empty lines.
+- **What a copy without a part says instead** is listed at the end of [help-pages.md](../design/help-pages.md). The alternatives cover builds from source, how long vitals are kept and what Sight can say without seeing connections. A release that must move first gets the move instruction and E5's short line naming the server (§19.2).
 
 ### 21.2 Where the words and the numbers come from
 
