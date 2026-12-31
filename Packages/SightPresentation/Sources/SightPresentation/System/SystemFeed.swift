@@ -69,6 +69,8 @@ public final class SystemFeed {
     @ObservationIgnored private var snapshot: ProcessSnapshot?
     /// Whether the newest pass is in no round's lists yet.
     @ObservationIgnored private var passIsWaiting = false
+    /// The pass in the model on screen. A round can rank a newer one and put off publishing for history.
+    @ObservationIgnored private var shownPass: Date?
     @ObservationIgnored private var lists: SystemProcessLists?
 
     @ObservationIgnored private var pending: Work = []
@@ -255,8 +257,8 @@ public final class SystemFeed {
     /// read every second, so no wakeup is coming; or the pass before it waits still, as when the sampler has stalled.
     func take(_ snapshot: ProcessSnapshot) {
         guard snapshot.time != self.snapshot?.time else { return }
+        let anotherWaits = self.snapshot?.time != shownPass
         self.snapshot = snapshot
-        let anotherWaits = passIsWaiting
         passIsWaiting = true
         let listsStand = lists?.shown(at: now()).time != nil
         if !listsStand || wakeups.expected.isEmpty || anotherWaits {
@@ -266,6 +268,7 @@ public final class SystemFeed {
 
     /// Lets go of a page's model, which the window then cannot draw: the person left that page.
     private func letGo(of page: SystemRoute) {
+        shownPass = nil
         switch page {
         case .overview: overview = nil
         case .cpu: cpuDetail = nil
@@ -278,6 +281,7 @@ public final class SystemFeed {
         cpuDetail = nil
         tails = SystemTails()
         snapshot = nil
+        shownPass = nil
         lists = nil
         isFromBeforeErase = false
     }
@@ -377,6 +381,7 @@ extension SystemFeed {
             let next = await readings.overview(lines: lines)
             guard shows(epoch: begun, range: readings.range) else { return }
             overviewsBuilt += 1
+            shownPass = readings.lists?.time
             isFromBeforeErase = false
             guard next != overview else { return }
             overview = next
@@ -385,6 +390,7 @@ extension SystemFeed {
             let next = await readings.cpuDetail(lines: lines)
             guard shows(epoch: begun, range: readings.range) else { return }
             detailsBuilt += 1
+            shownPass = readings.lists?.time
             isFromBeforeErase = false
             guard next != cpuDetail else { return }
             cpuDetail = next
