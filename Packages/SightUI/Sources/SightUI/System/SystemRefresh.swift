@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 /// Calls something again and again for as long as a task lives: how System asks for its words to be worked out again
-/// at least once a minute while it is shown (`SystemOverviewView.refreshInterval`).
+/// at least once a minute while it is shown (`systemRefreshInterval`).
 ///
 /// The view starts it with `.task`, so it runs while the view is in the window and is cancelled when it leaves.
 enum SystemRefresh {

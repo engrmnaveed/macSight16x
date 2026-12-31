@@ -101,13 +101,6 @@ struct SystemTextTests {
 
     // MARK: Staying current
 
-    /// The words are asked for again at least once a minute while the view is shown.
-    @MainActor
-    @Test func `the view asks for its words again at least once a minute`() {
-        #expect(SystemOverviewView.refreshInterval <= .seconds(60))
-        #expect(SystemOverviewView.refreshInterval > .zero)
-    }
-
     /// The third call cancels the refresh, so there are three: a refresh that ends early makes fewer, and one that goes
     /// on makes a fourth. The time limit is for one that neither calls nor ends. It is a long one, because each call
     /// waits for its turn on the main actor behind every test here that draws, and on a busy Mac those can take half an

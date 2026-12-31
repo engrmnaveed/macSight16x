@@ -22,6 +22,7 @@ public struct CPUDetailView: View {
     @Environment(\.sightDepth) private var depth
     @Environment(\.sightFormatter) private var formatter
     @Environment(\.systemOverviewScrolls) private var scrolls
+    @Environment(\.systemRefreshInterval) private var refreshInterval
 
     /// Makes the detail.
     ///
@@ -31,7 +32,7 @@ public struct CPUDetailView: View {
     ///   - onBack: Returns to System's overview. The toolbar's back button, which answers Command-[, is the visible
     ///     way back; this adds Escape while the keyboard's focus is inside the page. The page takes no focus of its
     ///     own: the window answers Escape itself whatever holds the focus (`MainWindowState.goBackOnEscape`).
-    ///   - onRefresh: Called once a minute while the view is shown (`SystemOverviewView.refreshInterval`), so the feed
+    ///   - onRefresh: Called once a minute while the view is shown (`systemRefreshInterval`), so the feed
     ///     can publish the detail with a newer moment and its notes worked out again, even when nothing new was read.
     ///     The view reads no clock itself.
     public init(
@@ -75,7 +76,7 @@ public struct CPUDetailView: View {
         }
         .task(id: onRefresh != nil) {
             guard let onRefresh else { return }
-            await SystemRefresh.every(SystemOverviewView.refreshInterval, perform: onRefresh)
+            await SystemRefresh.every(refreshInterval, perform: onRefresh)
         }
         // Escape while the keyboard's focus is inside the page, only when there is somewhere to go: with no callback
         // the key is left alone. The page takes no focus of its own: on screen that did not bring Escape to it, and
