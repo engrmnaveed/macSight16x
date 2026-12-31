@@ -112,6 +112,19 @@ struct ProcessListTests {
         #expect(decoded.rows.map(\.id) == expected)
     }
 
+    @Test func `the macOS row keeps its identity and order through coding`() throws {
+        let name = ObservedString("macOS")
+        let ids: [ProcessList.RowID] = [.macOS, .app(name), row(2, figure: 1).id]
+        let rows = ids.reversed().map { id in
+            ProcessList.Row(id: id, name: .known(name), figure: 1, members: [], moreMembers: 0)
+        }
+        let data = try JSONEncoder().encode(list(.power, rows))
+        let decoded = try JSONDecoder().decode(ProcessList.self, from: data)
+        #expect(decoded.rows.map(\.id) == ids)
+        #expect(!ProcessList.RowID.macOS.precedes(.macOS))
+        #expect(DropdownSpoken.row(rows[2], measure: .power, whole: nil, formatter: formatter).label == "macOS")
+    }
+
     // MARK: Disk and power (M1-12, second part)
 
     private func jsonObject(_ list: ProcessList) throws -> [String: Any] {

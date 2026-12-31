@@ -15,6 +15,32 @@ struct SystemProcessListsTests {
 
     static let lists = SystemProcessLists(snapshot: Snap.calm, cores: .known(12))
 
+    @MainActor
+    @Test func `a single service opens and counts once when unranked`() throws {
+        let pass = Snap.grouped([
+            Snap.process(10, "one", app: nil, cpu: .unknown(.notReported), path: "/usr/libexec/one"),
+            Snap.process(11, "two", app: nil, cpu: .known(0.01)),
+        ])
+        let lists = SystemProcessLists(snapshot: pass, cores: .known(12))
+        #expect(Self.names(lists.cpu) == ["two", "macOS"])
+        guard case let .known(table) = lists.table else {
+            Issue.record("Missing table")
+            return
+        }
+        let row = try #require(table.rows.last)
+        #expect(row.id == .macOS)
+        #expect(row.processCount == 1 && row.canOpen)
+        #expect(row.members.map(\.id) == [Snap.key(10)])
+        let cpu = try #require(DropdownProcessListTests.list(.cpu, pass))
+        #expect(cpu.unranked == 1)
+        #expect(cpu.rows.map(\.id) == [.process(Snap.key(11))])
+        #expect(cpu.notInList == .known(0.0625))
+        let disk = try #require(DropdownProcessListTests.list(.disk, pass))
+        let service = try #require(disk.rows.first { $0.id == .macOS })
+        #expect(service.members.map(\.id) == [Snap.key(10)])
+        #expect(service.canOpen)
+    }
+
     /// A name as the test reads it: the text, or "?" when it is not known.
     static func text(_ name: Observed<ObservedString>) -> String {
         guard case let .known(name) = name else { return "?" }

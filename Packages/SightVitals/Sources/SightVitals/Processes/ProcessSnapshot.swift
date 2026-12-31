@@ -3,7 +3,7 @@
 import Foundation
 import SightCore
 
-/// What one pass over the process list found: each readable process's figures, the same added up per app, and how
+/// What one pass over the process list found: each readable process's figures, the same added up per group, and how
 /// much of the machine's CPU time no process read accounts for.
 ///
 /// It says whose processes it covers (`scope`) and how many it could not read (`coverage`). A list made from it is a
@@ -17,7 +17,7 @@ public struct ProcessSnapshot: Sendable, Codable, Hashable {
     public let coverage: ProcessCoverage
     /// Every process read, ordered by pid and then start time.
     public let processes: [ProcessUsage]
-    /// The processes grouped by app bundle, ordered by their first member's pid and start time.
+    /// Apps, macOS services and lone processes, ordered by their first member's pid and start time.
     public let groups: [ProcessGroup]
     /// The machine's busy CPU time per second, in cores, that no process read here accounts for: other accounts'
     /// processes, the person's processes that started or ended between two passes, and the kernel
@@ -46,7 +46,7 @@ public struct ProcessSnapshot: Sendable, Codable, Hashable {
         .top(count, of: processes, value: { $0.value(of: measure) }, order: \.key)
     }
 
-    /// The `count` apps and lone processes with the largest known figure for a measure.
+    /// The `count` groups with the largest known figure for a measure.
     public func topGroups(_ count: Int, by measure: ProcessMeasure) -> ProcessRanking<ProcessGroup> {
         .top(count, of: groups, value: { $0.value(of: measure) }, order: { $0.processes.first ?? Self.lastKey })
     }

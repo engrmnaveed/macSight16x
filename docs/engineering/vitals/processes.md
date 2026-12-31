@@ -16,7 +16,7 @@ Measured on 4 December 2026 on one Mac: Apple M5 Pro, macOS 27.2.1, release buil
 | `scope` | Whose processes the reader could measure: `sameUser` (the person's own) or `allProcesses`. Always `sameUser` today (§2) |
 | `coverage` | `read`, `notReadable` and `exited`, which add up to `listed`: every process in the system's list, counted once. `exited` is a listed process that had already ended: one that ended during the pass, or one its parent has not collected yet, which is counted again at every pass until it is |
 | `processes` | A `ProcessUsage` for each process read, ordered by pid and start time |
-| `groups` | The same processes grouped by app bundle (§3.5) |
+| `groups` | The same processes grouped as apps, macOS services and lone processes (§3.5) |
 | `unattributedCPU` | Busy CPU the processes read do not account for, in cores (§3.4) |
 | `topProcesses(_:by:)`, `topGroups(_:by:)` | The first N by CPU, memory, disk or energy, and how many had no known figure (§3.6) |
 
@@ -137,11 +137,17 @@ It is unknown on the first pass, after a hole, when the ticks are missing, when 
 
 It is CPU only. Footprints do not add up to `memory.used`, process disk counters are not what `disk.io` measures (§3.3), and there is no documented machine energy total, so no other list has such a line.
 
-### 3.5 Grouped by app bundle
+### 3.5 Apps, macOS and lone processes
 
-An executable inside a folder whose name ends in `.app` belongs to the outermost such folder on its path: `/Applications/Example.app/Contents/Frameworks/Example Helper.app/Contents/MacOS/Example Helper` belongs to `Example.app`, so an app's renderers, plug-ins and login items are counted with it. The path is only split at its slash bytes, not at characters, so a slash that a combining or prepended mark joins into one character still splits it: no file is opened and nothing is built from the path. A process outside any bundle is a group of its own, even when another process runs the same executable. The group's name is the bundle folder's name without `.app`.
+An executable inside a folder whose name ends in `.app` belongs to the outermost such folder on its path: `/Applications/Example.app/Contents/Frameworks/Example Helper.app/Contents/MacOS/Example Helper` belongs to `Example.app`, so an app's renderers, plug-ins and login items are counted with it. The path is only split at its slash bytes, not at characters, so a slash that a combining or prepended mark joins into one character still splits it: no file is opened and nothing is built from the path. Finder and Dock keep their own rows. The group takes the bundle folder’s name without `.app`.
 
-- **A group's rate is known only when the whole group is**: every member's rate is known and no process that was in it at the previous pass has ended or moved to another group by starting another program. A member that ended took its last interval's use with it, so the sum would be too low. Memory is the sum of the members' footprints now; memory they share is counted in each.
+Outside apps, `ProcessLocation` accepts whole paths at any depth under `/System/Library/` and `/usr/libexec/`. Exclude the writable trees listed in `/usr/share/firmlinks`, fixed in code. Under the first root these are `Caches`, `Assets`, `AssetsV2`, `PreinstalledAssets`, `PreinstalledAssetsV2`, `Speech` and `CoreServices/CoreTypes.bundle/Contents/Library`. Under the second it is `cups`. Compare whole components case sensitively in UTF-8. Reject relative, missing, truncated or buffer-limit paths, NUL, empty components, `.` and `..`.
+
+Programs under `/usr/sbin` and `/sbin` keep their own rows because a path alone cannot distinguish a service from a tool started by a person or another program, and grouping that tool under “macOS” would hide it.
+
+Each remaining process has its own row, including tools in `/bin` and `/usr/bin`. Names never admit a process. A person can run a qualifying binary too. This subtotal cannot establish ownership, signature or responsibility for an action.
+
+- **A group's rate is known only when the whole group is**: every member's rate is known and no process that was in it at the previous pass has ended or moved to another group by starting another program. A member that ended took its last interval's use with it, so the sum would be too low. A move across the macOS boundary, including a path lost or recovered, withholds both rows’ rates for that interval. Individual rates and CPU balance are unchanged. Memory is the sum of the members’ footprints now and memory they share is counted in each.
 - **Limits.** Helpers that work for an app from outside its bundle (system services, XPC services in frameworks) are not counted with it: linking them needs the responsible process, which only an undocumented call gives (S7 §4.9, decision #15). An app shipped inside another app's bundle counts as part of the outer one. A path cut at 4,096 bytes is in no bundle. An app's totals leave out members that cannot be read, such as a daemon running as root from inside the app's own bundle: the group does not say that any are missing.
 
 The two counter reads around an identity and path must agree on start and executable UUID (§3.1). A different UUID with the same start leaves the counters usable and the name, path and app unknown until another pass. A copy can keep the UUID. Check every candidate afresh so a copy elsewhere cannot inherit a cached place in macOS. A move into the set with an unchanged UUID can go unnoticed in a cached outsider. Neither read rules out all concurrent program changes.

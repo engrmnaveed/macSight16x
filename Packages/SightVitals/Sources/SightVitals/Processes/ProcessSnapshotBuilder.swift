@@ -20,15 +20,15 @@ enum ProcessSnapshotBuilder {
         let earlier: [ProcessKey: ProcessCounters] = interval.map { previous, _ in
             Dictionary(previous.processes.map { ($0.key, $0) }, uniquingKeysWith: { first, _ in first })
         } ?? [:]
-        let processes = current.processes
-            .sorted { $0.key.precedes($1.key) }
-            .map { counters in
-                usage(
-                    of: counters,
-                    earlier: earlier[counters.key],
-                    interval: interval.map { previous, seconds in (since: previous.time.absolute, seconds: seconds) }
-                )
-            }
+        let ordered = current.processes.sorted { $0.key.precedes($1.key) }
+        let processes = ordered.map { counters in
+            usage(
+                of: counters,
+                earlier: earlier[counters.key],
+                interval: interval.map { previous, seconds in (since: previous.time.absolute, seconds: seconds) }
+            )
+        }
+        let identified = zip(processes, ordered.lazy.map(ProcessGrouping.id(of:)))
         let attributed = processes.reduce(0.0) { sum, process in
             if case let .known(cores) = process.cpu {
                 sum + cores
@@ -41,7 +41,7 @@ enum ProcessSnapshotBuilder {
             scope: current.scope,
             coverage: current.coverage,
             processes: processes,
-            groups: ProcessGrouping.groups(of: processes, earlier: interval?.0.processes),
+            groups: ProcessGrouping.groups(of: identified, earlier: interval?.0.processes),
             unattributedCPU: ProcessCPUBalance.unattributed(
                 from: previous?.coreTicks,
                 to: current.coreTicks,

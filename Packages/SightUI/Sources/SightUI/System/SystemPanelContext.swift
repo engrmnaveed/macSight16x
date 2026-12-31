@@ -123,14 +123,10 @@ struct SystemPanelContext {
     private func row(_ user: SystemPanelUser, measure: SystemUserList.Measure) -> SystemPanelModel.Row {
         let name = ProcessList.shownName(user.name)
         let figure = measure.figure.readout(user.figure, formatter: formatter)
-        var isApp = false
-        if case .app = user.id {
-            isApp = true
-        }
         return SystemPanelModel.Row(
             id: user.id,
             name: name,
-            isApp: isApp,
+            isApp: user.id.isGroup,
             figure: figure,
             spoken: SystemSpoken.row(name: name, figure: figure)
         )

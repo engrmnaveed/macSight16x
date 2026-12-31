@@ -222,6 +222,33 @@ struct SystemSpokenTests {
             == "1 process, CPU no reading right now, memory no valid reading, power not available")
     }
 
+    @Test func `the opened macOS row says how many more and speaks pids at inspection depth`() throws {
+        #expect(SystemSamples.table.rows[3].id == .macOS)
+        let members = (101 ... 104).map {
+            SystemSamples.process(Int32($0), "worker", cpu: 0.002, memory: 1000, power: 0.01)
+        }
+        let group = SystemSamples.row(
+            "macOS", id: .macOS, processes: 212, cpu: 0.03, memory: 2.1 * SystemSamples.gigabyte,
+            power: 0.7, members: members, more: 208
+        )
+        let table = SystemTopUsers(rows: [group], moreApps: 0, scope: .yourProcesses, notReadable: 214)
+        let model = SystemTableModel(.known(table), formatter: formatter)
+        guard case let .rows(rows) = model.body else {
+            Issue.record("Missing table")
+            return
+        }
+        let row = try #require(rows.first)
+        #expect(row.canOpen && row.isApp)
+        #expect(row.spoken.label == "macOS")
+        #expect(row.spoken.value == "212 processes, CPU 3%, memory 2.1 gigabytes, power 0.7 watts")
+        #expect(row.members.count == 4)
+        #expect(row.more == "208 more")
+        #expect(row.members[0].spoken(showsPID: true).value.hasPrefix("PID 101, "))
+        #expect(!row.members[0].spoken(showsPID: false).value.contains("PID"))
+        #expect(DropdownSpoken.openButton(name: row.name, isOpen: false).label == "Show the processes behind macOS")
+        #expect(DropdownSpoken.openButton(name: row.name, isOpen: true).label == "Hide the processes behind macOS")
+    }
+
     /// The pid is read from 16×, with the name and each figure; at 4× it is not.
     @Test func `a process reads its pid only from 16 times`() throws {
         let model = SystemTableModel(.known(SystemSamples.table), formatter: formatter)
