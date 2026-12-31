@@ -91,7 +91,7 @@ Jobs to be done, in priority order:
 Three rulings make 1.0 depart from a requirement of §7. None of them changes the requirement or its priority (`../decisions.md` #170, #172, #173):
 
 - **EXP-3** is met in 1.1. On a live day, 1.0's lists offer 1× alone and say so; System has its three depths.
-- **ACT-2:** 1.0 ships with the agents and apps that have been read on real installs by the day of the release, seven today. Twelve is not a condition of 1.0. Refreshing the registry between releases comes with 1.1.
+- **ACT-2:** 1.0 ships with the agents and apps that have been read on real installs by the day of the release, eight today. Twelve is not a condition of 1.0. Refreshing the registry between releases comes with 1.1.
 - **OSS-5:** 1.0 is built from a tagged commit and signed and notarized on the owner's Mac, not in CI.
 
 | Release | Contents | Audience |

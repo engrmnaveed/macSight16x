@@ -204,10 +204,10 @@ struct ShippedRegistryEntriesTests {
         #expect(Self.owner(in: matcher.registry, team: pair.team, signingIdentifier: pair.signingIdentifier) == nil)
     }
 
-    @Test func `the pairs left out are twelve, none named twice`() {
+    @Test func `the pairs left out are seventeen, none named twice`() {
         let pairs = LeftOutPairs.all.map { $0.team + " " + $0.signingIdentifier }
 
-        #expect(pairs.count == 12)
+        #expect(pairs.count == 17)
         #expect(Set(pairs).count == pairs.count)
     }
 
@@ -255,7 +255,7 @@ struct ShippedRegistryEntriesTests {
 
         #expect(entries.filter(\.hasOwnAgent).map(\.name.untrusted) == ["Cursor", "Visual Studio Code"])
         #expect(Set(entries.filter { $0.kind == .app && !$0.hasOwnAgent }.map(\.name.untrusted))
-            .isSuperset(of: ["Claude", "ChatGPT", "Ollama"]))
+            .isSuperset(of: ["Claude", "ChatGPT", "LM Studio", "Ollama"]))
     }
 
     /// The schema lets a file give no scope wider than Coding agent (`Trusted` and `Custom` are refused). Within
@@ -299,9 +299,8 @@ struct LeftOutPair: CustomTestStringConvertible {
 }
 
 /// Every pair in the findings of M2-03 that review left out of the registry (actors-and-agents §3, the first entries).
-/// With the eight rules of the entries, these are all twenty pairs the probe read. Adding one to an entry claims a
-/// program the review left out: the Claude app's launcher on Claude Code's entry, for one, would start a Claude Code
-/// session for every tool the Claude app launches.
+/// Adding the Claude app's launcher to Claude Code's entry, for example, would start a Claude Code session for
+/// every tool the Claude app launches.
 enum LeftOutPairs {
     static let all = [
         LeftOutPair(team: "Q6L2SF6YDW", signingIdentifier: "disclaimer", why: "the Claude app's agent launcher"),
@@ -336,5 +335,22 @@ enum LeftOutPairs {
         ),
         LeftOutPair(team: "UBF8T346G9", signingIdentifier: "com.microsoft.VSCode.helper", why: "a VS Code helper"),
         LeftOutPair(team: "UBF8T346G9", signingIdentifier: "copilot-runtime", why: "role not shown yet"),
+        LeftOutPair(
+            team: "D65G88RHWN",
+            signingIdentifier: "ai.elementlabs.lmstudio.helper",
+            why: "an LM Studio helper"
+        ),
+        LeftOutPair(
+            team: "D65G88RHWN",
+            signingIdentifier: "ai.elementlabs.lmstudio.helper.GPU",
+            why: "an LM Studio helper"
+        ),
+        LeftOutPair(
+            team: "D65G88RHWN",
+            signingIdentifier: "ai.elementlabs.lmstudio.helper.Renderer",
+            why: "an LM Studio helper"
+        ),
+        LeftOutPair(team: "D65G88RHWN", signingIdentifier: "node", why: "an interpreter"),
+        LeftOutPair(team: "D65G88RHWN", signingIdentifier: "python3", why: "an interpreter"),
     ]
 }

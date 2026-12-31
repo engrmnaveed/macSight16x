@@ -12,7 +12,7 @@ public enum CompiledDigests {
     /// The agent registry bundled with the app.
     public static let agents = CompiledDigest(
         file: "Resources/Registry/agents.json",
-        sha256: "238d7d5690bbdb8ee34ea8317981abad9819ea37fec6f287b1e4bdef11b60d6f"
+        sha256: "c681726e71c33f6731e1ebc60d01fcd1f96203bd272de691d7baeb6462c0ca69"
     )
 
     /// Sight's own list of browsers.
