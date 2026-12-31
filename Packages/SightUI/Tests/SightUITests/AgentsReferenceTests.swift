@@ -59,9 +59,16 @@ struct AgentsReferenceTests {
         "agents-browsers", "agents-inside",
     ]
 
+    nonisolated static let listNotices = ["agents-notice", "agents-empty-notice"]
+
+    @Test(.enabled(if: ReferenceImages.runs), arguments: listNotices, [ColorScheme.light, .dark])
+    func listedOnly(name: String, scheme: ColorScheme) throws {
+        try ReferenceImages.check(name, image: Self.render(name, scheme: scheme), scheme: scheme)
+    }
+
     @Test(
         .enabled(if: ReferenceImages.runs, Comment(rawValue: ReferenceImages.skipReason)),
-        arguments: names, [ColorScheme.light, .dark]
+        arguments: names.filter { !listNotices.contains($0) }, [ColorScheme.light, .dark]
     )
     func `the view still draws its reference`(name: String, scheme: ColorScheme) throws {
         try ReferenceImages.check(name, image: Self.render(name, scheme: scheme), scheme: scheme)
