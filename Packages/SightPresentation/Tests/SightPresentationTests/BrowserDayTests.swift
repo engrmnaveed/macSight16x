@@ -13,6 +13,21 @@ import Testing
 struct BrowserDayTests {
     typealias Programs = NetworkProgramsTests
 
+    @Test func `a hidden timeline cannot repeat a place that Now has learned to leave out`() async throws {
+        let agent = try LookedDay.subject("Claude Code", isAgent: true)
+        let session = try #require(agent.session)
+        let plain = try ActivityBrowserSessionTests.source(of: agent, saying: [])
+        let hidden = try ActivityBrowserSessionTests.source(of: agent, saying: [session])
+        let feed = NowSinceLookTests.feed(plain)
+        let before = try await ActivityBrowserSessionTests.opened(feed, at: .glance)
+        #expect(ActivityBrowserSessionTests.namesPlace(before))
+        let now = try await NowActivityTests.newest(feed, lastLook: NowSinceLookTests.look, since: hidden)
+        #expect(now.lines?.entries.compactMap(\.line?.spoken) == ["Claude Code was online."])
+        #expect(feed.page == nil)
+        let after = try await ActivityBrowserSessionTests.opened(feed, at: .detail)
+        #expect(!ActivityBrowserSessionTests.namesPlace(after))
+    }
+
     @Test(arguments: [true, false])
     func `only places of other sessions count on Network, even after the first telling`(fromStart: Bool) async throws {
         let agent = try LookedDay.subject("Claude Code", isAgent: true)

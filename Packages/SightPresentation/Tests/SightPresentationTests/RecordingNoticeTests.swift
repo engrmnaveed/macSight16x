@@ -94,7 +94,7 @@ struct RecordingNoticeTests {
             } else {
                 let list = try AgentsDay.list(agents.page)
                 #expect(list.notice == words && list.status.isEmpty)
-                #expect(list.agents.count == count && list.footnote == nil)
+                #expect(list.agents.count + list.bots.count == count && list.footnote == nil)
             }
             let strip = try GlanceDay.list(glance.actors)
             #expect(strip.notice == words && strip.more == nil)
@@ -133,10 +133,10 @@ struct RecordingNoticeTests {
                 Issue.record("neither page may drop the gap")
                 return
             }
-            let long = "Sight may have missed connections from 3:25\u{202F}AM to 3:26\u{202F}AM."
-            let short = "Sight may have missed connections for 35 seconds at 3:25\u{202F}AM."
+            let long = "Sight may have missed connections from 03:25 to 03:26."
+            let short = "Sight may have missed connections for 35 seconds at 03:25."
             #expect(timeline.gaps.first?.text == (length < 60 ? short : long))
-            let around = "Sight may have missed connections around 3:25\u{202F}AM."
+            let around = "Sight may have missed connections around 03:25."
             #expect(empty.notes.contains(length < 60 ? around : long))
         }
     }

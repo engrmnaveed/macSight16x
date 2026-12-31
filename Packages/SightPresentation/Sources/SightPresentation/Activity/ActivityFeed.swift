@@ -39,6 +39,7 @@ public final class ActivityFeed {
     /// What the Activity section shows: `nil` before the first timeline, `.unavailable` with no source, while the
     /// source has no past connections to give and after a read that did not answer.
     public private(set) var page: ActivityPage?
+    @ObservationIgnored private var pageValidity: ActivityWording.PageValidity?
     @ObservationIgnored private var recording: RecordingNotice?
 
     public func recordingChanged(_ notice: RecordingNotice?) {
@@ -229,6 +230,12 @@ public final class ActivityFeed {
 // MARK: - For tests and measurement
 
 extension ActivityFeed {
+    func discardOldWords() {
+        guard pageValidity?.isCurrent == false else { return }
+        publish(nil)
+        refresh()
+    }
+
     /// What keeps the day and words it, for the Now page's lines too (`ActivityFeed+Now.swift`).
     var wording: ActivityWording? {
         source?.wording
@@ -319,6 +326,7 @@ private extension ActivityFeed {
             return
         }
         hasGivenUp = false
+        pageValidity = result.validity
         publish(result.page)
         if reads.takeNewer() {
             read()
@@ -334,6 +342,9 @@ private extension ActivityFeed {
     }
 
     func publish(_ new: ActivityPage?) {
+        if new == nil || hasGivenUp {
+            pageValidity = nil
+        }
         let fallback = recording.map { ActivityPage.unavailable($0.line) }
         let new = hasGivenUp ? fallback ?? new : new ?? fallback
         if new != page {

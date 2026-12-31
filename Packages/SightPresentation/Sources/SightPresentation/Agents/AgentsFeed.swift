@@ -120,6 +120,7 @@ public final class AgentsFeed {
     struct Waits {
         /// Returns once the limit of a read has passed, or when its task is cancelled.
         var limit: @Sendable () async -> Void = AgentsFeed.waitForReadLimit
+        var session: @Sendable () async -> Void = { try? await Task.sleep(for: AgentsFeed.readLimit) }
         /// Returns once so much time has passed, or when its task is cancelled.
         var soon: @Sendable (Duration) async -> Void = DaySoonAgain.wait(for:)
     }
@@ -138,7 +139,7 @@ public final class AgentsFeed {
                 Source(
                     wording: AgentsWording(source: source, context: context),
                     reads: DayReads(calendar: context.formatter.calendar, waitForLimit: waits.limit),
-                    sessionReads: DayReads(calendar: context.formatter.calendar, waitForLimit: waits.limit),
+                    sessionReads: DayReads(calendar: context.formatter.calendar, waitForLimit: waits.session),
                     soon: DaySoonAgain(wait: waits.soon),
                     refresh: refresh
                 )

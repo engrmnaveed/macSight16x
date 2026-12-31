@@ -13,9 +13,11 @@ extension ActivityFeed {
     func newestLines(
         through moment: Date, lastLook: Date?, agents: ActorsLedger, since source: DaySource, budget: LookBudget? = nil
     ) async -> NowActivity? {
-        await wording?.forNow(
+        let activity = await wording?.forNow(
             through: moment, lastLook: lastLook, agents: agents, since: source, of: day, budget: budget
         )
+        discardOldWords()
+        return activity
     }
 
     /// The Now page went out of sight: what was kept for its lines alone is let go of.

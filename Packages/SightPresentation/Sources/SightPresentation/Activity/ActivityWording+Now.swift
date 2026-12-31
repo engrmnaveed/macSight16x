@@ -37,7 +37,10 @@ extension ActivityWording {
                 allowance = (lastLook, budget ?? LookBudget())
                 sinceLook = nil
             }
-            return try await newest(standing, lastLook: lastLook, agents: agents, since: source)
+            var activity = try await newest(standing, lastLook: lastLook, agents: agents, since: source)
+            activity.validity = validity
+            activity.browsers = book?.browsers.sessions ?? []
+            return activity
         } catch {
             return NowActivity(error.notice)
         }
@@ -93,16 +96,13 @@ extension ActivityWording {
                 calendar: calendar
             )
         }
-        var activity = NowActivity(
+        return NowActivity(
             lines: since ?? NowLines(Self.timeline(told, gaps, at: moment), lastLook: nil, calendar: calendar),
             newestNotable: told.first { $0.line.notice != nil }?.line.time,
             looking: book.coverage.looking(source: standing.existence, context: context),
             connectionsReadThrough: words.watermark.observedThrough(.connections),
             worded: count
         )
-        activity.validity = validity
-        activity.browsers = book.browsers.sessions
-        return activity
     }
 
     private func readNewer(
@@ -130,9 +130,14 @@ extension ActivityWording {
                 break
             }
             browsers = current
-            let start = ContinuousClock.now
-            result = try await keeper.word(at: standing.moment, without: browsers)
-            budget.use(ContinuousClock.now - start)
+            let next = await budget.read {
+                try? await keeper.word(at: standing.moment, without: current)
+            }
+            if budget.exhausted {
+                return nil
+            }
+            guard let next, let words = next else { throw DayNotTold(notice: .notRead) }
+            result = words
         }
         book?.include(result.1)
         return (look, result.0)

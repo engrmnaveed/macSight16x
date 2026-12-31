@@ -31,16 +31,12 @@ struct SessionVisitTests {
             feed = AgentsFeed(
                 source: source, context: ActivityDemoTests.context, refresh: .whenTold,
                 connectivity: nil, now: { clock.now },
-                waits: .init(limit: { await GlanceActorsFeedTests.pass(limit) })
+                waits: .init(session: { await GlanceActorsFeedTests.pass(limit) })
             )
             feed.setShown(true)
             await feed.settle()
             row = try #require(AgentsDay.list(feed.page).agents.first).id
             id = try #require(feed.session(of: row))
-            if let limit {
-                await limit.waitForArrivals(1)
-                await limit.letOneThrough()
-            }
         }
 
         func open() throws -> SessionVisit {
@@ -93,7 +89,7 @@ struct SessionVisitTests {
                 list.feed.refresh()
             }
             await gate.waitForArrivals(call)
-            await limit.waitForArrivals(call + 1)
+            await limit.waitForArrivals(call)
             if call == 1 {
                 #expect(visit.page == nil && visit.unavailable == nil && list.feed.page == before)
             }
