@@ -52,6 +52,9 @@ public struct MadeBrowserList: Sendable {
     /// Once the store has cleared by it, they call `BrowserListMaker.noteOwnListUsed()`. Until then each list that is
     /// made has the number.
     public let earlierOwnList: Int?
+
+    /// A check of an app on this list ran out of time or room. The list can be used now and made again later.
+    public internal(set) var hadLimitedCheck = false
 }
 
 extension MadeBrowserList: RedactedPrinting {

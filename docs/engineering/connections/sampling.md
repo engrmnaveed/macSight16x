@@ -116,7 +116,7 @@ Sampling between two looks is not a gap: it is what "sampled" means. A look is o
 | `latestCompletedLook`, `looksCompleted` | The latest look that completed, and how many have |
 | `latestLookFailed` | The latest look could not read the process list |
 | `latestLookHitCap` | The latest completed look stopped at a cap (the process list or the sockets) |
-| `signingPaused` | Every thread allowed for signature checks is held by a check that ran out of time. The live wiring uses existing words for this separately from `reading`. The pause sends no gap and leaves the reading below unchanged |
+| `signingPaused` | Every thread allowed for signature checks is held by a check that ran out of time. A reader can ask for this separately from `reading`. The live wiring does not ask for it yet. The pause sends no gap and leaves the reading below unchanged |
 | `turnedOnSince` | When the provider was turned on, while no look begun since then has completed |
 | `unreadableProcesses`, `unidentifiedProcesses`, `socketsPassedOver` | The latest completed look's counts: the person's processes it could not use, processes whose key it could not read, socket records passed over; not reported before the first look |
 | `exitsDropped` | Exited processes the table let go at its limit, since the provider started |

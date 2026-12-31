@@ -251,6 +251,7 @@ struct BrowserListMakerTests {
 
         mac.apps.link(app, to: moved)
         let made = try await mac.make()
+        #expect(!made.hadLimitedCheck, "following a link asks only where it leads")
         #expect(!Self.keepsHelper(of: app, made.list), "the place it is kept with stays")
         #expect(!Self.keepsHelper(of: moved, made.list))
         // Whoever put the link there may have led it to somebody else's app.
