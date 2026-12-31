@@ -5,7 +5,10 @@
 Read the indented keys used here, with literal, single-line runner and environment settings.
 This is no YAML or shell interpreter. It looks for literal overrides and actions named for Xcode.
 It cannot see inside scripts or actions, or follow names assembled from pieces, escapes or variables.
-It treats a space followed by # outside simple quotes as a comment, including in shell commands.
+In commands only whole # lines are comments. An odd quote count on the preceding line keeps them
+in the scan too. More complicated quoting or continuations can fool this line-by-line check.
+An old Xcode after a command on the same line is refused even after #. Bare DEVELOPER_DIR is
+refused wherever it appears, including step names and printenv. Shell and expression reads are allowed.
 """
 
 from pathlib import Path
@@ -34,6 +37,19 @@ def literal(value):
     return value
 
 
+def normalized(text):
+    return re.sub(r"/+(?:\./+)*", "/", text.casefold())
+
+
+def check_override(file, number, text, command):
+    text = re.sub(r"\$\{\{\s*env\.DEVELOPER_DIR\s*\}\}", "", text)
+    if command and re.search(r"""\benv["']? +(?:-i|-|--ignore-environment)(?=$|[\s;&|)"'])""", text):
+        refuse(file, number, "Remove the environment reset so the command keeps the job's DEVELOPER_DIR")
+    if ("/applications/xcode" in normalized(text) or
+            re.search(r"(?<!\$)(?<!\$\{)\b(DEVELOPER_DIR|XCODE_VERSION)\b|xcode-select", text)):
+        refuse(file, number, "Remove the Xcode override and use the job's DEVELOPER_DIR")
+
+
 def read_jobs(file):
     if file.is_symlink() or not file.is_file():
         refuse(file, 1, "Provide a regular workflow file")
@@ -41,14 +57,19 @@ def read_jobs(file):
         lines = file.read_text(encoding="utf-8-sig").splitlines()
     except (OSError, UnicodeError):
         refuse(file, 1, "Provide a readable UTF-8 workflow")
-    jobs, stack = [], []
+    jobs, stack, run_indent = [], [], None
     for number, raw in enumerate(lines, 1):
         if "\t" in raw:
             refuse(file, number, "Replace tabs with spaces")
+        indent = len(raw) - len(raw.lstrip())
+        if run_indent is not None and indent > run_indent:
+            if not raw.lstrip().startswith("#") or any(lines[number - 2].count(q) % 2 for q in "'\""):
+                check_override(file, number, raw, True)
+            continue
         text = code(raw).lstrip()
         if not text:
             continue
-        indent = len(raw) - len(raw.lstrip())
+        run_indent = None
         while stack and stack[-1][0] >= indent:
             stack.pop()
         parents = [key for _, key in stack]
@@ -57,8 +78,11 @@ def read_jobs(file):
         # A list can start at the same indentation as steps. Its first key still belongs to a step.
         item = text.startswith("- ")
         stack.append((indent, "- " + (key or "") if item else key))
-        command = any(parent in ("run", "- run") for parent in parents[2:])
-        if not command and re.search(r"(?:^|: |^- |\[|,) *\{", text):
+        # Only the start of a run value can introduce YAML syntax. The rest is shell text.
+        syntax = (field[3] or "")[:1] if key == "run" else text
+        if re.search(r"(?:^|: |^- |\[|,) *[&*]|^(?:- +)?\?(?: |$)", syntax):
+            refuse(file, number, "Write ordinary keys and values without anchors, aliases or explicit keys")
+        if re.search(r"(?:^|: |^- |\[|,) *\{", syntax):
             refuse(file, number, "Expand the mapping in braces onto separate lines")
         if len(parents) >= 3 and parents[-1] in (*PINS, "runs-on"):
             refuse(file, number, f"Write {parents[-1]} on a single line")
@@ -89,8 +113,9 @@ def read_jobs(file):
             refuse(file, number, "Set DEVELOPER_DIR only in the job's env")
         if key == "uses" and (not re.fullmatch(r"[\w./@-]+", value) or "xcode" in value.lower()):
             refuse(file, number, "Remove the action or use a literal action that leaves Xcode alone")
-        if re.search(r"(?<!\$)(?<!\$\{)\b(DEVELOPER_DIR|XCODE_VERSION)\b|/Applications/Xcode|xcode-select", text):
-            refuse(file, number, "Remove the Xcode override and use the job's DEVELOPER_DIR")
+        if key == "run" and parents[-1:] != ["defaults"]:
+            run_indent = indent + field.start(1)
+        check_override(file, number, raw if run_indent is not None else text, run_indent is not None)
 
     if not jobs:
         refuse(file, 1, "Add a job under jobs so its image and Xcode can be checked")
@@ -120,7 +145,7 @@ def main():
             if job["mac"] and job["runs-on"][0] != image:
                 refuse(file, job["runs-on"][1], f"Use CI's {image} image for this job")
             path, line = job.get("DEVELOPER_DIR", (None, job["line"]))
-            if (job["mac"] or path is not None) and path != directory:
+            if (job["mac"] or path is not None) and normalized(path or "") != normalized(directory):
                 refuse(file, line, f"Set DEVELOPER_DIR to {directory} in the job's env")
             if "XCODE_VERSION" in job and job["XCODE_VERSION"][0] != version:
                 refuse(file, job["XCODE_VERSION"][1], f"Use CI's XCODE_VERSION of {version}")
