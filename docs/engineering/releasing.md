@@ -275,9 +275,9 @@ The versions of Xcode and XcodeGen, and XcodeGen's SHA-256, stand in `.github/wo
 
 ## 6. Making a release
 
-Only the maintainer can do this, on their own Mac and at its terminal. A release carries the maintainer's name ([decisions](../decisions.md) #179), and the keys for it never leave that Mac and the maintainer's own account there (#172, #181).
+Only the maintainer can do this, on their own Mac and at its terminal. A release carries the maintainer's name ([decisions](../decisions.md) #179). The owner signs and notarizes it on that Mac (#172).
 
-**The script signs with the certificate that the maintainer has already,** in their own login keychain, as they use it for other apps, and notarizes with the credentials that they stored there. Until December 30, 2026 it wanted both in a keychain file of their own, as #181 has it. It names no keychain any more, and never opens or locks one: whoever locks a login keychain locks it for every program that uses it.
+`Scripts/make-release` uses the Developer ID certificate and notary credentials already in the owner’s login keychain. The update key used after publication is a different key in that same keychain.
 
 **None of this has been done yet.** What is marked **Verify** is what Apple's documents and the tools' own manuals say, or what we expect, and not what we have seen.
 
@@ -299,8 +299,9 @@ Whoever signs and notarizes other apps of the same team on this Mac has the firs
 
    The tool asks for what it needs, one after the other: the path of a key for App Store Connect, which is left empty here; the address of the Apple Account; the app-specific password; and the Team ID. Give it nothing more on the command line, since that stays in the shell's history. The script takes a name of plain letters, digits, dots, hyphens and underscores that does not begin with a hyphen, and refuses any other.
 4. **The team,** in `Config/Signing.local.xcconfig` of the clone that the script is run from ([CONTRIBUTING.md](../../CONTRIBUTING.md), "Signing"). Git ignores that file. The script looks for the certificate of this team, and holds every signature to it. A second worktree has no copy of the file.
+5. **The update key.** On 1 January 2027 the owner chose his login keychain. With login as the default, he makes the key once with the pinned Sparkle tool, `generate_keys --account ALIAS`. He chooses the name and uses it again in §6.4 step 6. `Scripts/make-version-list` opens, locks and changes no keychain and never sees the private key. [Updates](updates.md) §§3.3–3.4 describe the public key and its check.
 
-**What it costs to keep the key there.** A login keychain is open for as long as you are logged in. So the key that signs releases is within reach of every program of your account all that time, and not for the last steps of a run alone. The code of the commit and of its packages is among them while the app is built, since a build runs as you (§1). One thing stands between: macOS asks whether `codesign` may use the key. Two rules follow from that:
+**When signing with Developer ID.** While you are logged in, programs running as you can reach the key in your login keychain. That includes the code of the commit and its packages during a build (§1). When macOS asks whether `codesign` may use the key, follow these two rules.
 
 - **Choose "Allow", and not "Always Allow".** "Allow" answers for one signature. After "Always Allow" macOS should not ask again for this key (**Verify**): any program of the account can then have `codesign` sign with it, on any day, and no question shows it. That holds as well if it was chosen once for another app. To take it back, open the key in Keychain Access, and under Access Control take `codesign` off the list (**Verify**).
 - **Choose "Deny" for every question about the key that comes before the script has written "Now the app is signed".** The script has no use for the key until then.
@@ -314,7 +315,7 @@ Whoever signs and notarizes other apps of the same team on this Mac has the firs
 | A run, at each signature | macOS, in a window that names `codesign` | Whether it may use the key, and with that the login keychain's password. **Four times one after the other, once the app is built, and a fifth time for the disk image, only after Apple's answer about the app.** That can be hours later. After "Always Allow" the window does not come |
 | A run, in step 6 and again in step 7 | macOS, in a window that names `notarytool` | Perhaps nothing, since `notarytool` put the credentials there itself. If the window comes, it asks whether `notarytool` may use them. **Choose Allow**, with the login keychain's password. It can come at each of three calls: as the app is sent, as the script waits for Apple's answer, and as it fetches Apple's log; and at the same three for the disk image. With "Deny" at one of the first two the run ends. Denied as Apple's log is fetched, the run goes on and says that Apple's notes could not be fetched (§6.5) |
 
-The script asks for no password, and sees none. No script, document or person needs one from you. If a window names another program than `codesign` or `notarytool` during a run, choose Deny and look at what it is.
+`Scripts/make-release` asks for no password and sees none. If a window names another program than `codesign` or `notarytool` during that script’s run, choose Deny and look at what it is. Sparkle signs updates in a separate step after publication (§6.4).
 
 ### 6.2 A trial, before the first tag
 
@@ -426,11 +427,11 @@ After the four steps, on the very app that they looked at:
 
    Under `## VERSION` in the tag’s `CHANGELOG.md`, give the version without the v. Its changes must fit in 4,096 UTF-8 bytes and 40 lines. The command quotes them as plain text. After building the reader and checking the earlier list, it signs the downloaded bytes and then the list. Allow each use individually. It verifies both signatures with the key in the app, and has Sight read the signed result on this Mac ([updates.md](updates.md) §4.4). **Verify** on the first run that the pinned signing tool gives both raw signatures and the reader confirms the result. Tests use stand-ins for signing and release services.
 
-7. Only on success, publish `.build/releases/list-TAG/appcast.xml` unchanged on Pages. The command publishes nothing. Compare the served file byte for byte with the finished one. Keep the file you published and a backup under your control, apart from the place that serves it. Never use that place as the source of history.
+7. Only on success, publish `.build/releases/list-TAG/appcast.xml` unchanged on Pages. The command publishes nothing. Compare the served file byte for byte with the finished one. Stop and investigate any difference. Keep your own copy of the file you published apart from the place that serves it.
 
-**If the copies differ or one is lost**, stop. Restore the last published bytes from your independent backup, check the release record and resolve the discrepancy before continuing. If the served copy changed, investigate and restore the verified file there too. Without a trustworthy copy, leave publication stopped. Never start again with `--first`, reconstruct the list from tags or edit an old item.
+**If you lose your copy**, download the last published list yourself and pass the file unchanged with `--previous`. The command takes no list address, never looks one up and checks the file’s signature and release history before trusting it.
 
-**If the command stops**, close any image still mounted and make sure the signing tool has stopped. Lock a separate keychain again. A hard stop can leave a child and a private `work-list-*` folder under `.build/releases`, including signed files. Discard that run’s unfinished work. Only the final rename makes a complete folder. Check for it before retrying. An existing finished list stays intact.
+**If the command stops**, close any image still mounted and make sure the signing tool has stopped. A hard stop can leave a child and a private `work-list-*` folder under `.build/releases`, including signed files. Discard that run’s unfinished work. Only the final rename makes a complete folder. Check for it before retrying. An existing finished list stays intact.
 
 **A release that is out is never taken off that list.** An app that has seen a signed list refuses a later one whose newest release is older ([updates.md](updates.md) §4.4). Taking the newest release off would block checks until a newer one appeared. The command authenticates your retained copy and requires exactly the earlier public finals in version order. It preserves their entries byte for byte and adds one higher build.
 

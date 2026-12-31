@@ -232,7 +232,8 @@ class Writer(r.Tools):
         require(re.fullmatch(r"(?:0|[1-9][0-9]{0,2})(?:\.(?:0|[1-9][0-9]{0,2})){0,2}", minimum))
 
     def append(self, previous, result):
-        self.step = "Restore the last signed list. Its signature, layout or history doesn’t match."
+        self.step = ("Couldn’t verify the previous list and its release history. "
+                     "If you lost your copy, fetch the last published list and pass it with --previous.")
         self.body = self.work / "body.txt"
         require(bool(previous) == (len(self.tags) > 1))
         old = self.read(Path(previous), self.tags[:-1]) if previous else []
