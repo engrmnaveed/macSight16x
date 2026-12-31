@@ -82,7 +82,7 @@ extension SessionReferenceModel {
         let own = named.process == key
         var expected = Expected(
             firstSeen: rootRecord.lastSeen,
-            firstSeenIsStart: startsAreExact && own && report.live && (report.started || report.ranAnother),
+            firstSeenIsStart: startsAreExact && own && report.live && report.sawProgramBegin(in: rootRecord),
             host: HostApp.find(above: named.process, in: table),
             rootProgram: program(of: named, rootRecord),
             owner: rootRecord.ownerUserID,
@@ -101,6 +101,12 @@ extension SessionReferenceModel {
             }
         }
         return expected
+    }
+}
+
+extension SessionReferenceModel.Report {
+    func sawProgramBegin(in record: ObservedProcess) -> Bool {
+        ranAnother || appeared && record.firstSeen == time
     }
 }
 

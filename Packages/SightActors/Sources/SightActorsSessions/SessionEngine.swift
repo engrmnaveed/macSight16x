@@ -257,6 +257,8 @@ extension SessionEngine {
     /// What happened to a process at the moment not yet resolved.
     struct News: Sendable {
         /// The stream reported it for the first time.
+        var appeared = false
+        /// Its first sighting was then too. A process held back over the open record limit appeared later.
         var started = false
         /// It was seen to run another program than before, not only more of the one it ran, as a signature read late.
         var leftItsProgram = false

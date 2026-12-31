@@ -175,7 +175,8 @@ extension SessionEngine {
         item.ranAnother = item.ranAnother || leftItsProgram
         switch event {
         case .appeared:
-            item.started = item.started || before == nil
+            item.appeared = item.appeared || before == nil
+            item.started = item.appeared && process.firstSeen == moment
         case .changed:
             item.leftItsProgram = item.leftItsProgram || leftItsProgram
         case .exited:

@@ -80,7 +80,7 @@ struct SessionReferenceModel {
     var weaker = WeakerForm()
     /// What each process the current moment reported did.
     struct Report {
-        var started = false
+        var appeared = false
         /// It ran another program: something known of the one before no longer holds.
         var ranAnother = false
         var exited = false
@@ -162,7 +162,7 @@ struct SessionReferenceModel {
         }
         var report = reported[process.key].flatMap { $0.restated ? nil : $0 } ?? Report(time: time)
         switch event {
-        case .appeared: report.started = report.started || before == nil
+        case .appeared: report.appeared = report.appeared || before == nil
         case .changed: report.noteChange(to: after, from: before)
         default: report.noteExit(process, seenBefore: before)
         }
@@ -289,7 +289,7 @@ struct SessionReferenceModel {
         answers[key] = answer
         doubts[key] = check(resolved, key: key)
         if let named = answer.session, sessions[named] == nil,
-           table.isRunning(named.process) || (named.process == key && report.started)
+           table.isRunning(named.process) || (named.process == key && report.appeared)
         {
             // One that turned out to have been in another session all along leaves that one.
             sessions[named] = found(named, by: key, answer: answer, report: report, left: past.movedTo[key] ?? before)
@@ -303,7 +303,7 @@ struct SessionReferenceModel {
                 expected.chain.isComplete = false
                 expected.chain.leftOut = max(expected.chain.leftOut, answer.enclosing?.leftOut ?? 0)
             }
-            if report.live, report.started || report.ranAnother || report.exited {
+            if report.live, report.sawProgramBegin(in: record) || report.exited {
                 expected.latestActivity = report.time
             }
             if named.process != key, before != named {

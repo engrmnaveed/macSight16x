@@ -37,7 +37,7 @@ extension SessionEngine {
             ? resolver.resolveNotingLoss(key, in: TableWithoutProgram(table: table, process: key), memory: &memory)
             : workOut(record)
         let named = answer.session
-        if let named, !keeps(named), table.isRunning(named.process) || (named.process == key && item.started) {
+        if let named, !keeps(named), table.isRunning(named.process) || (named.process == key && item.appeared) {
             start(named, from: answer, news: item, left: left)
         }
         // A session never kept, such as one whose root a new registry file recognized only after it exited, ended
