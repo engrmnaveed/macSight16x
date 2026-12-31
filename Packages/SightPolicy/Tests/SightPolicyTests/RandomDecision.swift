@@ -21,6 +21,9 @@ struct RandomDecision {
     let evaluator: PolicyEvaluator
     var random: TableRandom
 
+    /// Only the comparison with the plain rule needs a reader. All flows of this draw share its table.
+    private(set) lazy var reference: TableReference = .init(table)
+
     /// Whether the public suffix list was read when the table was compiled.
     let suffixes: PublicSuffixList
 

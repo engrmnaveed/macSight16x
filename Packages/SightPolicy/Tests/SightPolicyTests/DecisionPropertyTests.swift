@@ -36,7 +36,7 @@ struct DecisionPropertyTests {
         var flows = 0
         var labels: Set<Int> = []
         try Self.eachDecision(400) { drawn, asked, signals, decision in
-            let plain = TableReference(drawn.table).decide(asked.flow, signals, at: asked.moment)
+            let plain = drawn.reference.decide(asked.flow, signals, at: asked.moment)
             guard decision == plain else {
                 Issue.record("seed \(drawn.seed): \(decision.summary), and by the reference \(plain.summary): \(asked)")
                 return

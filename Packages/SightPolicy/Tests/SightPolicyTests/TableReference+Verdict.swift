@@ -279,25 +279,7 @@ extension TableReference {
 
     func grantTurn(_ member: Member, _ asked: Asked) -> Turn? {
         guard !member.isDoubtful else { return nil }
-        let held = table.grants.map { grant in
-            let subject: Grant.Subject = switch grant.subject {
-            case let .session(root): try! .session(root: Self.root(table, root))
-            case let .actor(place): .actor(Self.actor(table, place))
-            }
-            let destination: Grant.Destination = switch grant.destination {
-            case let .host(place): .host(Self.domain(table, place))
-            case let .address(address): .address(address.internetAddress)
-            }
-            return try! Grant(
-                id: GrantID(rawValue: grant.id),
-                subject: subject,
-                destination: destination,
-                kind: grant.kind,
-                issued: grant.issued,
-                expires: grant.expires
-            )
-        }
-        let live = (held + asked.moment.waitingGrants.prefix(64)).filter {
+        let live = (heldGrants + asked.moment.waitingGrants.prefix(64)).filter {
             $0.isLive(at: asked.moment.time) && $0.matches(asked.destination)
         }
         // A list of more than 1,024 may name any session.
