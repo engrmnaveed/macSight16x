@@ -20,10 +20,11 @@ script is broken in one place at a time, and a case must notice each.
 
 The half that signs is held in the same way, with no key, no certificate and no keychain: `security`, `codesign`,
 `notarytool` and the others are stand-ins, which this test's copy of the script looks for in their folder, and the account's
-home folder is a made-up one. They keep what matters of the real ones. Nothing signs and nothing asks Apple while the
-made-up keychain file is locked. A signature covers what lies inside, so an app that is signed before a program in it does
-not verify. A ticket is there only once it was stapled. After every run the file must be locked again, and no made-up team,
-certificate or name may be on the screen.
+home folder is a made-up one. They keep what matters of the real ones. macOS lists the made-up certificates as the real one
+does, and only one that has not ended signs. Apple is asked only under the name that the made-up credentials have. A
+signature covers what lies inside, so an app that is signed before a program in it does not verify. A ticket is there only
+once it was stapled. After every run, however it ended, no keychain may have been locked, opened, set up or named, and no
+made-up team, certificate, name or notary profile may be on the screen.
 
 A few cases run on this repository's own files, as they are on the disk, so that a file here that the script cannot read is
 found by them. Only what fetches and what builds is a stand-in there, and the app that it "builds" has what
@@ -66,11 +67,14 @@ SIGNING_TOOLS = ("codesign", "security", "ditto", "hdiutil", "xcrun")
 # A made-up team, as Scripts/check-signing-material lets one stand here, another one, and a made-up certificate.
 TEAM, OTHER_TEAM, PERSON, CERTIFICATE = "EXAMPLETM1", "EXAMPLETM2", "Somebody Made Up", "A1" * 20
 LOCAL_FILE = "// made up\nSIGHT_LOCAL_TEAM = " + TEAM + " // the team\n"
-KEYCHAIN = "account/Library/Keychains/sight-release.keychain-db"
+# The name that the script gives the notary profile when it is told none, and a made-up one with each kind of character that a
+# name may have.
+OWN_PROFILE, PROFILE = "sight-notary", "Made_up.profile-1"
 SUBMISSION = "0f0f0f0f-1234-4abc-8def-0123456789ab"
-# What the script says when it could not lock the keychain file, and when it did; and the status of a finished run that left it
-# open.
-LEFT_OPEN, LOCKED, STILL_OPEN = "Lock it yourself now", "The keychain file is locked again: yes", 3
+# All that `security` may be asked. It only reads, and names no keychain.
+FIND_IDENTITY = ["find-identity", "-v", "-p", "codesigning"]
+# What is said of a run that asks more of it, or that names a keychain to any tool.
+TOUCHED = "a keychain was touched or named"
 # Every signal that ends a program that does not catch it, and that can be caught: Ctrl-C, Ctrl-\\, a closed window, a request
 # to end, and then those that only a program or a limit sends. Not among them are the signals of a crash.
 SIGNALS = (signal.SIGINT, signal.SIGQUIT, signal.SIGHUP, signal.SIGTERM, signal.SIGALRM, signal.SIGVTALRM, signal.SIGPROF,
@@ -151,12 +155,7 @@ with open(os.path.join(OWN, "calls.jsonl"), "a+", encoding="utf-8") as handle:
     handle.seek(0)
     number = len(handle.read().splitlines())
     handle.write(json.dumps([name, args, os.getcwd(), dict(os.environ)]) + "\\n")
-if os.path.exists(os.path.join(OWN, "open")):
-    with open(os.path.join(OWN, "ran-while-open"), "a") as handle:
-        handle.write(name + "\\n")
-# The one tool that has the terminal, and whose words go there.
-if args[:1] != ["unlock-keychain"]:
-    print({words!r}, file=sys.stderr, flush=True)
+print({words!r}, file=sys.stderr, flush=True)
 if plan["signal"] and plan["signal"][0] == number:
     os.kill(os.getppid(), plan["signal"][1])
     if plan["goes_on"]:
@@ -309,7 +308,6 @@ elif name == "xcodebuild":
 # the team, whether it has the hardened runtime and a time stamp, and a digest of all that lies beside the program in its
 # bundle. A disk image is a list of its files.
 SIGNING_STAND_IN = START + """
-KEYS, OPEN = os.path.join(FOLDER, {keychain!r}), os.path.join(OWN, "open")
 MARK = b"\\nsigned "
 
 def end(status, out="", err=""):
@@ -318,14 +316,14 @@ def end(status, out="", err=""):
     sys.exit(status)
 
 for place, its in enumerate(plan["answers"]):
-    # What the case has this call do in place of its own work, or before it: of the calls that hold the words, `times` ones,
-    # and not the first `after`.
+    # What the case has this call do in place of its own work, or before it: the first `times` of the calls that hold the
+    # words, or all of them.
     if all(word in " ".join([name, *args]) for word in its["to"]):
         mark = os.path.join(OWN, "answered-{{}}".format(place))
         before = os.path.getsize(mark) if os.path.exists(mark) else 0
         with open(mark, "a") as handle:
             handle.write("x")
-        if its.get("after", 0) <= before < its.get("after", 0) + its.get("times", 1000):
+        if before < its.get("times", 1000):
             time.sleep(its.get("sleep", 0))
             top = option(its["in"]) if "in" in its else args[-1]
             change({{os.path.join(top, path): text for path, text in its.get("changes", {{}}).items()}})
@@ -361,22 +359,16 @@ def seal(path):
     return digest.hexdigest()
 
 path = args[-1]
-if name == "security":
-    if args == ["list-keychains", "-d", "user"]:
-        end(0, "".join('    "{{}}"\\n'.format(its) for its in (os.path.dirname(KEYS) + "/login.keychain-db", KEYS)))
-    if args == ["unlock-keychain", KEYS] and os.isatty(0):
-        write(OPEN, "")
-        sys.exit(0)
-    if args == ["lock-keychain", KEYS]:
-        os.path.exists(OPEN) and os.remove(OPEN)
-        end(0)
-    if args == ["find-identity", "-v", "-p", "codesigning", KEYS]:
-        end(0, "".join('  {{}}) {{}} "Developer ID Application: {person} ({{}})"\\n'.format(number, *its)
-                       for number, its in enumerate(plan["certificates"], start=1)) + "     made up valid identities found")
+if name == "security" and args[0] == "find-identity":
+    # As macOS does: with -v only the ones that are valid, and otherwise all, with the reason behind one that is not.
+    listed = [its for its in plan["certificates"] if not (its["ended"] and "-v" in args)]
+    end(0, "".join('  {{}}) {{}} "{{}}: {person} ({{}})"{{}}\\n'.format(
+        number, its["sha1"], its["kind"], its["team"], " (CSSMERR_TP_CERT_EXPIRED)" if its["ended"] else "")
+        for number, its in enumerate(listed, start=1)) + "     {{}} valid identities found".format(len(listed)))
 if name == "codesign" and "--sign" in args:
-    teams = dict(plan["certificates"])
-    if not os.path.exists(OPEN) or option("--keychain") != KEYS or option("--sign") not in teams or "--force" not in args:
-        end(1, err=path + ": errSecInternalComponent")
+    teams = {{its["sha1"]: its["team"] for its in plan["certificates"] if not its["ended"]}}
+    if option("--sign") not in teams or "--force" not in args:
+        end(1, err=option("--sign") + ": no identity found")
     file, its_list = kept_in(path)
     if its_list:
         write(its_list, "made up")
@@ -438,7 +430,7 @@ if name == "xcrun" and args[0] == "stapler":
         keep(file, held, {{**its, "ticket": True}})
     end(0)
 if name == "xcrun" and args[0] == "notarytool":
-    if not os.path.exists(OPEN) or option("--keychain") != KEYS or option("--keychain-profile") != "sight-notary":
+    if option("--keychain-profile") != plan["profile"]:
         end(69, err="Error: No Keychain password item found for profile: made up")
     its = {{"id": {number!r}, "path": args[2]}}
     if args[1] == "submit" and os.path.isfile(args[2]):
@@ -448,7 +440,7 @@ if name == "xcrun" and args[0] == "notarytool":
     if args[1:3] == ["log", {number!r}]:
         end(0, json.dumps({{"status": plan["verdict"], "issues": plan["issues"]}}))
 end(64, err="the stand-in does not know this call")
-""".format(keychain=KEYCHAIN, person=PERSON, number=SUBMISSION)
+""".format(person=PERSON, number=SUBMISSION)
 ZIP = packed({"xcodegen/bin/xcodegen": STAND_IN})
 
 
@@ -508,6 +500,10 @@ def the_script(edits=()):
     text = replaced(text, ("TRIES = (0, 30, 60, 120)", "TRIES = (0, 0, 0, 0)"))
     for edit in edits:
         text = replaced(text, edit)
+    # The stand-ins see every call that goes by the one list of tools. One that goes another way would reach this Mac's own
+    # keychains, so nothing is run then.
+    if "/usr/bin/security" in text or text.count('"security"') != 1:
+        raise ValueError("the script has a way to macOS's own security that no stand-in sees")
     # A change that is no Python would be noticed for the wrong reason.
     compile(text, "make-release", "exec")
     return text
@@ -567,9 +563,8 @@ class Sandbox:
               "[url \"file:///nowhere/\"]\ninsteadOf = https://github.com/\n".format(self.home))
         for name in (*TOOLS, *SIGNING_TOOLS, "xcodegen", "assetutil"):
             write(os.path.join(self.planted, name), "#!/bin/sh\ntouch {}/planted\nexit 1\n".format(self.home), True)
-        # What a release needs of its owner: the team, and a keychain file, which is empty here.
+        # What a release needs of its owner: the team. The certificates are the stand-ins' (tell).
         write(os.path.join(self.own, "Config/Signing.local.xcconfig"), LOCAL_FILE)
-        write(os.path.join(folder, KEYCHAIN), "")
         write(os.path.join(self.home, "settings.xcconfig"), "SIGHT_UPDATES = YES\n"
               "SIGHT_UPDATE_FEED_YES = https://elsewhere.example.com/1/list.xml\nSIGHT_UPDATE_KEY_YES = another\n")
         os.makedirs(self.stand_ins)
@@ -717,7 +712,8 @@ class Sandbox:
             "xcode": "Xcode 27.3\nBuild version 27C47", "library_of": "Updates", "published": ["v0.9.0"], "answer": None,
             "macos": "ProductName:\t\tmacOS\nProductVersion:\t\t26.4.1\nBuildVersion:\t\t25E253",
             "resolved": self.pinned, "artifacts": {}, "products": APP, "goes_on": False, "answers": [],
-            "certificates": [[CERTIFICATE, TEAM]], "verdict": "Accepted", "issues": None, **self.plan, **plan}))
+            "certificates": [certificate()], "profile": OWN_PROFILE, "verdict": "Accepted", "issues": None, **self.plan,
+            **plan}))
 
     def run(self, arguments, plan, isolated=True, script=None, by_itself=False, out=subprocess.PIPE, unset=(),
             terminal=False, behind=None):
@@ -765,42 +761,42 @@ class Sandbox:
             text = text.replace(folder, "WORK").replace(folder.replace("/work-", "/unfinished-"), "UNFINISHED")
         for name, commit in self.commits.items():
             text = text.replace(commit, name.upper()).replace(commit[:7], name.upper() + "7")
-        return text.replace(os.path.join(self.folder, KEYCHAIN), "KEYS")
+        return text
+
+
+def certificate(sha1=CERTIFICATE, team=TEAM, kind="Developer ID Application", ended=False):
+    """A made-up certificate with its key, as the stand-in for `security` lists it."""
+    return {"sha1": sha1, "team": team, "kind": kind, "ended": ended}
 
 
 def finished_folders(sandbox):
     return [folder for kind in ("unsigned", "trial", "release") for folder in sandbox.folders(kind)]
 
 
-def keychain_opened(sandbox):
-    """The made-up keychain file stands open, as after its owner has put something into it."""
-    write(os.path.join(sandbox.stand_ins, "open"), "")
-
-
-def ran_while_open(sandbox):
-    """The tools that ran while the made-up keychain file was open. None that fetches, builds or looks at what was built may
-    be among them, in any case: they run code of the commit and of its packages."""
-    path = os.path.join(sandbox.stand_ins, "ran-while-open")
-    return sorted(set(read(path).split())) if os.path.exists(path) else []
+def keychain_problems(sandbox):
+    """No run may lock or open a keychain, change its settings, ask which there are or name one to a tool, however the run
+    ends. The keychains are the person's own: a locked one is locked for every program of theirs. So this is asked in every
+    case, and `security` may be asked for one thing alone."""
+    return sorted({"{}: {} {}".format(TOUCHED, name, *arguments[:1] or [""]) for name, arguments, _, _ in sandbox.calls()
+                   if name == "security" and arguments != FIND_IDENTITY
+                   or any("keychain" in argument and argument != "--keychain-profile" for argument in arguments)})
 
 
 class Case:
     def __init__(self, name, arguments, code, says=(), step=None, plan=None, look=None, before=None, isolated=True,
-                 script=None, by_itself=False, edits=(), terminal=None, behind=None, **sandbox):
+                 script=None, by_itself=False, terminal=None, behind=None, **sandbox):
         """`says` are texts that must be printed. A refusal gives its `step`, and no finished folder may be there.
-        `look` gets the sandbox and what was printed, and gives what it finds wrong. `before` changes the sandbox, and
-        `edits` the script. What is to be signed is started at a terminal, unless `terminal` says otherwise. `behind` is as
-        in `Sandbox.run`."""
+        `look` gets the sandbox and what was printed, and gives what it finds wrong. `before` changes the sandbox. What is
+        to be signed is started at a terminal, unless `terminal` says otherwise. `behind` is as in `Sandbox.run`."""
         self.name, self.arguments, self.code, self.step, self.behind = name, arguments, code, step, behind
         self.terminal = "--unsigned" not in arguments if terminal is None else terminal
         self.says = [says] if isinstance(says, str) else list(says)
         self.plan, self.look, self.before = plan or {}, look, before
         self.isolated, self.script, self.by_itself, self.sandbox = isolated, script, by_itself, sandbox
-        self.edits = edits
 
     def problems(self, edit=None):
         with tempfile.TemporaryDirectory() as folder:
-            sandbox = Sandbox(folder, edits=[*self.edits, *([edit] if edit else [])], **self.sandbox)
+            sandbox = Sandbox(folder, edits=[edit] if edit else [], **self.sandbox)
             if self.before:
                 self.before(sandbox)
             there = finished_folders(sandbox)
@@ -815,23 +811,17 @@ class Case:
             found += ["does not say: " + text for text in self.says if text not in said]
             if self.step is not None and "REFUSED at step {},".format(self.step) not in err:
                 found.append("does not refuse at step {}".format(self.step))
-            if self.code not in (0, STILL_OPEN) and finished_folders(sandbox) != there:
+            if self.code != 0 and finished_folders(sandbox) != there:
                 found.append("a folder with a finished name was left")
-            if self.code in (0, STILL_OPEN) and sandbox.folders("unfinished"):
+            if self.code == 0 and sandbox.folders("unfinished"):
                 found.append("a folder with an unfinished name was left")
             if self.step in (1, 2, 3) and any(os.listdir(place) for place in sandbox.folders("unfinished")):
                 found.append("something of the app was put aside before step 4")
             if TOOLS_WORDS in said or sandbox.folder in said or "Traceback" in said:
                 found.append("prints a tool's words, a path or a traceback")
-            if any(private in said for private in (TEAM, OTHER_TEAM, PERSON, CERTIFICATE, SUBMISSION)):
-                found.append("prints the team, the certificate or what Apple answered")
-            # A kill leaves it open, and so does a macOS that cannot lock it, of which the person is told.
-            left_open = os.path.exists(os.path.join(sandbox.stand_ins, "open")) and self.code != -signal.SIGKILL
-            # A run that ends well has locked it, if only at a later try, and says that too.
-            if left_open != (LEFT_OPEN in said and not (self.code == 0 and LOCKED in said)):
-                found.append("the keychain file is {}open".format("still " if left_open else "said to be "))
-            found += ["{} ran while the keychain file was open".format(name) for name in ran_while_open(sandbox)
-                      if name in ("git", "curl", "unzip", "xcodebuild", "swift", "xcodegen", "check-release-app")]
+            if any(private in said for private in (TEAM, OTHER_TEAM, PERSON, CERTIFICATE, PROFILE, SUBMISSION)):
+                found.append("prints the team, the certificate, the notary profile or what Apple answered")
+            found += keychain_problems(sandbox)
             for name, what in (("hooked", "a hook of the caller's"), ("planted", "a tool on the caller's PATH")):
                 if os.path.isfile(os.path.join(sandbox.home, name)):
                     found.append(what + " ran")
@@ -854,8 +844,8 @@ LEFT_OUT = ("1", "submodule.SQLiteCustom/src.update", "none")
 def environment_problems(sandbox):
     """Every tool gets the fixed list and nothing of the caller's, git none of the caller's settings and the one of ours,
     and each the PATH of macOS and a home folder of the run's own. The check of the updates gets the pinned XcodeGen's
-    folder too, as the last one, so that nothing in it can take the place of a tool of macOS. What needs the keychain file
-    gets the account's home folder, which is a made-up one here, and nothing else does."""
+    folder too, as the last one, so that nothing in it can take the place of a tool of macOS. What needs the person's
+    keychains gets the account's home folder, which is a made-up one here, and nothing else does."""
     found = set()
     for name, arguments, _, env in sandbox.calls():
         with_keys = name == "security" or arguments[0:1] == ["notarytool"] or name == "codesign" and "--sign" in arguments
@@ -927,8 +917,8 @@ def calls_expected(tag=True, library=False, left_out=()):
     ]
 
 
-def calls_of_signing(image, library=False):
-    """Every call of steps 5 to 8 of a good run, in order, from the question for the password to the last look."""
+def calls_of_signing(image, library=False, profile=OWN_PROFILE):
+    """Every call of steps 5 to 8 of a good run, in order, from the first signature to the last look."""
     app, volume, image = "UNFINISHED/Made Up.app", "WORK/volume", "UNFINISHED/" + image
     requirement = ('=anchor apple generic and certificate 1[field.1.2.840.113635.100.6.2.6] exists and certificate '
                    'leaf[field.1.2.840.113635.100.6.1.13] exists and certificate leaf[subject.OU] = "{}"'.format(TEAM))
@@ -938,7 +928,7 @@ def calls_of_signing(image, library=False):
         return [*["{}/Contents/Frameworks/Sparkle.framework/{}".format(app, place) for place in inside], app]
 
     def signs(path, *options):
-        return ["codesign", ["--sign", CERTIFICATE, "--keychain", "KEYS", "--force", "--timestamp", *options, path], "/"]
+        return ["codesign", ["--sign", CERTIFICATE, "--force", "--timestamp", *options, path], "/"]
 
     def signed(path):
         return [["codesign", ["--verify", "--strict", "-R", requirement, path], "/"],
@@ -949,8 +939,7 @@ def calls_of_signing(image, library=False):
                 for call in (*signed(path), ["codesign", ["-d", "--entitlements", "-", "--xml", path], "/"])]
 
     def notary(*arguments):
-        return ["xcrun", ["notarytool", *arguments, "--keychain-profile", "sight-notary", "--keychain", "KEYS",
-                          "--output-format", "json"], "/"]
+        return ["xcrun", ["notarytool", *arguments, "--keychain-profile", profile, "--output-format", "json"], "/"]
 
     def notarized(archive, path):
         return [notary("submit", archive), notary("wait", SUBMISSION, "--timeout", "4h"), notary("log", SUBMISSION),
@@ -960,15 +949,12 @@ def calls_of_signing(image, library=False):
         return ["codesign", ["--verify", "--check-notarization", "-R", "=notarized", path], "/"]
 
     return [
-        ["security", ["unlock-keychain", "KEYS"], "/"],
-        ["security", ["find-identity", "-v", "-p", "codesigning", "KEYS"], "/"],
         *[signs(path, "--options", "runtime") for path in listed(app)], *all_signed(app),
         ["ditto", ["-c", "-k", "--keepParent", app, "WORK/app.zip"], "/"],
         *notarized("WORK/app.zip", app), ["xcrun", ["stapler", "validate", app], "/"],
         ["hdiutil", ["create", "-srcfolder", "WORK/image", "-volname", "Made Up", "-fs", "APFS", "-format", "UDZO", image],
          "/"],
         signs(image), *notarized(image, image),
-        ["security", ["lock-keychain", "KEYS"], "/"],
         *signed(image), asks_macos(image), ["xcrun", ["stapler", "validate", image], "/"],
         ["hdiutil", ["attach", "-readonly", "-nobrowse", "-noautoopen", "-mountpoint", volume, image], "/"],
         *all_signed(volume + "/Made Up.app"), asks_macos(volume + "/Made Up.app"),
@@ -976,21 +962,20 @@ def calls_of_signing(image, library=False):
     ]
 
 
-def calls_expected_signed(kind="release", library=False):
-    """Every call of a good run that signs: the keychain file is locked before anything else, and asked for among those that
-    are searched; then a build like any other, then the rest; and as the last thing the file is locked once more."""
-    calls, locks = calls_expected(kind == "release", library), ["security", ["lock-keychain", "KEYS"], "/"]
-    return [locks, ["security", ["list-keychains", "-d", "user"], "/"], *calls[:-1],
-            *calls_of_signing(IMAGES[kind], library), calls[-1], locks]
+def calls_expected_signed(kind="release", library=False, profile=OWN_PROFILE):
+    """Every call of a good run that signs: macOS is asked for the certificate before anything else; then a build like any
+    other, and then the rest."""
+    calls = calls_expected(kind == "release", library)
+    return [["security", FIND_IDENTITY, "/"], *calls[:-1], *calls_of_signing(IMAGES[kind], library, profile), calls[-1]]
 
 
-def signed_run(kind="release", library=False):
+def signed_run(kind="release", library=False, profile=OWN_PROFILE):
     """What a good run that signs leaves: exactly the calls expected, and a finished folder with the disk image, its
     SHA-256, the list of the app's files as they were before the signature, and the facts."""
     def look(sandbox, said):
         calls = [[name, [sandbox.shown(argument) for argument in arguments], sandbox.shown(folder)]
                  for name, arguments, folder, _ in sandbox.calls()]
-        expected = calls_expected_signed(kind, library)
+        expected = calls_expected_signed(kind, library, profile)
         found = []
         if calls != expected:
             where = next((number for number, pair in enumerate(zip(calls, expected)) if pair[0] != pair[1]),
@@ -1090,6 +1075,11 @@ def good_run(tag=True, library=False, left_out=()):
 
 def nothing_called(sandbox, _):
     return ["a tool was called"] if sandbox.calls() or os.path.exists(sandbox.outputs) else []
+
+
+def not_repeated(words):
+    """Nothing was called, and what was given on the command line is not on the screen."""
+    return lambda sandbox, said: nothing_called(sandbox, said) + (["repeats " + repr(words)] if words and words in said else [])
 
 
 def not_built(sandbox, _):
@@ -1324,20 +1314,29 @@ def script_cases():
                                ["--unsigned"], ["--unsigned", "main"], ["--unsigned", "v1.0.0", "version", "more"],
                                ["--unsigned", "version", "v1.0.0"], ["--rehearsal", "v1.0.0", "version"], ["--trial"],
                                ["--trial", "v1.0.0"], ["--trial", "v1.0.0", "version"], ["--trial", "--unsigned", "version"],
-                               ["--unsigned", "v1.0.0\n", "version"])]
+                               ["--unsigned", "v1.0.0\n", "version"],
+                               # The notary profile: without its name, twice, in one word, and where nothing is notarized.
+                               ["--notary-profile"], [*RELEASE, "--notary-profile"], ["--notary-profile", *RELEASE],
+                               ["--notary-profile", "--trial", "version"], ["--notary-profile=" + PROFILE, *RELEASE],
+                               ["--notary-profile", PROFILE, *RELEASE, "--notary-profile", PROFILE],
+                               ["--notary-profile", PROFILE, *UNSIGNED], [*ONLY_COMMIT, "--notary-profile", PROFILE])]
     return [
         *usage,
         Case("by its first line", [], 2, "usage: ", look=nothing_called, by_itself=True),
         *[Case("a release: " + what, RELEASE, 1, says, step=0, look=nothing_called, **how) for what, says, how in (
             ("nobody is at a terminal", "made by a person at this Mac's terminal", {"terminal": False}),
-            ("no keychain file", "the keychain file with the release keys is not there: Library/Keychains/sight-release",
-             {"before": lambda sandbox: os.remove(os.path.join(sandbox.folder, KEYCHAIN))}),
             ("no settings of the owner's", "does not name the team once", {"before": own_settings(None)}),
             ("settings that still hold the placeholder", "does not name the team once",
              {"before": own_settings("SIGHT_LOCAL_TEAM = <your Team ID>\n")}),
             ("settings that name two teams", "does not name the team once",
              {"before": own_settings(LOCAL_FILE + LOCAL_FILE.replace(TEAM, OTHER_TEAM))}))],
         Case("a trial with nobody at a terminal", TRIAL, 1, "made by a person", step=0, look=nothing_called, terminal=False),
+        *[Case("a name for the notary profile " + what, ["--notary-profile", name, *RELEASE], 1,
+               "the name after --notary-profile is not one that this script hands on", step=0, look=not_repeated(name))
+          for what, name in (
+              ("that is empty", ""), ("of two words", "made up"), ("that a shell would run", "$(made-up)"),
+              ("with a second command", "made-up;more"), ("that is an option", "--made-up"), ("that is a path", "made/up"),
+              ("with a letter that is not plain", "m\u00e4de-up"), ("with a line feed at its end", "made-up\n"))],
         Case("not in Python's isolated mode", UNSIGNED, 1, "isolated mode", isolated=False, look=nothing_called),
         Case("through a link to the script", UNSIGNED, 1, "symbolic link", step=0, script=link_to_the_script,
              look=nothing_called),
@@ -1762,7 +1761,8 @@ def build_cases():
 
 
 def signing_cases():
-    """Steps 5 to 8, and what step 0 asks of the keychains. Each refusal must say its reason, in the script's own words."""
+    """Steps 5 to 8, and what step 0 asks about the certificates. Each refusal must say its reason, in the script's own
+    words."""
     def answer(*to, status=1, err="", out="", **more):
         return {"to": to, "status": status, "err": err, "out": out, **more}
 
@@ -1777,39 +1777,28 @@ def signing_cases():
     def notary(*to, **how):
         return answer("xcrun notarytool", *to, **how)
 
-    locked = LOCKED
     internal, no_stamp = "made up: errSecInternalComponent", "made up: The timestamp service is not available."
     the_app, the_image, key_refused = ("Made Up.app", ".dmg", "nobody chose Allow")
     entitled = '<plist version="1.0"><dict><key>com.apple.security.get-task-allow</key><true/></dict></plist>'
-    # What `note` does on a full disk, but only as it writes down that the keychain file was locked.
-    notes = "    def note(self, command, text):\n"
-    full = (notes, notes + "        if \"lock-keychain\" in command:\n            raise OSError(28, \"made up\")\n")
     no_log = notary("log", err="Error: The Internet connection appears to be offline.")
+    second, ended_one = certificate("B2" * 20), certificate("C3" * 20, ended=True)
+    of_another_team = certificate("D4" * 20, OTHER_TEAM)
+    # Apple gives this one for the App Store, and its name has the team in brackets too.
+    of_another_kind = certificate("E5" * 20, kind="Apple Distribution")
+    no_valid = "have no Developer ID Application certificate that macOS takes for valid"
     return [
-        # The keychain file, whoever opened it: locked before the build, and on every way out.
-        Case("a release whose keychain file is open at the start", RELEASE, 0, "is there, and is locked: yes",
-             before=keychain_opened, look=signed_run(), plan={"products": SIGNABLE_APP}),
-        case("a keychain file that is open at the start, and a build that fails", "the build failed", 3,
-             before=keychain_opened, fails=["archive"]),
-        case("a keychain file that somebody opens while the app is built, and a build that warns", "has warnings", 3,
-             building_says="warning: made up", building=lambda sandbox: {os.path.join(sandbox.stand_ins, "open"): ""}),
-        case("a keychain file that cannot be locked at the start", ["may not be open while the app is built", LEFT_OPEN,
-                                                                    "If it is locked already, docs/engineering/releasing.md"], 0,
-             answer("security lock-keychain"), before=keychain_opened, look=not_built),
-        Case("a keychain file that cannot be locked at the end", RELEASE, STILL_OPEN, [
-            LEFT_OPEN, ".build/releases/release-v1.0.0", "NOT A SUCCESS: the folder is finished, and the keychain file",
-            "security lock-keychain ~/Library/Keychains/sight-release.keychain-db"], look=signed_run(), plan={
-                "products": SIGNABLE_APP, "answers": [answer("security lock-keychain", after=1)]}),
-        Case("a keychain file that is locked only at the second try", RELEASE, 0, [LEFT_OPEN, locked], look=signed_run(), plan={
-            "products": SIGNABLE_APP, "answers": [answer("security lock-keychain", after=1, times=1)]}),
-        Case("a log that cannot be written when the keychain file is locked", RELEASE, 0, locked, edits=[full],
-             plan={"products": SIGNABLE_APP}),
-
         Case("a release", RELEASE, 0, [
-            "The keychain file has one valid certificate, of the right team: yes", "Apple notarized the app: yes\n",
+            "This account's keychains have exactly one valid Developer ID Application certificate of the team: yes",
+            "After the build macOS may ask, in a window, whether codesign may use its key",
+            "Now the app is signed. At each signature macOS may ask", "Apple notarized the app: yes\n",
             "Now the disk image is signed. If macOS asks once more",
-            "Apple notarized the disk image: yes\n", locked, "The finished disk image, and the app in it, have",
+            "Apple notarized the disk image: yes\n", "The finished disk image, and the app in it, have",
             "Nothing is published yet", ".build/releases/release-v1.0.0"], look=signed_run(), plan={"products": SIGNABLE_APP}),
+        # The name of the notary profile goes to notarytool as it is, as one argument of each of its calls.
+        Case("a release with another notary profile", ["--notary-profile", PROFILE, *RELEASE], 0, "Nothing is published yet",
+             look=signed_run(profile=PROFILE), plan={"products": SIGNABLE_APP, "profile": PROFILE}),
+        Case("a trial with another notary profile, named last", [*TRIAL, "--notary-profile", PROFILE], 0, "never publish it",
+             look=signed_run("trial", profile=PROFILE), plan={"products": SIGNABLE_APP, "profile": PROFILE}),
         Case("a release with the update library", RELEASE, 0, "Nothing is published yet", look=signed_run(library=True),
              **with_signable_library()),
         Case("a trial, of a commit without a tag", TRIAL, 0, "never publish it, and give it to nobody",
@@ -1817,24 +1806,33 @@ def signing_cases():
         Case("this repository's own files, signed, as a version", ["v9999.0.0", "version"], 0,
              ["The app is what a release must be, before it is signed: yes", "Nothing is published yet"], real=True,
              tags={"v0.0.1": "earlier", "v9999.0.0": "version"}),
-        Case("a certificate that is listed twice, and one of another team beside it", RELEASE, 0, "of the right team: yes",
-             look=signed_run(), plan={"products": SIGNABLE_APP, "certificates": [
-                 ["B2" * 20, OTHER_TEAM], [CERTIFICATE, TEAM], [CERTIFICATE, TEAM]]}),
+        *[Case("the certificate, " + what, RELEASE, 0, "certificate of the team: yes", look=signed_run(), plan={
+            "products": SIGNABLE_APP, "certificates": listed}) for what, listed in (
+                ("and one of another team", [of_another_team, certificate()]),
+                ("and one of the team that has ended", [ended_one, certificate()]),
+                ("and one of the team that is of another kind", [of_another_kind, certificate()]),
+                ("listed twice, as when it lies in two keychains", [certificate(), certificate()]))],
         Case("a ticket that comes a little later than the answer", RELEASE, 0, "Nothing is published yet", plan={
             "products": SIGNABLE_APP, "answers": [answer("stapler staple", status=65, times=3)]}),
         Case("an answer with something that Apple noted", RELEASE, 0, "and noted something about it", look=signed_run(),
              plan={"products": SIGNABLE_APP, "issues": [{"severity": "warning", "message": TOOLS_WORDS}]}),
 
-        case("the keychain file is not among those searched", "not among those that this account searches", 0,
-             answer("security list-keychains", status=0, out='    "/made up/login.keychain-db"'), look=not_built),
-        case("another password", ["the keychain file was not opened", locked], 5, answer("security unlock-keychain", status=51)),
-        case("no certificate in the keychain file", ["has no Developer ID Application certificate", locked], 5, certificates=[]),
-        case("a certificate of another team", ["is of another team", locked], 5, certificates=[[CERTIFICATE, OTHER_TEAM]]),
-        case("two certificates of the team", ["two valid certificates", locked], 5,
-             certificates=[[CERTIFICATE, TEAM], ["B2" * 20, TEAM]]),
+        # Which certificate: asked before anything is fetched or built.
+        *[case(name, says, 0, *answers, look=not_built, certificates=listed) for name, says, listed, *answers in (
+            ("no certificate", no_valid, []),
+            ("a certificate that has ended, and no other", no_valid, [ended_one]),
+            ("a certificate of another kind, and no other", no_valid, [of_another_kind]),
+            ("a certificate of another team, and no other", "is of the team that Config/Signing.local.xcconfig names",
+             [of_another_team]),
+            ("two certificates of the team", "this script does not pick one", [certificate(), second]),
+            ("a certificate that macOS lists with a fault behind its name", no_valid, [], answer(
+                "security find-identity", status=0, out='  1) {} "Developer ID Application: {} ({})" (CSSMERR_TP_CERT_REVOKED)'
+                .format(CERTIFICATE, PERSON, TEAM))),
+            ("macOS does not say which certificates there are", "macOS did not say which certificates this account can sign",
+             [certificate()], answer("security find-identity")))],
         case("an app with a program that is not on the list", "does not hold exactly the programs", 5, products={
             **SIGNABLE_APP, "Made Up.app/Contents/Resources/more.txt": A_PROGRAM}),
-        case("the key is not allowed to be used", ["could not be signed. What the tool said fits this", key_refused, locked], 5,
+        case("the key is not allowed to be used", ["could not be signed. What the tool said fits this", key_refused], 5,
              answer("codesign --sign", err=internal)),
         case("no time stamp for the disk image", ["the disk image could not be signed", "no time stamp from Apple's server"], 7,
              answer("codesign --sign", the_image, err=no_stamp)),
@@ -1851,10 +1849,11 @@ def signing_cases():
             "codesign -d --verbose=4", status=0, err="CodeDirectory v=1 flags=0x10000(runtime)\nSigned Time=now")),
         case("a program with an entitlement", "has an entitlement, and none may have one", 5,
              answer("codesign -d --entitlements", "Autoupdate", status=0, out=entitled), library=True),
-        case("the app cannot be sent", ["could not be sent to Apple", "there was no connection to Apple", locked], 6,
+        case("the app cannot be sent", ["could not be sent to Apple", "there was no connection to Apple"], 6,
              notary("submit", err="Error: The Internet connection appears to be offline.")),
-        case("no credentials in the keychain file", "no credentials for Apple's notary service under the name sight-notary", 6,
-             notary("submit", err="Error: No Keychain password item found for profile: made up")),
+        case("no credentials under the name that was given", "no credentials for Apple's notary service under the name after "
+             "--notary-profile, or under sight-notary when none was given", 6,
+             arguments=["--notary-profile", PROFILE, *RELEASE]),
         case("credentials that Apple does not take", "did not take the credentials", 6,
              notary("submit", err="Error: HTTP status code: 401. Made up.")),
         case("an agreement that is missing", "asks for an agreement of the developer account", 6, notary("submit", err=(
@@ -1865,7 +1864,7 @@ def signing_cases():
             "Error: HTTP status code: 403. Invalid or inaccessible developer team ID for the provided Apple ID."))),
         case("an answer without a number", "names no number", 6, notary("submit", status=0, out='{"id": "made up; rm"}')),
         case("an answer that is no answer", "could not be sent to Apple", 6, notary("submit", status=0, out="made up")),
-        case("Apple does not notarize the app", ["Apple does not notarize the app. Its reasons are in the log", locked], 6,
+        case("Apple does not notarize the app", "Apple does not notarize the app. Its reasons are in the log", 6,
              verdict="Invalid"),
         case("Apple does not notarize the app, and its reasons cannot be fetched", "Its reasons could not be fetched", 6, no_log,
              look=never_says("Its reasons are in the log"), verdict="Invalid"),
@@ -1875,7 +1874,7 @@ def signing_cases():
             ("cannot be fetched", no_log), ("are written in another way", notary("log", status=0, out='{"made": "up"}')))],
         case("Apple does not notarize the disk image", "Apple does not notarize the disk image", 7,
              {**notary("wait", status=0, out='{"status": "Accepted"}'), "times": 1}, verdict="Rejected"),
-        case("Apple has not answered in time", ["has not answered about the app within 4 hours", locked], 6, notary(
+        case("Apple has not answered in time", "has not answered about the app within 4 hours", 6, notary(
             "wait", err="Timeout of 14400 second(s) was reached before processing completed.")),
         case("Apple is still looking", "has not answered about the app", 6, verdict="In Progress"),
         case("an answer of a kind that is not known", "Apple's answer about the app did not come", 6, verdict="Perhaps"),
@@ -1884,7 +1883,7 @@ def signing_cases():
              answer("stapler validate", the_app, status=65)),
         case("the app changed while Apple looked at it", "something else in it changed", 6,
              {"to": ["stapler staple", the_app], "changes": {"Contents/Info.plist": "evil"}}),
-        case("no disk image", ["the disk image could not be made", "the disk is full", locked], 7,
+        case("no disk image", ["the disk image could not be made", "the disk is full"], 7,
              answer("hdiutil create", err="hdiutil: create failed - No space left on device")),
         case("a disk image that macOS does not take for notarized", "does not take the disk image for notarized", 8,
              answer("--check-notarization", the_image, status=3)),
@@ -1897,8 +1896,8 @@ def signing_cases():
              {"to": ["hdiutil create"], "in": "-srcfolder", "changes": {"Read me.txt": "evil"}}),
         case("an app in the disk image that macOS does not take for notarized", "the app in the disk image for notarized", 8,
              answer("--check-notarization", "volume/Made Up.app", status=3)),
-        Case("a refusal of what was to be signed says what the log names", TRIAL, 1, "It names folders of this Mac, your team "
-             "and your certificate", step=5, plan={"products": SIGNABLE_APP, "certificates": []}),
+        Case("a refusal of what was to be signed says what the log names", TRIAL, 1, "It names folders of this Mac, your team, "
+             "your certificates and your notary profile", step=0, plan={"products": SIGNABLE_APP, "certificates": []}),
     ]
 
 
@@ -1918,34 +1917,33 @@ def interrupt_cases():
     cases += [Case("killed at call {}, {}".format(number + 1, calls[number]), UNSIGNED, -signal.SIGKILL,
                    plan={"signal": [number, signal.SIGKILL]}) for number in (0, len(calls) - 2, len(calls) - 1)]
 
-    # A run that signs: the keychain file must be locked after each. Ctrl-C at the calls that matter; every signal that can
-    # end the script while it waits for Apple, which is most of the time; and the ones that a person or a closed window sends
-    # as the file is being locked, which must wait until it is, and until that is said.
+    # A run that signs. Ctrl-C at the calls that matter; every signal that can end the script while it waits for Apple, which is
+    # most of the time; and the ones that a person or a closed window sends as the disk image is being closed, which must wait
+    # until it is.
     calls = [" ".join([name, *arguments]) for name, arguments, _ in calls_expected_signed()]
 
-    def ended_by(its, what, locking=False, after=0, says=(), more="", **how):
-        number = [number for number, call in enumerate(calls) if call.startswith(what)][after]
-        return Case("a release ended by {} at {}{}".format(its.name, what, more or (", the first" if locking and not after
-                                                                                    else "")),
-                    RELEASE, 1, ["interrupted. Nothing was finished", *says], look=None if locking else ended,
-                    plan={"signal": [number, its], "goes_on": locking, "products": SIGNABLE_APP, "sleep": 20}, **how)
+    def ended_by(its, what, more="", goes_on=False, look=ended, **how):
+        number = next(number for number, call in enumerate(calls) if call.startswith(what))
+        return Case("a release ended by {} at {}{}".format(its.name, what, more), RELEASE, 1,
+                    "interrupted. Nothing was finished", look=look,
+                    plan={"signal": [number, its], "goes_on": goes_on, "products": SIGNABLE_APP, "sleep": 20}, **how)
+
+    def volume_closed(sandbox, _):
+        volume = os.path.join(sandbox.folders("work")[0], "volume")
+        return ["the disk image is still open as a volume"] if os.path.exists(volume) else []
 
     cases += [ended_by(signal.SIGINT, what) for what in (
-        "security unlock-keychain", "security find-identity", "codesign --sign", "xcrun notarytool submit", "hdiutil create",
-        "hdiutil attach")]
+        "security find-identity", "codesign --sign", "xcrun notarytool submit", "hdiutil create", "hdiutil attach")]
     cases += [ended_by(its, "xcrun notarytool wait") for its in SIGNALS]
-    cases += [ended_by(its, "security lock-keychain", locking=True, after=1, says=[LOCKED])
-              for its in SIGNALS[:4]]
+    cases += [ended_by(its, "hdiutil detach", goes_on=True, look=volume_closed) for its in SIGNALS[:4]]
     # Started by another program, as by caffeinate, and with Ctrl-C ignored: a run that signs is ended by it all the same. A
     # build without a signature leaves it ignored, as a shell means it for what runs in the background.
     ignores = 'trap "" INT; "$0" "$@"; exit $?'
     cases += [ended_by(signal.SIGINT, "xcrun notarytool wait", more=", started to ignore it", behind=ignores),
               Case("a build without a signature, started to ignore Ctrl-C", UNSIGNED, 0, "This is not a release", behind=ignores,
                    plan={"signal": [4, signal.SIGINT], "goes_on": True}, look=good_run())]
-    # The last call locks the file, once the folder has its final name. The one before it is the last that can be killed.
-    return [*cases, ended_by(signal.SIGINT, "security lock-keychain", locking=True),
-            Case("a release killed before its last act", RELEASE, -signal.SIGKILL, plan={
-                "signal": [len(calls) - 2, signal.SIGKILL], "products": SIGNABLE_APP})]
+    return [*cases, Case("a release killed before its last act", RELEASE, -signal.SIGKILL, plan={
+        "signal": [len(calls) - 1, signal.SIGKILL], "products": SIGNABLE_APP})]
 
 
 def find(cases, name):
@@ -1953,7 +1951,8 @@ def find(cases, name):
 
 
 def broken(cases):
-    """One change to the script at a time, and the case that must notice it."""
+    """One change to the script at a time, the case that must notice it and, where a rule of its own is to be shown, the words
+    that must be among what that case finds."""
     good = "a tag and its commit"
     exact = 'return contents(self.folder, digest=git_digest, left_out=(".git", PROJECT)) == self.files'
     unpacks = '    tools.expect([UNZIP, "-q", archive, "-d", folder], "made up")\n'
@@ -2196,28 +2195,49 @@ def broken(cases):
 def broken_signing():
     """The same for steps 5 to 8."""
     good, library = "a release", "a release with the update library"
-    signs = '"--sign", self.certificate, "--keychain", self.file, "--force", "--timestamp",'
+    signs = '"--sign", self.certificate, "--force", "--timestamp",'
     asks = "    refuse_other_signatures(app, product, signer.team, signer.tools)\n"
     ends, holds = "        if number != signal.SIGINT:\n", "        for number in ENDING:\n            if signal.getsignal("
+    starts, last = "            sign_the_app(app, source.product, signer)\n", "        os.rename(unfinished, finished)\n"
+    refuses = "        say(\"REFUSED at step {}: {}.\".format(step, failure), sys.stderr)\n"
+    own_errors = "    except Exception:\n        keep_traceback(log)\n"
+    lists, fault = '"find-identity", "-v", "-p", "codesigning"]', r'\(([A-Z0-9]{10})\)"[ \t]*$'
+    names, handed = 'r"[A-Za-z0-9._][A-Za-z0-9._-]*"', '"--keychain-profile", self.profile,'
+    bad_name = "a name for the notary profile "
+
+    def asks_security(command, spaces=8):
+        return '{}with_keys.run([SECURITY, "{}"])\n'.format(" " * spaces, command)
+
     return [
         ("a run that signs with nobody at a terminal", ("    if not sys.stdin.isatty():", "    if False:"),
          "a release: nobody is at a terminal"),
-        ("the keychain file never locked", ('command = [SECURITY, "lock-keychain", self.path]', 'command = ["/usr/bin/true"]'),
-         good),
-        ("the keychain file not locked before the build", ("            keychain.lock_at_first()\n", ""),
-         "a release whose keychain file is open at the start"),
-        ("a build with a file that could not be locked", ("        if not self.lock():\n            raise Failed(",
-                                                          "        if not self.lock() and False:\n            raise Failed("),
-         "a keychain file that cannot be locked at the start"),
-        ("the keychain file not locked as the last thing", ("            keychain.lock_again(quiet=True)\n", "            pass\n"),
-         "a keychain file that somebody opens while the app is built, and a build that warns"),
-        ("the keychain file locked after good signatures alone", (
-            "        finally:\n            self.lock_again()\n", "        except ZeroDivisionError:\n            pass\n"
-            "        else:\n            self.lock_again()\n"), "no certificate in the keychain file"),
-        ("a release that ends as a success with the keychain file open", ("        return STILL_OPEN\n", "        return 0\n"),
-         "a keychain file that cannot be locked at the end"),
-        ("a lock at the second try that nobody hears of", ("            elif before or not quiet:", "            elif not quiet:"),
-         "a keychain file that is locked only at the second try"),
+        # A call that locks or opens a keychain, put where a good run, a refusal and an interrupt come by.
+        ("a keychain locked at the end of a good run", (last, last + asks_security("lock-keychain")), good, TOUCHED),
+        ("a keychain locked before the build", (
+            "        step = \"1, the source\"\n", asks_security("lock-keychain") + "        step = \"1, the source\"\n"), good,
+         TOUCHED),
+        ("a keychain locked after a refusal", (refuses, refuses + asks_security("lock-keychain")),
+         "the key is not allowed to be used", TOUCHED),
+        ("a keychain locked after an interrupt", (
+            own_errors, "    except KeyboardInterrupt:\n" + asks_security("lock-keychain") + "        raise\n" + own_errors),
+         "a release ended by SIGTERM at xcrun notarytool wait", TOUCHED),
+        ("a keychain opened before the first signature", (starts, asks_security("unlock-keychain", 12) + starts), good, TOUCHED),
+        ("a keychain's settings changed", (starts, asks_security("set-keychain-settings", 12) + starts), good, TOUCHED),
+        ("a certificate looked for in one named keychain", (lists, lists[:-1] + ', "made-up.keychain-db"]'), good, TOUCHED),
+        ("a keychain named to codesign", (signs, signs + ' "--keychain", "made-up",'), good, TOUCHED),
+        ("a keychain named to notarytool", (handed, handed + ' "--keychain", "made-up",'), good, TOUCHED),
+        ("a way to security that no stand-in sees", ('SECURITY, "find-identity"', '"/usr/bin/security", "find-identity"'), good,
+         "that no stand-in sees"),
+        ("a notary profile of the script's own in every run", (handed, '"--keychain-profile", NOTARY_PROFILE,'),
+         "a release with another notary profile"),
+        ("no look at the name of the notary profile", ("    if not PROFILE_NAME.fullmatch(request.profile):", "    if False:"),
+         bad_name + "that a shell would run"),
+        ("only the start of the notary profile's name looked at", ("PROFILE_NAME.fullmatch(", "PROFILE_NAME.match("),
+         bad_name + "with a line feed at its end"),
+        ("a name of the notary profile that is an option let through", (names, 'r"[A-Za-z0-9._-]+"'),
+         bad_name + "that is an option"),
+        ("a letter that is not plain let through in the notary profile's name", (names, r'r"[\w.][\w.-]*"'),
+         bad_name + "with a letter that is not plain"),
         ("a Ctrl-C that was ignored at the start left ignored", (
             "        signal.signal(signal.SIGINT, signal.default_int_handler)\n", "        pass\n"),
          "a release ended by SIGINT at xcrun notarytool wait, started to ignore it"),
@@ -2228,29 +2248,25 @@ def broken_signing():
             "!= signal.SIGINT", "not in (signal.SIGINT, signal.SIGHUP)")), "a release ended by SIGHUP at xcrun notarytool wait"),
         ("a Ctrl-\\ that ends the script at once", (ends, ends.replace(
             "!= signal.SIGINT", "not in (signal.SIGINT, signal.SIGQUIT)")), "a release ended by SIGQUIT at xcrun notarytool wait"),
-        ("Ctrl-C alone waits while the file is locked", (holds, holds.replace("ENDING", "ENDING[:1]")),
-         "a release ended by SIGHUP at security lock-keychain"),
-        ("no signal waits while the file is locked", (holds, holds.replace("ENDING", "()")),
-         "a release ended by SIGINT at security lock-keychain"),
-        ("a file that could not be locked passed over in silence", (
-            "            if self.left_open:\n                say(", "            if self.left_open is None:\n                say("),
-         "a keychain file that cannot be locked at the end"),
-        ("a word about the lock that hangs on the log", ("            with contextlib.suppress(OSError):\n                self",
-                                                         "            with contextlib.nullcontext():\n                self"),
-         "a log that cannot be written when the keychain file is locked"),
-        ("a password that this script asks for and passes on", (
-            'ask_the_person([SECURITY, "unlock-keychain", self.path])',
-            'ask_the_person([SECURITY, "unlock-keychain", "-p", "made up", self.path])'), good),
+        ("Ctrl-C alone waits while the disk image is closed", (holds, holds.replace("ENDING", "ENDING[:1]")),
+         "a release ended by SIGHUP at hdiutil detach"),
+        ("no signal waits while the disk image is closed", (holds, holds.replace("ENDING", "()")),
+         "a release ended by SIGINT at hdiutil detach"),
         ("the account's home folder for every tool", ('tools = Tools(tool_environment(os.environ, home), log)',
                                                       "tools = Tools(tool_environment(os.environ, account_home()), log)"), good),
-        ("no look at which keychains are searched", ("            keychain.refuse_not_searched()\n", ""),
-         "the keychain file is not among those searched"),
+        ("an empty home folder for what needs the keychains", ('"HOME": account_home()}', '"HOME": home}'), good),
         ("reasons that are said to be in the log, and are not", ('there = fetched and "issues" in notes', "there = True"),
          "Apple does not notarize the app, and its reasons cannot be fetched"),
         ("a certificate of any team", ("for sha1, its in listed if its == team}", "for sha1, its in listed}"),
-         "a certificate of another team"),
+         "a certificate of another team, and no other"),
         ("one of two certificates taken at random", ("    if len(fit) > 1:", "    if False:"), "two certificates of the team"),
-        ("a certificate from any keychain", (signs, signs.replace(' "--keychain", self.file,', "")), good),
+        ("a certificate counted as often as it is listed", ("    if len(fit) > 1:", "    if len(listed) > 1:"),
+         "the certificate, listed twice, as when it lies in two keychains"),
+        ("a certificate of any kind", ('"Developer ID Application: [^', '"[^'),
+         "the certificate, and one of the team that is of another kind"),
+        ("a certificate that is not valid asked for too", (lists, lists.replace(' "-v",', "")), good),
+        ("a certificate with a fault behind its name let through", (fault, fault.replace(r"[ \t]*$", "")),
+         "a certificate that macOS lists with a fault behind its name"),
         ("no time stamp", (signs, signs.replace(' "--timestamp",', "")), good),
         ("no hardened runtime", ("if place else app, \"--options\", \"runtime\")", "if place else app)"), good),
         ("programs signed from the outside in", ("    for place, _, _ in listed:\n        signer.sign",
@@ -2296,8 +2312,8 @@ def broken_signing():
                                                        "        if not"), "a file more in the disk image"),
         ("a reason kept to itself", ("    fit = [reason for words, reason in REASONS if",
                                      "    fit = [reason for words, reason in () if"), "the key is not allowed to be used"),
-        ("a line of codesign's printed", ("raise Failed(sentence + because(said))\n        return out\n\n    def ask",
-                                          "raise Failed(sentence + said)\n        return out\n\n    def ask"),
+        ("a line of codesign's printed", ("raise Failed(sentence + because(said))\n        return out\n\n    def note",
+                                          "raise Failed(sentence + said)\n        return out\n\n    def note"),
          "the key is not allowed to be used"),
         ("a trial that has a release's name", ('"TRIAL-" if request.kind == "trial" else ""', '""'),
          "a trial, of a commit without a tag"),
@@ -2395,14 +2411,16 @@ def main():
     interrupts = interrupt_cases()
     work += [(case.name, case.problems) for case in interrupts]
 
-    def notices(edit, name):
+    def notices(edit, name, words=""):
         def look():
-            seen = left_running(edit) if name is None else find([*cases, *interrupts], name).problems(edit)
+            seen = left_running(edit) if name is None else attempt(lambda: find([*cases, *interrupts], name).problems(edit))
             if any("an error of its own" in problem for problem in seen):
                 return ["the change stops the script by itself, so it shows nothing"]
-            return [] if seen else ["no case notices it"]
+            if any("could not run" in problem for problem in seen) and not words:
+                return seen
+            return [] if any(words in problem for problem in seen) else ["no case notices it"]
         return look
-    work += [("broken: " + what, notices(edit, name)) for what, edit, name in broken(cases)]
+    work += [("broken: " + what, notices(edit, *noticed)) for what, edit, *noticed in broken(cases)]
     work = [(name, look) for name, look in work if " ".join(sys.argv[1:]) in name]
 
     failures = 0

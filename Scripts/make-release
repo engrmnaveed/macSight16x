@@ -11,6 +11,12 @@ Usage:
 TAG is a version's tag, v1.0.0, or a candidate's, v1.0.0-rc.1. COMMIT is all 40 characters: a tag can be moved, and a
 commit cannot.
 
+With the first two goes --notary-profile NAME, when the credentials for Apple's notary service are kept under another name
+than sight-notary: the name that was given to `notarytool store-credentials`. It may hold only plain letters, digits, dots,
+hyphens and underscores, and does not begin with a hyphen. A trial with a profile of one's own, here a made-up one:
+
+  Scripts/make-release --trial COMMIT --notary-profile example-profile
+
 The last two forms do the first half of a release, by the same code, and stop there. An app that somebody builds with them
 can be held against the one that a release was signed from, file by file (Scripts/compare-builds), which is how anybody can
 check that a release came from its sources. The first two go on: they sign the app, have Apple notarize it, pack it into a
@@ -21,8 +27,9 @@ The steps:
 
   0. itself     refuses to run as root, outside Python's isolated mode (-I, which the first line asks for), through a
                 symbolic link, or where a finished folder of the same name stands. For a release or a trial it also refuses
-                to start with nobody at a terminal, without the team in Config/Signing.local.xcconfig, and without the
-                keychain file. It locks that file (below), and refuses one that the account does not search;
+                to start with nobody at a terminal, with a name for the notary profile that is not plain, without the team
+                in Config/Signing.local.xcconfig, and unless this account's keychains hold exactly one Developer ID
+                Application certificate of that team that macOS takes for valid (below);
   1. the source clones the project's public repository into a new folder, over HTTPS and with none of the caller's git
                 settings, so that it builds what everybody can fetch and not what lies on this Mac. Refuses a tag that is
                 not there or is at another commit than the one given; a commit that is not on main; a tag that does not
@@ -56,13 +63,13 @@ The steps:
 
 and, for a release or a trial alone:
 
-  5. the signatures  opens the keychain file (below). Signs each program on a closed list by a call of its own to codesign,
-                from the inside out, with the hardened runtime, Apple's time stamp and no entitlement. Refuses an app that
-                holds another program than those, or in which more changed than the signatures; and then each program whose
-                signature does not verify, is not a Developer ID one of the team, or lacks one of the three;
+  5. the signatures  signs each program on a closed list by a call of its own to codesign, with the certificate that step 0
+                found, from the inside out, with the hardened runtime, Apple's time stamp and no entitlement. Refuses an app
+                that holds another program than those, or in which more changed than the signatures; and then each program
+                whose signature does not verify, is not a Developer ID one of the team, or lacks one of the three;
   6. the notarization  sends the app to Apple's notary service, waits for the answer, and staples Apple's ticket to the app;
   7. the disk image  puts the app and a link to the folder Applications into a disk image, signs that, and has it notarized
-                and stapled in the same way. The keychain file is locked again;
+                and stapled in the same way;
   8. the last look  asks the finished image for its team, its notarization and its ticket, and opens it as a volume that
                 nobody sees. The app in it must be, file for file, the one that got its ticket in step 6, and is asked for its
                 signatures and its notarization once more. Writes SHA256SUMS.
@@ -79,15 +86,19 @@ manifests, in a cache in the home folder of the account. Xcode goes by an entry 
 path it was read from, and the names of the folders made here end with a random part, so no entry from before the run
 fits.
 
-The keys. The certificate's key and the credentials for the notary service lie in one keychain file of the owner's, with a
-password of its own (KEYCHAIN_PLACE, NOTARY_PROFILE). The script locks the file in step 0, whether it was open or not, and
-refuses to go on when that fails: code of the commit and of its packages runs in the build, and may not find it open. It
-opens the file after the build, and locks it again after step 7. And it locks it once more as the last thing on every way
-out from step 0 on: a finished run, a refusal, an error, an interrupt, and every signal that asks a program to end (ENDING).
-A kill, a crash of Python itself and a power cut are what is left. macOS's own `security` asks for the password, at the
-terminal: this script never sees it. It takes the certificate out of that file alone, so its name stands nowhere, and holds
-it to the team that the owner's own Config/Signing.local.xcconfig names. It makes, changes and copies no key and no
-keychain.
+The keys. The script signs with the Developer ID Application certificate that the person has in their own keychains, as for
+any other app of theirs, and has the app notarized with the credentials that they stored there. It names no keychain: macOS
+looks for both where codesign and notarytool always look. In step 0, before anything of the commit runs, it asks macOS for
+the certificates that can sign and are valid, and takes the one of the team that the person's own
+Config/Signing.local.xcconfig names. With none it stops, and with more than one too: it never picks. codesign is then given
+that certificate's SHA-1 and no name. The script makes, changes and copies no key and no keychain, and it never opens and
+never locks one: whoever locks the login keychain locks it for every program of the person's.
+
+What that costs. A login keychain is open for as long as the person is logged in, and so is the way to the key that signs
+releases, also while code of the commit and of its packages runs in the build. What stands between is macOS, which asks
+whether codesign may use the key. Whoever chooses Always Allow there, now or when they signed another app, gives that up:
+from then on any program of the account can have codesign sign with the key, and no question shows it. A password is asked
+for by macOS, in a window of its own, and never by this script.
 
 What it sends. To Apple: the app and the disk image, to the notary service, and for each signature a digest, to the time
 stamp server. It also asks Apple for the tickets. It publishes nothing: the owner does, in the browser.
@@ -102,9 +113,9 @@ What it prints. Fixed lines of its own, each a yes, and on a refusal one sentenc
 expected and what to do. It never prints a word that a tool said, or a path outside the repository. Three kinds of words
 that are printed come from the project itself: a line of the list of the app's files, the name of a tag that does not
 count or is in the way, and what main says of one that does not count, both in plain characters. What the tools said is in
-the work folder's log.txt, which only its owner can open, and which names folders of this Mac and, of a release, the team
-and the certificate. When a step with Apple's keys or servers fails, the script looks there for the reasons it knows and
-says each in words of its own. The one thing on the screen that is not the script's is the question for the password.
+the work folder's log.txt, which only its owner can open, and which names folders of this Mac and, of a release, the team,
+the person's certificates and their notary profile. When a step with Apple's keys or servers fails, the script looks there
+for the reasons it knows and says each in words of its own.
 
 What a tool is given. An environment that starts empty and is made here (tool_environment), with nothing of the caller's
 but four names that say who and where they are. No other is left out by its name, so none can be forgotten. It matters
@@ -113,9 +124,8 @@ and give them another address and key, with no file of the repository changed. X
 SDKROOT, CPATH and LIBRARY_PATH. The home folder is a new and empty one, since git finds a person's own rules for files
 there, also when it is told to read no settings. Apple's tools are run by their full paths, so that no folder on the
 caller's PATH can put another in their place. No standard input. A session of its own, which the script ends whole when it
-is interrupted or when the tool takes longer than its limit. Two exceptions, both in steps 0 and 5 to 7: a tool that needs
-the keychain file is given the account's own home folder, since macOS looks there for the list of keychains to search; and
-`security` has the terminal while it asks for the password.
+is interrupted or when the tool takes longer than its limit. One exception, in steps 0 and 5 to 7: a tool that needs the
+person's keychains is given the account's own home folder, since macOS looks there for the list of keychains to search.
 
 What it takes on trust: macOS, Python, and the Xcode at DEVELOPER_DIR, of which it asks only the version. Two things more
 in the person's own account. git, swift and xcodebuild in /usr/bin find the real tool through a file in the account's
@@ -125,8 +135,7 @@ empty. docs/engineering/releasing.md §1 says what that can change and what hold
 It never opens the app. Needs Xcode, of the version CI uses, and the internet. If Xcode is not the selected developer
 directory, point DEVELOPER_DIR at it for this command only.
 
-Exit status: 0 when the folder is finished, 1 when anything is refused or fails, 2 for a usage error, and 3 when the folder is
-finished and the keychain file could not be locked at the end (STILL_OPEN).
+Exit status: 0 when the folder is finished, 1 when anything is refused or fails, and 2 for a usage error.
 
 Uses only the Python 3 standard library, and what comes with macOS and Xcode: git, curl, unzip, xcodebuild, swift and
 sw_vers; and for a release codesign, security, ditto, hdiutil, and notarytool and stapler through xcrun.
@@ -161,7 +170,8 @@ import time
 import traceback
 import xml.parsers.expat
 
-USAGE = "usage: Scripts/make-release TAG COMMIT | --trial COMMIT | --unsigned TAG [COMMIT] | --unsigned COMMIT"
+USAGE = ("usage: Scripts/make-release TAG COMMIT | --trial COMMIT | --unsigned TAG [COMMIT] | --unsigned COMMIT\n"
+         "The first two also take --notary-profile NAME")
 # Where this script and the ones it runs stand, from the repository's top.
 OWN_PLACE = "Scripts/make-release"
 PACKAGES_PLACE = "Scripts/check-app-packages"
@@ -218,15 +228,18 @@ SERVICES = ("Downloader.xpc", "Installer.xpc")
 # and the services.
 LEFT_OUT = ("Headers", "Modules", "PrivateHeaders", "XPCServices")
 
-# The owner's keychain file with the release keys, in the home folder, and the name under which the credentials for Apple's
-# notary service lie in it (docs/engineering/releasing.md §6). Neither says anything about whose they are.
-KEYCHAIN_PLACE = "Library/Keychains/sight-release.keychain-db"
+# The name under which the credentials for Apple's notary service lie in the person's keychain, when the command line gives no
+# other (docs/engineering/releasing.md §6), and what a name may be. notarytool would take one that begins with a hyphen for an
+# option of its own.
+PROFILE_OPTION = "--notary-profile"
 NOTARY_PROFILE = "sight-notary"
+PROFILE_NAME = re.compile(r"[A-Za-z0-9._][A-Za-z0-9._-]*")
 LOCAL_PLACE = "Config/Signing.local.xcconfig"
 LOCAL_TEAM = re.compile(r"^[ \t]*SIGHT_LOCAL_TEAM[ \t]*=[ \t]*([A-Z0-9]{10})[ \t]*(?://.*)?$", re.MULTILINE)
-# A certificate as `security find-identity` lists it: its SHA-1, its name, and the team in brackets.
-CERTIFICATE = re.compile(r'^ *[0-9]+\) ([0-9A-F]{40}) "Developer ID Application: [^"\n]*\(([A-Z0-9]{10})\)"', re.MULTILINE)
-SEARCHED = re.compile(r'^[ \t]*"([^"\n]+)"[ \t]*$', re.MULTILINE)
+# A certificate as `security find-identity` lists it: its SHA-1, its name, and the team in brackets. Behind one that is not
+# valid, as one that has ended, stands the reason, so nothing may follow the name.
+CERTIFICATE = re.compile(r'^ *[0-9]+\) ([0-9A-F]{40}) "Developer ID Application: [^"\n]*\(([A-Z0-9]{10})\)"[ \t]*$',
+                         re.MULTILINE)
 # What a signature must be: made with a certificate that Apple gives for programs outside the App Store (the two numbers are
 # Apple's marks in the authority's certificate and in the developer's), of one team.
 DEVELOPER_ID = ("=anchor apple generic and certificate 1[field.1.2.840.113635.100.6.2.6] exists and "
@@ -254,14 +267,15 @@ PATIENCE = "4h"
 TRIES = (0, 30, 60, 120)
 # Why a step with Apple's keys or servers fails: words that the tools of Xcode 27.3 and macOS 27.2 hold, and ours for them.
 # Ours say no more than theirs: words that can mean two things have no place here, or name both. No line of a tool is
-# printed, since it can name the team, the certificate or a folder.
+# printed, since it can name the team, the certificate or a folder. Nor is the name of the notary profile: it is the person's.
 REASONS = (
     (r"errSecInternalComponent|user interaction is not allowed|user canceled|passphrase you entered is not correct",
-     "the key could not be used, as when the keychain file is locked, or when macOS asked and nobody chose Allow"),
+     "the key could not be used, as when its keychain is locked, or when macOS asked and nobody chose Allow"),
     (r"timestamp (service is not available|was expected but was not found)|timestamp authority is not available",
      "there was no time stamp from Apple's server"),
     (r"no keychain password item found",
-     "the keychain file has no credentials for Apple's notary service under the name " + NOTARY_PROFILE),
+     "this account's keychain has no credentials for Apple's notary service under the name after " + PROFILE_OPTION + ", or "
+     "under " + NOTARY_PROFILE + " when none was given"),
     (r"status code: 401|invalid credentials", "Apple did not take the credentials for its notary service"),
     (r"legal agreements|required agreement", "Apple asks for an agreement of the developer account that is missing or has "
      "ended"),
@@ -314,13 +328,10 @@ SHORT, CLONE, DOWNLOAD, BUILD, UPLOAD, NOTARY, SIGN = 10, 60, 15, 240, 60, 250, 
 
 # The signals that end a program which does not catch them, and that can be caught: Ctrl-C, Ctrl-\, a closed window, a
 # request to end, and the ones that only another program or a limit of the account sends. Each ends this script as Ctrl-C
-# does, so that its tools are ended and the keychain file is locked. The signals of a crash are left out: after one there is
-# no Python to do anything. Python itself ignores the two that are missing, SIGPIPE and SIGXFSZ.
+# does, so that its tools are ended and no disk image stays open. The signals of a crash are left out: after one there is no
+# Python to do anything. Python itself ignores the two that are missing, SIGPIPE and SIGXFSZ.
 ENDING = (signal.SIGINT, signal.SIGQUIT, signal.SIGHUP, signal.SIGTERM, signal.SIGALRM, signal.SIGVTALRM, signal.SIGPROF,
           signal.SIGUSR1, signal.SIGUSR2, signal.SIGXCPU)
-# The exit status of a finished run that leaves the keychain file open, as far as it knows. A status of 0 would say that
-# nothing is left to do.
-STILL_OPEN = 3
 
 
 class Failed(Exception):
@@ -343,10 +354,11 @@ def say(text, to=None):
 
 
 class Request:
-    """What the command line asks for: a release, a trial or an unsigned build, of a tag, a commit or both."""
+    """What the command line asks for: a release, a trial or an unsigned build, of a tag, a commit or both; and the name of
+    the notary profile, as it was given: `itself` looks at it."""
 
-    def __init__(self, kind, tag, commit):
-        self.kind, self.tag, self.commit = kind, tag, commit
+    def __init__(self, kind, tag, commit, profile=NOTARY_PROFILE):
+        self.kind, self.tag, self.commit, self.profile = kind, tag, commit, profile
 
     @property
     def unsigned(self):
@@ -360,6 +372,13 @@ class Request:
 
 def parse_arguments(arguments):
     """The request, or None for a usage error."""
+    profile = None
+    if PROFILE_OPTION in arguments:
+        # Before the rest or after it, and once: a second one is left over, and nothing else knows it.
+        place = arguments.index(PROFILE_OPTION)
+        if place + 1 == len(arguments):
+            return None
+        profile, arguments = arguments[place + 1], arguments[:place] + arguments[place + 2:]
     kind = {"--unsigned": "unsigned", "--trial": "trial"}.get(arguments[0] if arguments else None, "release")
     given = arguments if kind == "release" else arguments[1:]
     tag = given[0] if given and TAG.fullmatch(given[0]) else None
@@ -370,7 +389,10 @@ def parse_arguments(arguments):
     # A release names both. A trial is of a commit alone: a build of a tag that is signed is a release.
     if kind == "release" and not (tag and commit) or kind == "trial" and tag:
         return None
-    return Request(kind, tag, commit)
+    # A build without a signature is not notarized.
+    if kind == "unsigned" and profile is not None:
+        return None
+    return Request(kind, tag, commit, NOTARY_PROFILE if profile is None else profile)
 
 
 # MARK: Tools
@@ -475,17 +497,6 @@ class Tools:
         if status != 0:
             raise Failed(sentence + because(said))
         return out
-
-    def ask_the_person(self, command):
-        """Runs a command that asks the person something itself, and gives its status. It has the terminal, and is in the
-        terminal's own session: what is typed goes past this script, and the interrupt of the terminal reaches it too. It
-        waits for as long as the person does."""
-        try:
-            status = subprocess.run(command, env=self.env).returncode
-        except OSError:
-            raise Failed("{} could not be run. It comes with macOS".format(os.path.basename(command[0]))) from None
-        self.note(command, "[exit {}. What it said and what was typed are not known here]".format(status))
-        return status
 
     def note(self, command, text):
         with open(self.log, "a", encoding="utf-8", errors="backslashreplace") as handle:
@@ -1228,113 +1239,51 @@ def the_team(root):
     return found[0]
 
 
-def refuse_without_keys():
-    """Asks for what a signature needs and can be asked for before the long build. The keychain file is not opened."""
+def refuse_without_a_person(request):
+    """Asks for the person whom macOS will ask, and for a name of the notary profile that can be handed to a tool."""
     if not sys.stdin.isatty():
-        raise Failed("a release is made by a person at this Mac's terminal: macOS asks for the password of the keychain file "
-                     "with the release keys. Start it in Terminal, with nothing piped into it")
-    if not os.path.isfile(keychain_path()):
-        raise Failed("the keychain file with the release keys is not there: {} in your home folder. "
-                     "docs/engineering/releasing.md §6 says how it is made".format(KEYCHAIN_PLACE))
+        raise Failed("a release is made by a person at this Mac's terminal: macOS asks them whether codesign may use the key. "
+                     "Start it in Terminal, with nothing piped into it")
+    if not PROFILE_NAME.fullmatch(request.profile):
+        raise Failed("the name after {} is not one that this script hands on: it may hold plain letters, digits, dots, hyphens "
+                     "and underscores alone, and does not begin with a hyphen. Store the credentials under such a name, as "
+                     "docs/engineering/releasing.md §6.1 says".format(PROFILE_OPTION))
 
 
-def keychain_path():
-    return os.path.join(account_home(), KEYCHAIN_PLACE)
-
-
-class KeychainFile:
-    """The owner's keychain file with the release keys. `with_keys` runs what needs it."""
-
-    def __init__(self, with_keys):
-        self.path, self.with_keys = keychain_path(), with_keys
-        # Whether the last try to lock it failed.
-        self.left_open = False
-
-    def lock(self):
-        """Locks the file, and says whether macOS did. It needs no password, and a file that is locked already stays so. It
-        does not hang on the log, which a full disk can keep from being written. An interrupt waits until it is done."""
-        command = [SECURITY, "lock-keychain", self.path]
-        with interrupts_held():
-            try:
-                done = subprocess.run(command, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
-                                      env=self.with_keys.env, start_new_session=True, timeout=SHORT * 60)
-            except (OSError, subprocess.TimeoutExpired):
-                return False
-            with contextlib.suppress(OSError):
-                self.with_keys.note(command, "{}[exit {}]".format(done.stdout.decode("utf-8", errors="replace"),
-                                                                  done.returncode))
-            return done.returncode == 0
-
-    def lock_at_first(self):
-        """Step 0. Nothing of the commit runs before the file is locked, whoever opened it."""
-        if not self.lock():
-            raise Failed("the keychain file with the release keys could not be locked, and it may not be open while the app "
-                         "is built. Lock it in Keychain Access, and start again. If it is locked already, "
-                         "docs/engineering/releasing.md §6.5 says what to do")
-
-    def lock_again(self, quiet=False):
-        """Locks the file, and says so, unless it is to be `quiet`. That it could not be locked is always said, and so is that
-        a later try did it."""
-        with interrupts_held():
-            before, self.left_open = self.left_open, not self.lock()
-            if self.left_open:
-                say("The keychain file could not be locked, and may still be open. Lock it yourself now, in Keychain Access.",
-                    sys.stderr)
-            elif before or not quiet:
-                say("The keychain file is locked again: yes")
-
-    def refuse_not_searched(self):
-        """codesign finds a certificate only in a keychain that the account searches, also in one that is named to it. It
-        says so as if there were no certificate, so it is asked here, by its own question."""
-        listed = SEARCHED.findall(self.with_keys.must([SECURITY, "list-keychains", "-d", "user"], "macOS did not say which "
-                                                      "keychains this account searches"))
-        if os.path.realpath(self.path) not in map(os.path.realpath, listed):
-            raise Failed("the keychain file with the release keys is not among those that this account searches, so codesign "
-                         "would not find the certificate in it. Add it in Keychain Access, with File > Add Keychain")
-
-    @contextlib.contextmanager
-    def opened(self, team, tools):
-        """Opens the file, gives what signs with the keys in it, and locks it again, whatever happens in between. `tools`
-        runs what does not need the file."""
-        say("Now macOS asks for the password of the keychain file with the release keys. This script does not see it. At "
-            "each signature macOS may then ask whether codesign may use the key: choose Allow. The last signature, the disk "
-            "image's, comes only after Apple's answer about the app.")
-        try:
-            if self.with_keys.ask_the_person([SECURITY, "unlock-keychain", self.path]) != 0:
-                raise Failed("the keychain file was not opened. Most likely the password was another. Start again")
-            yield Signer(self.path, the_certificate(self.path, team, self.with_keys), team, self.with_keys, tools)
-        finally:
-            self.lock_again()
-
-
-def the_certificate(file, team, tools):
-    """The SHA-1 of the one certificate in the file that a release is signed with. codesign is given that and not a name:
-    a name can fit two, and would stand in the log more often than it must."""
-    listed = CERTIFICATE.findall(tools.must([SECURITY, "find-identity", "-v", "-p", "codesigning", file],
-                                            "macOS did not say which certificates are in the keychain file"))
+def the_certificate(team, with_keys):
+    """The SHA-1 of the one certificate that a release is signed with. macOS is asked for all that can sign and are valid,
+    in the keychains that this account searches: codesign looks in the same ones. codesign is given the SHA-1 and not a name:
+    a name can fit two, and would stand in the log more often than it must. One certificate that lies in two keychains is
+    listed twice, and is one: codesign takes it so too."""
+    listed = CERTIFICATE.findall(with_keys.must([SECURITY, "find-identity", "-v", "-p", "codesigning"],
+                                                "macOS did not say which certificates this account can sign with"))
     if not listed:
-        raise Failed("the keychain file has no Developer ID Application certificate that macOS takes for valid. It has ended, "
-                     "its key is not beside it, or Apple's own certificate for it (Developer ID Certification Authority, G2) "
-                     "is in no keychain of this account")
+        raise Failed("this account's keychains have no Developer ID Application certificate that macOS takes for valid. There "
+                     "is none, it has ended, its key is not beside it, or Apple's own certificate for it (Developer ID "
+                     "Certification Authority, G2) is missing. docs/engineering/releasing.md §6.1 says how one is made")
     fit = {sha1 for sha1, its in listed if its == team}
     if not fit:
-        raise Failed("the certificate in the keychain file is of another team than the one {} names".format(LOCAL_PLACE))
+        raise Failed("no valid Developer ID Application certificate in this account's keychains is of the team that {} names. "
+                     "Look at the team there, or put the right certificate and its key into the login keychain".format(
+                         LOCAL_PLACE))
     if len(fit) > 1:
-        raise Failed("the keychain file has two valid certificates of the team, and nothing says which one is meant. Take the "
-                     "older one out")
-    say("The keychain file has one valid certificate, of the right team: yes")
+        raise Failed("this account's keychains have more than one valid Developer ID Application certificate of the team, and "
+                     "this script does not pick one. Leave only the one that signs releases there: "
+                     "docs/engineering/releasing.md §6.5 says how")
+    say("This account's keychains have exactly one valid Developer ID Application certificate of the team: yes")
     return fit.pop()
 
 
 class Signer:
-    """What signs with the release keys and what asks Apple with them, while the keychain file is open."""
+    """What signs with the person's certificate, and what asks Apple with their notary profile. `with_keys` runs what needs
+    the person's keychains, and `tools` all else."""
 
-    def __init__(self, file, certificate, team, with_keys, tools):
-        self.file, self.certificate, self.team, self.with_keys, self.tools = file, certificate, team, with_keys, tools
+    def __init__(self, certificate, team, profile, with_keys, tools):
+        self.certificate, self.team, self.profile, self.with_keys, self.tools = certificate, team, profile, with_keys, tools
 
     def sign(self, what, path, *options):
-        self.with_keys.must([CODESIGN, "--sign", self.certificate, "--keychain", self.file, "--force", "--timestamp",
-                             *options, path], what + " could not be signed", minutes=SIGN,
+        self.with_keys.must([CODESIGN, "--sign", self.certificate, "--force", "--timestamp", *options, path],
+                            what + " could not be signed", minutes=SIGN,
                             late="{} was not signed within {:.0f} hours, and codesign was ended. It waits for as long as "
                                  "macOS asks whether it may use the key and nobody answers. Start again, and be at this Mac "
                                  "for the questions: docs/engineering/releasing.md §6.1 says when they come".format(
@@ -1343,8 +1292,8 @@ class Signer:
     def notary(self, sentence, *arguments, minutes=SHORT):
         """What Apple's notary service answers, as notarytool gives it: whether it ended well, a dictionary, and all that
         was said."""
-        status, out, said = self.with_keys.run([XCRUN, "notarytool", *arguments, "--keychain-profile", NOTARY_PROFILE,
-                                                "--keychain", self.file, "--output-format", "json"], minutes=minutes)
+        status, out, said = self.with_keys.run([XCRUN, "notarytool", *arguments, "--keychain-profile", self.profile,
+                                                "--output-format", "json"], minutes=minutes)
         try:
             answer = json.loads(out)
         except (ValueError, RecursionError):
@@ -1580,7 +1529,7 @@ def itself(request, finished, root):
                      "or delete it first")
     if request.unsigned:
         return None
-    refuse_without_keys()
+    refuse_without_a_person(request)
     return the_team(root)
 
 
@@ -1603,7 +1552,7 @@ def make(request, root):
     step = "0, itself"
     outputs = os.path.join(root, OUTPUT_PLACE)
     finished = os.path.join(outputs, "{}-{}".format(request.kind, request.name))
-    log = image = keychain = None
+    log = image = None
     try:
         team = itself(request, finished, root)
         # What is built must be readable by everybody on the Mac it is installed on, whatever the caller's own rule is.
@@ -1621,13 +1570,11 @@ def make(request, root):
         os.close(os.open(log, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600))
         tools = Tools(tool_environment(os.environ, home), log)
         if team:
-            # For what needs the keychain file, and nothing else: macOS keeps the list of those it searches in the home
-            # folder.
-            keychain = KeychainFile(Tools({**tools.env, "HOME": account_home()}, log))
-            keychain.lock_at_first()
-            keychain.refuse_not_searched()
-            say("The keychain file with the release keys is there, and is locked: yes. After the build you are asked for its "
-                "password, so stay at this Mac.")
+            # The account's own home folder is for what needs the person's keychains, and nothing else: macOS keeps the list
+            # of those it searches there. The certificate is chosen here, before anything of the commit has run.
+            with_keys = Tools({**tools.env, "HOME": account_home()}, log)
+            signer = Signer(the_certificate(team, with_keys), team, request.profile, with_keys, tools)
+            say("After the build macOS may ask, in a window, whether codesign may use its key, so stay at this Mac.")
 
         step = "1, the source"
         checkout = Checkout(os.path.join(work, "checkout"), tools)
@@ -1643,12 +1590,14 @@ def make(request, root):
             step = "5, the signatures"
             app = os.path.join(unfinished, source.product + ".app")
             image = os.path.join(unfinished, image_name(request, source))
-            with keychain.opened(team, tools) as signer:
-                sign_the_app(app, source.product, signer)
-                step = "6, the notarization"
-                notarized = notarize_the_app(app, work, signer)
-                step = "7, the disk image"
-                the_image(app, image, source.product, work, signer)
+            say("Now the app is signed. At each signature macOS may ask whether codesign may use the key: choose Allow. If it "
+                "asks for a password, that is between you and macOS, and this script does not see it. The last signature, the "
+                "disk image's, comes only after Apple's answer about the app.")
+            sign_the_app(app, source.product, signer)
+            step = "6, the notarization"
+            notarized = notarize_the_app(app, work, signer)
+            step = "7, the disk image"
+            the_image(app, image, source.product, work, signer)
             step = "8, the last look"
             refuse_another_image(image, source.product, notarized, team, work, tools)
             write(os.path.join(unfinished, "SHA256SUMS"), "{}  {}\n".format(digest_of(image), os.path.basename(image)))
@@ -1670,17 +1619,13 @@ def make(request, root):
         say("REFUSED at step {}: {}.".format(step, failure), sys.stderr)
         if log:
             say("What the tools said: {}/{}/log.txt. It names folders of this Mac{}, so do not post it whole.".format(
-                OUTPUT_PLACE, os.path.basename(work), "" if request.unsigned else ", your team and your certificate"),
-                sys.stderr)
+                OUTPUT_PLACE, os.path.basename(work),
+                "" if request.unsigned else ", your team, your certificates and your notary profile"), sys.stderr)
         return 1
     except Exception:
         keep_traceback(log)
         say("REFUSED at step {}: the script stopped on an error of its own.".format(step), sys.stderr)
         return 1
-    finally:
-        # Every way out from step 0 on comes through here, an interrupt too. Somebody may have opened the file since.
-        if keychain:
-            keychain.lock_again(quiet=True)
     say("To compare with another machine's build: " + total)
     place = "{}/{}".format(OUTPUT_PLACE, os.path.basename(finished))
     if request.unsigned:
@@ -1691,11 +1636,6 @@ def make(request, root):
         say("The disk image, its SHA-256, the list of the app's files and the facts: " + place)
         say("Nothing is published yet. Compare the list with GitHub's build of the tag first, as "
             "docs/engineering/releasing.md §6 says.")
-    if keychain and keychain.left_open:
-        say("NOT A SUCCESS: the folder is finished, and the keychain file with the release keys may still be open. Lock it now, "
-            "before anything else: in Keychain Access, or with: security lock-keychain ~/{}. If neither does it, restart this "
-            "Mac. docs/engineering/releasing.md §6.5 says more.".format(KEYCHAIN_PLACE), sys.stderr)
-        return STILL_OPEN
     return 0
 
 
@@ -1712,7 +1652,7 @@ def main(arguments):
         print(USAGE, file=sys.stderr)
         return 2
     if not request.unsigned:
-        # Somebody is at the terminal, and their Ctrl-C has to end the run with the keychain file locked. So it does also when
+        # Somebody is at the terminal, and their Ctrl-C has to end the run, before the next signature too. So it does also when
         # what started the script had it ignored, as a shell does for a command in the background, or a program in front of it.
         signal.signal(signal.SIGINT, signal.default_int_handler)
     root = os.path.realpath(os.path.join(os.path.dirname(os.path.realpath(__file__)), ".."))
@@ -1726,8 +1666,8 @@ def main(arguments):
 
 if __name__ == "__main__":
     # Every one of these ends the script as an interrupt does, so that the tools it started, which are in sessions of their
-    # own, are ended with it, and the keychain file is locked. Python has done the same for SIGINT, unless the script was
-    # started to ignore it: that holds for a build without a signature alone (main).
+    # own, are ended with it. Python has done the same for SIGINT, unless the script was started to ignore it: that holds for
+    # a build without a signature alone (main).
     for number in ENDING:
         if number != signal.SIGINT:
             signal.signal(number, signal.default_int_handler)
