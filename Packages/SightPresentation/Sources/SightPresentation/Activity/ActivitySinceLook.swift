@@ -36,14 +36,21 @@ actor ActivitySinceLook: DayKeeping {
     /// tells of.
     func lines(
         at moment: Date, without browsers: TimelineBrowsers
-    ) async throws(DayNotTold) -> ActivityWording.Worded {
+    ) async throws(DayNotTold) -> (ActivityWording.Worded, TimelineBrowsers) {
         _ = try await stand(at: moment, context.formatter)
+        return try word(at: moment, without: browsers)
+    }
+
+    func word(
+        at moment: Date, without browsers: TimelineBrowsers
+    ) throws(DayNotTold) -> (ActivityWording.Worded, TimelineBrowsers) {
         guard let book else { throw DayNotTold(notice: .notRead) }
-        return newer.word(
+        let worded = newer.word(
             browsers.withoutPlaces(book.browsers.withoutPlaces(newer.bursts)),
             gaps: book.gaps,
             with: book.words(at: moment, depth: .glance)
         )
+        return (worded, book.browsers)
     }
 
     func open(_ book: LedgerBook) {

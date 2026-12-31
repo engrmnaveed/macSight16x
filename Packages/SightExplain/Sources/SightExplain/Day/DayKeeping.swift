@@ -33,6 +33,9 @@ public protocol DayKeeping: Actor {
     /// Goes over to another book, of which nothing was told yet: everything kept of the one before goes.
     func open(_ book: LedgerBook)
 
+    /// Whether something in this telling changes a sum already made, requiring the book from its start.
+    func needsReplay(_ told: DayTelling) -> Bool
+
     /// Takes in what the book has gained.
     func apply(_ told: DayTelling)
 
@@ -41,6 +44,10 @@ public protocol DayKeeping: Actor {
 }
 
 public extension DayKeeping {
+    func needsReplay(_: DayTelling) -> Bool {
+        false
+    }
+
     /// Goes over to one of the feed's days, letting go of all that is kept when it is a later one, and says whether it
     /// is the day kept now: one that is over is not gone back to.
     @discardableResult
@@ -73,6 +80,10 @@ public extension DayKeeping {
                 // Nothing can be made of what goes on from somewhere else. The day is asked for from its start, once:
                 // with nothing held, an answer that goes on from anywhere is refused for good.
                 guard asked != nil else { return nil }
+                standing = nil
+                continue
+            }
+            if inputs.follows != nil, needsReplay(told) {
                 standing = nil
                 continue
             }

@@ -53,6 +53,10 @@ extension ActivityWording {
             browsers.count(of: agents)
         }
 
+        mutating func include(_ others: TimelineBrowsers) {
+            browsers.include(others)
+        }
+
         /// Counts what a telling of the book has: what it gained, the sessions that its source treats as a browser's,
         /// and whether some of what is stored of it could not be read.
         mutating func count(_ told: DayTelling) {
