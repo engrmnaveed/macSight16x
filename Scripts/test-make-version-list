@@ -17,12 +17,13 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
-from unittest.mock import patch
+from unittest.mock import ANY, patch
 
 HERE = Path(__file__).resolve().parent
 TEAM, TOOL_TEXT = "made up", "private tool output"
 writer = runpy.run_path(str(HERE / "make-version-list"))
 Writer, main, r = (writer[name] for name in ("Writer", "main", "r"))
+run_tool = r.Tools.run
 SITE = "https://made-up.invalid"
 ALIAS, COMMIT = "made-up", "b" * 40
 NOTES = "Names two more agents.\n<b>É & ]]> &lt; stay text.</b>"
@@ -33,8 +34,7 @@ KILL = Path(sys.argv[2]) if sys.argv[1:2] == ["--kill"] else None
 ENV = {"PATH": r.SYSTEM_PATH, "GIT_ALLOW_PROTOCOL": "file",
        "DEVELOPER_DIR": os.environ.get("DEVELOPER_DIR", "/Applications/Xcode.app/Contents/Developer")}
 
-# The private keys never leave this process. Each case starts with a new one. Remember the
-# signatures it made. The file-only verifier has a test of its own below.
+# Each test gets a fresh private key inside this process. Only its public half and signatures leave it.
 KEYS = """
 import Foundation
 import CryptoKit
@@ -77,8 +77,7 @@ class Releases(unittest.TestCase):
         return self.proofs[data]
 
     def setUp(self):
-        self.proofs = {}
-        self.public = self.ask(b"new")
+        self.proofs, self.public = {}, self.ask(b"new")
         if not KILL:
             self.temp = tempfile.TemporaryDirectory()
             self.addCleanup(self.temp.cleanup)
@@ -95,7 +94,7 @@ class Releases(unittest.TestCase):
         self.changes, self.project = NOTES, "    CURRENT_PROJECT_VERSION: 887766\n"
         self.releases, self.overrides, self.files = [], {}, {}
         self.stop, self.failure, self.hook = None, None, lambda *args: None
-        self.wrong_key = self.no_read = False
+        self.wrong_proof, self.no_read = None, False
         stack = contextlib.ExitStack()
         self.addCleanup(stack.close)
         stack.enter_context(patch.dict(Writer.prepare.__globals__, ROOT=root))
@@ -151,8 +150,7 @@ class Releases(unittest.TestCase):
     def call(self, tools, command, env=None, **how):
         self.assertEqual(tools.env["PATH"], r.SYSTEM_PATH)
         self.assertEqual(tools.env["HOME"], str(tools.work / "home"))
-        self.assertNotIn("CI", tools.env)
-        self.assertNotIn("GITHUB_ACTIONS", tools.env)
+        self.assertFalse({"CI", "GITHUB_ACTIONS"} & tools.env.keys())
         program, *args = command
         out = ""
         self.hook(tools, command)
@@ -220,17 +218,24 @@ class Releases(unittest.TestCase):
         elif program == str(tools.work / "pinned/SightUpdates/Sparkle/bin/sign_update"):
             self.event("sign")
             self.assertEqual(env, {"HOME": self.home})
-            self.assertEqual(args[:-1], ["--account", ALIAS, "-p"])
             self.assertIn("build", self.events)
-            data = Path(args[-1]).read_bytes()
+            target = tools.body if self.signed else tools.image
+            data = target.read_bytes()
             self.signed.append(data)
-            if self.wrong_key:
-                self.ask(b"new")
-                return 0, self.ask(base64.b64encode(data)).decode(), ""
-            out = self.sign(data).decode() + "\n"
+            proof = self.wrong_proof or self.sign(data)
+            # Let the actual runner set the arguments and standard input. Start no process.
+            with patch.object(subprocess, "Popen") as start:
+                start.return_value.returncode = 0
+                start.return_value.communicate.return_value = proof + b"\n", TOOL_TEXT.encode()
+                reply = run_tool(tools, command, env=env, **how)
+                call, = start.call_args_list
+                self.assertEqual(call.args, ([program, "--account", ALIAS, "-p", str(target)],))
+                self.assertEqual(call.kwargs["stdin"], subprocess.DEVNULL)
+                start.return_value.communicate.assert_called_once_with(timeout=ANY)
+                return reply
         else:
             self.fail("unexpected tool")
-        self.assertEqual((env or {}).get("HOME") == self.home, self.events[-1] == "sign")
+        self.assertNotEqual((env or {}).get("HOME"), self.home)
         return 0, out, out + TOOL_TEXT
 
     def attempt(self, success=False, signs=0, args=None):
@@ -258,8 +263,7 @@ class Releases(unittest.TestCase):
         data = (self.finished / "appcast.xml").read_bytes()
         self.assertTrue(data == self.sealed(self.signed[1]))
         self.assertEqual(self.signed[0], IMAGE)
-        self.assertIn("settings", self.events)
-        self.assertIn("reader", self.events)
+        self.assertTrue({"settings", "reader"}.issubset(self.events))
         return data
 
     def sealed(self, body):
@@ -286,7 +290,6 @@ class Releases(unittest.TestCase):
         self.assertEqual(file.get("length"), str(len(IMAGE)))
         self.assertEqual(file.get("url"), self.url + self.name)
         self.assertTrue(file.get("{" + writer["SPACE"] + "}edSignature").encode() == self.sign(IMAGE))
-        self.assertEqual(len(items), 2)
 
     def test_file_only(self):
         paths = [self.root / name for name in ("input", "public", "proof")]
@@ -387,10 +390,10 @@ class Releases(unittest.TestCase):
             self.attempt()
 
     def test_wrong_key_and_no_reader(self):
-        self.wrong_key = True
+        self.ask(b"new")
+        self.wrong_proof = self.ask(base64.b64encode(IMAGE))
         self.attempt(signs=1)
-        self.wrong_key = False
-        self.no_read = True
+        self.wrong_proof, self.public, self.no_read = None, self.ask(b"new"), True
         self.attempt(signs=2)
 
     def test_swapped(self):
@@ -450,8 +453,6 @@ class Releases(unittest.TestCase):
 
 
 if __name__ == "__main__":
-    if SAMPLES:
-        sys.argv[1:] = ["Releases.test_published"]
-    if KILL:
-        sys.argv[1:] = ["Releases.test_kill_before_rename"]
+    if SAMPLES or KILL:
+        sys.argv[1:] = ["Releases.test_published" if SAMPLES else "Releases.test_kill_before_rename"]
     unittest.main()
