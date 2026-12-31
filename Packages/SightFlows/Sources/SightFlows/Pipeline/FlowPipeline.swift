@@ -7,13 +7,7 @@ import SightNet
 
 /// Takes the connections the providers report, joins each to who made it, and hands them to the store with the gaps and
 /// the minutes that say when Sight was looking (docs/engineering/store.md §15.9).
-///
-/// It decides nothing itself: `FlowCore` does. This reads the streams, asks the session seam, calls the store and
-/// waits, each in a task of its own, so that a slow store holds up neither the reading, while there is room, nor the
-/// asking.
-///
-/// One pipeline serves a provider for as long as that provider object lives, from `start()` to
-/// `stop(rebuilding:)`.
+/// One pipeline serves each provider for its lifetime.
 public actor FlowPipeline {
     static let log = SightLog(.flows)
 
@@ -24,7 +18,15 @@ public actor FlowPipeline {
     var clearance: FlowClearance?
 
     /// How many writes failed since the last batch went through. Held batches do not count.
-    public internal(set) var consecutiveFailures = 0
+    public internal(set) var consecutiveFailures = 0 {
+        didSet {
+            if (oldValue == 0) != (consecutiveFailures == 0) {
+                writingChanged(consecutiveFailures > 0)
+            }
+        }
+    }
+
+    private var writingChanged: @Sendable (Bool) -> Void = { _ in }
     /// How often a batch went through after one or more failures.
     public internal(set) var recoveries = 0
     let clock: FlowClock
@@ -84,8 +86,9 @@ public actor FlowPipeline {
     // MARK: - What the app calls
 
     /// Starts reading. The store is told of the browsers and asked what the last run left before anything is written.
-    public func start() {
+    public func start(whenWritingChanges: @escaping @Sendable (Bool) -> Void = { _ in }) {
         guard !isStarted, !isStopped else { return }
+        writingChanged = whenWritingChanges
         isStarted = true
         resume()
     }
@@ -149,6 +152,9 @@ public actor FlowPipeline {
         guard !isStopped else { return await sink.compaction }
         isStopped = true
         timer?.cancel()
+        await latestChange?.value
+        await asker?.value
+        await poller?.value
         let cutoff = clock.moment
         core.quit(at: cutoff)
         await takeSteps()

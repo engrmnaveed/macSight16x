@@ -4,6 +4,7 @@ import Foundation
 import SightCore
 @testable import SightFlows
 import SightNet
+import Synchronization
 import Testing
 
 /// The tasks around the core: they read, ask, write and wait, and never do two of the store's steps at once. Time is
@@ -142,11 +143,15 @@ struct FlowPipelineTests {
 
     @Test func `a step that fails is taken again by the timer`() async throws {
         let rig = PipelineRig(Self.app)
+        let changes = Mutex<[Bool]>([])
         await rig.sink.fail([.notOpen, nil, .notOpen])
-        await rig.pipeline.start()
+        await rig.pipeline.start { failing in changes.withLock { $0.append(failing) } }
         try await rig.pass(90, until: "The provider is read") { await rig.isLive() }
         #expect(await rig.sink.model.steps.prefix(5) == ["scrub", "scrub", "readLeftovers", "readLeftovers", "openRun"])
         #expect(await rig.pipeline.counts.writesFailed == 2)
+        rig.provider.send(.appeared(MadeFlow(1, Self.app).record()), .lookedAt(CoreBench.streamTime(0)))
+        try await rig.pass(90, until: "A batch went through") { await rig.pipeline.recoveries == 1 }
+        #expect(changes.withLock(\.self) == [true, false])
         await rig.stop()
     }
 
