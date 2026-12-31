@@ -120,11 +120,18 @@ final class RecordingRig: Sendable {
         }
     }
 
-    func look(_ number: UInt8, by owner: LiveWiring<RealParts>, after seconds: Int = 5) async throws {
+    func look(_ number: UInt8, by owner: LiveWiring<RealParts>, after seconds: Int? = nil) async throws {
         let sampler = try #require(await owner.started.sampler)
         let before = await sampler.looksCompleted
         reads.number.withLock { $0 = number }
-        time.clock.pass(.seconds(seconds))
+        if let seconds {
+            time.clock.pass(.seconds(seconds))
+        } else {
+            // The sampler keeps a grid. Adding a whole interval after attribution could miss its next slot.
+            let now = time.clock.now
+            try await wait { self.time.nextLook.withLock { $0 > now } }
+            time.clock.pass(time.nextLook.withLock { $0 } - now)
+        }
         try await wait { await sampler.looksCompleted > before }
     }
 

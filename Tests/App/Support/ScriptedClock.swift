@@ -32,6 +32,10 @@ final class ScriptedClock: Sendable {
         state.withLock { $0.now }
     }
 
+    func isWaiting(until moment: Duration) -> Bool {
+        state.withLock { $0.sleepers.values.contains { $0.until == moment } }
+    }
+
     /// Moves it on, and ends each wait whose moment has come.
     func pass(_ time: Duration) {
         let due = state.withLock { state in

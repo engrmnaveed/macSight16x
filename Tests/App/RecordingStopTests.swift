@@ -18,12 +18,13 @@ struct RecordingStopTests {
         var first: Task<LiveStopped, Never>?
         try await rig.whileWriterIsBusy {
             try await rig.look(2, by: owner)
-            await letOthersRun()
-            rig.time.clock.pass(.seconds(1))
-            await letOthersRun()
+            // The pipeline schedules its first question after taking the event. Glance sets a limit only
+            // when there is a writer to wait for. Hold that write through the stop.
+            let clock = rig.time.clock
+            try await rig.wait { clock.isWaiting(until: clock.now + .milliseconds(400)) }
+            clock.pass(.milliseconds(400))
             let flush = Task { await owner.glanceOpens() }
-            await letOthersRun()
-            rig.time.clock.pass(.seconds(1))
+            try await rig.wait { clock.isWaiting(until: clock.now + LiveWiring<RealParts>.glanceLimit) }
             // The write cannot have reached the file.
             #expect(try rig.count("SELECT count(*) FROM flow") == 1)
             let quit = Task { await owner.stop(.quit) }
@@ -42,6 +43,7 @@ struct RecordingStopTests {
         #expect(await owner.stop(.uninstallDeletingRecord) == .outOfTime)
         #expect(store.flows.database.isClosed)
         #expect(try rig.count("SELECT count(*) FROM flow") == 2)
+        #expect(try rig.count("SELECT count(*) FROM flow_gap WHERE stream = 0 AND reason = 0") == 0)
         if late {
             #expect(try !OpenCopy(beside: rig.file).mayRecord)
             return
