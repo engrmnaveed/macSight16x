@@ -85,26 +85,26 @@ struct BrowserDayTests {
     @Test func `a session learned while Now waits changes both readings, details and speech`() async throws {
         let agent = try LookedDay.subject("Claude Code", isAgent: true)
         let session = try #require(agent.session)
-        let gate = Gate()
         let plain = try ActivityBrowserSessionTests.source(of: agent, saying: [])
         let hidden = try ActivityBrowserSessionTests.source(of: agent, saying: [session])
         let source = DaySource.telling { position, moment in
             try await (position == nil ? plain : hidden).tell(from: position, at: moment)
         }
+        let feed = NowSinceLookTests.feed(source)
+        let wording = try #require(feed.wording)
         let since = DaySource.telling { position, moment in
-            await gate.pass()
+            // Advance Activity during the suspended read without waiting for a turn on the main actor.
+            let current = await wording.read(at: moment, depth: .glance)
+            guard case let .timeline(timeline) = current?.page else {
+                Issue.record("Activity lost its timeline")
+                throw CancellationError()
+            }
+            #expect(timeline.lines.map(\.spoken) == ["Claude Code was online."])
             return try await plain.tell(from: position, at: moment)
         }
-        let feed = NowSinceLookTests.feed(source)
-        let pending = Task {
-            try await NowActivityTests.newest(feed, lastLook: NowSinceLookTests.look, since: since)
-        }
-        await gate.waitForArrivals(1)
-        let current = try await ActivitySampledDayTests.read(feed)
-        await gate.letOneThrough()
-        let now = try await pending.value
-        #expect(current.lines.map(\.spoken) == ["Claude Code was online."])
-        #expect(now.lines?.entries.compactMap(\.line?.spoken) == current.lines.map(\.spoken))
+        let now = try await NowActivityTests.newest(feed, lastLook: NowSinceLookTests.look, since: since)
+        #expect(now.lines?.unavailable == nil)
+        #expect(now.lines?.entries.compactMap(\.line?.spoken) == ["Claude Code was online."])
         let details = try await ActivityBrowserSessionTests.opened(feed, at: .detail)
         #expect(!ActivityBrowserSessionTests.namesPlace(details))
     }
