@@ -71,16 +71,6 @@ public protocol FlowSink: Sendable {
 
 /// A sink that only models writes in memory, as in the traffic lab, has no hold.
 public extension FlowSink {
-    /// A sink with no persistent store has no change in progress.
-    var hold: FlowHold? {
-        nil
-    }
-
-    /// The traffic lab keeps its simulated connections available throughout a run.
-    var givesFarEnds: Bool {
-        true
-    }
-
     /// A sink without a hold has none to release.
     func resume(_: FlowClearance) -> Bool {
         false

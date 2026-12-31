@@ -13,6 +13,9 @@ struct LabGap: Sendable, Hashable {
 /// Where the pipeline writes in the lab: the store's place, in memory, for as long as the lab runs. It holds the lab's
 /// own connections alone. It takes what the store takes, and counts what the store would have refused.
 actor LabSink: FlowSink {
+    nonisolated let hold: FlowHold? = nil
+    nonisolated let givesFarEnds = true
+
     private struct Row {
         var facts: FlowFacts
         var attribution: FlowAttribution
