@@ -1,0 +1,457 @@
+#!/usr/bin/python3 -I
+# SPDX-License-Identifier: Apache-2.0
+"""Test the writer with private files and stand-ins at every call out. No signer or keychain is needed."""
+import base64
+import contextlib
+import hashlib
+import io
+import json
+import os
+import plistlib
+import runpy
+import select
+import shutil
+import signal
+import subprocess
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+from unittest.mock import patch
+
+HERE = Path(__file__).resolve().parent
+TEAM, TOOL_TEXT = "made up", "private tool output"
+writer = runpy.run_path(str(HERE / "make-version-list"))
+Writer, main, r = (writer[name] for name in ("Writer", "main", "r"))
+SITE = "https://made-up.invalid"
+ALIAS, COMMIT = "made-up", "b" * 40
+NOTES = "Names two more agents.\n<b>É & ]]> &lt; stay text.</b>"
+IMAGE = b"made up\x00image"
+MARK = b"<!-- sparkle-signatures:\n"
+SAMPLES = Path(sys.argv[2]) if sys.argv[1:2] == ["--samples"] else None
+KILL = Path(sys.argv[2]) if sys.argv[1:2] == ["--kill"] else None
+ENV = {"PATH": r.SYSTEM_PATH, "GIT_ALLOW_PROTOCOL": "file",
+       "DEVELOPER_DIR": os.environ.get("DEVELOPER_DIR", "/Applications/Xcode.app/Contents/Developer")}
+
+# The private keys never leave this process. Each case starts with a new one. Remember the
+# signatures it made. The file-only verifier has a test of its own below.
+KEYS = """
+import Foundation
+import CryptoKit
+var key = Curve25519.Signing.PrivateKey()
+while let line = readLine() {
+    if line == "new" {
+        key = Curve25519.Signing.PrivateKey()
+        print(key.publicKey.rawRepresentation.base64EncodedString())
+    } else {
+        print(try key.signature(for: Data(base64Encoded: line)!).base64EncodedString())
+    }
+    fflush(stdout)
+}
+"""
+
+
+class Releases(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        if KILL:
+            return
+        cls.keys = subprocess.Popen([r.SWIFT, "-e", KEYS], stdin=subprocess.PIPE, stdout=subprocess.PIPE, env=ENV)
+        cls.addClassCleanup(cls.keys.stdout.close)
+        cls.addClassCleanup(cls.keys.wait, timeout=30)
+        cls.addClassCleanup(cls.keys.stdin.close)
+
+    def ask(self, line):
+        if KILL:  # The child will die at the last step. Give it no process of its own.
+            return base64.b64encode(hashlib.sha512(line).digest())
+        self.keys.stdin.write(line + b"\n")
+        self.keys.stdin.flush()
+        self.assertTrue(select.select([self.keys.stdout], [], [], 120)[0])
+        answer = self.keys.stdout.readline().strip()
+        self.assertTrue(answer)
+        return answer
+
+    def sign(self, data):
+        if data not in self.proofs:
+            self.proofs[data] = self.ask(base64.b64encode(data))
+        return self.proofs[data]
+
+    def setUp(self):
+        self.proofs = {}
+        self.public = self.ask(b"new")
+        if not KILL:
+            self.temp = tempfile.TemporaryDirectory()
+            self.addCleanup(self.temp.cleanup)
+        root = self.root = KILL or Path(self.temp.name).resolve()
+        self.outputs = root / r.OUTPUT_PLACE
+        self.previous = root / "kept"
+        self.home = str(root / "real-home")
+        self.outputs.mkdir(parents=True)
+        (root / "Scripts").mkdir()
+        for script in (r.OWN_PLACE, writer["PLACE"]):
+            (root / script).write_bytes(b"same")
+        self.archive, self.generator = b"made up pin", b"made up generator"
+        self.pin = hashlib.sha256(self.archive).hexdigest()
+        self.changes, self.project = NOTES, "    CURRENT_PROJECT_VERSION: 887766\n"
+        self.releases, self.overrides, self.files = [], {}, {}
+        self.stop, self.failure, self.hook = None, None, lambda *args: None
+        self.wrong_key = self.no_read = False
+        stack = contextlib.ExitStack()
+        self.addCleanup(stack.close)
+        stack.enter_context(patch.dict(Writer.prepare.__globals__, ROOT=root))
+        stack.enter_context(patch.multiple(r, REPOSITORY=SITE + ".git", RELEASES=SITE + "/page/",
+                                           XCODEGEN_ADDRESS=SITE + "/generator",
+                                           XCODEGEN_SHA256=hashlib.sha256(self.generator).hexdigest(),
+                                           the_team=lambda _: TEAM, account_home=lambda: self.home,
+                                           on_the_disk=lambda _: self.event("sync")))
+        stack.enter_context(patch.multiple(r.Checkout, clone=lambda _: self.event("clone"),
+                                           check_out=lambda checkout, _: self.checkout(Path(checkout.folder)),
+                                           is_exact=lambda _: True, commit_of=lambda *_: COMMIT, is_ancestor=lambda *_: True))
+        stack.enter_context(patch.object(r.Tools, "run", lambda tools, *a, **kw: self.call(tools, *a, **kw)))
+        stack.enter_context(patch.object(os, "geteuid", return_value=501))
+        stack.enter_context(patch.object(sys.stdin, "isatty", return_value=True))
+        ci = {key: "true" for key in ("CI", "GITHUB_ACTIONS") if key in os.environ}
+        stack.enter_context(patch.dict(os.environ, {**ENV, **ci, "HOME": "planted", "PATH": "planted"}, clear=True))
+        self.publish("1.0.0", "7")
+
+    def checkout(self, folder):
+        self.event("checkout")
+        shutil.copytree(self.root / "Scripts", folder / "Scripts")
+        (folder / "project.yml").write_text(self.project + "    SIGHT_PRODUCT_NAME: Made Up\n"
+                                           "    SIGHT_BUNDLE_ID_PREFIX: invalid.made-up\n")
+        (folder / "CHANGELOG.md").write_text(f"## {self.version}\n{self.changes}\n## Older\nOther\n")
+        package = folder / "Packages/SightUpdates"
+        package.mkdir(parents=True)
+        (package / "Package.swift").write_text(
+            f'.binaryTarget(name: "Sparkle", url: "{SITE}/pin", checksum: "{self.pin}")')
+
+    def publish(self, version, build):
+        self.version, self.build, self.tag = version, build, "v" + version
+        self.finished = self.outputs / ("list-" + self.tag)
+        self.local = self.outputs / ("release-" + self.tag)
+        self.local.mkdir()
+        (self.local / "facts.txt").write_text("Build number: 998877\n")
+        self.name = f"Made-Up-{version}.dmg"
+        self.url = f"{SITE}/releases/download/{self.tag}/"
+        sums = (hashlib.sha256(IMAGE).hexdigest() + "  " + self.name + "\n").encode()
+        assets = []
+        for name, data in [(self.name, IMAGE), ("SHA256SUMS", sums)]:
+            (self.local / name).write_bytes(data)
+            self.files[self.url + name] = data
+            assets.append(dict(name=name, size=len(data), state="uploaded", browser_download_url=self.url + name))
+        self.releases.insert(0, dict(tag_name=self.tag, assets=assets, draft=False, prerelease=False))
+
+    def event(self, name):
+        self.events.append(name)
+        if len(self.events) == self.stop:
+            os.kill(os.getpid(), signal.SIGINT)
+        if name == self.failure:
+            raise subprocess.TimeoutExpired(TOOL_TEXT, 1)
+
+    def call(self, tools, command, env=None, **how):
+        self.assertEqual(tools.env["PATH"], r.SYSTEM_PATH)
+        self.assertEqual(tools.env["HOME"], str(tools.work / "home"))
+        self.assertNotIn("CI", tools.env)
+        self.assertNotIn("GITHUB_ACTIONS", tools.env)
+        program, *args = command
+        out = ""
+        self.hook(tools, command)
+        if program == r.CURL:
+            self.assertEqual(command[:len(r.GET)], list(r.GET))
+            url = args[-1]
+            self.event("fetch")
+            if url.startswith(r.RELEASES):
+                page = int(url[len(r.RELEASES):])
+                out = json.dumps(self.releases[page - 1:page])
+            else:
+                self.assertEqual(args[-3], "--output")
+                data = {SITE + "/generator": self.generator, SITE + "/pin": self.archive, **self.files}[url]
+                Path(args[-2]).write_bytes(data)
+        elif program == r.UNZIP:
+            self.event("unzip")
+            tool = Path(args[-1]) / ("bin/sign_update" if Path(args[1]).read_bytes() == self.archive else "bin/xcodegen")
+            tool.parent.mkdir(parents=True)
+            tool.write_bytes(b"not a program")
+            tool.chmod(0o700)
+        elif program == r.XCODEBUILD:
+            self.event("version")
+            out = f"Xcode {r.XCODE_VERSION}\nBuild version {r.XCODE_BUILD}"
+        elif program == r.HDIUTIL:
+            if args[0] == "attach":
+                self.assertEqual(args[1:5], ["-readonly", "-nobrowse", "-noautoopen", "-mountpoint"])
+                self.assertEqual(Path(args[-1]).read_bytes(), IMAGE)
+                volume = Path(args[-2])
+                (volume / "Applications").symlink_to("/Applications")
+                contents = volume / "Made Up.app/Contents"
+                contents.mkdir(parents=True)
+                info = dict(CFBundleName="Made Up", CFBundleIdentifier="invalid.made-up", SightBuildModified="",
+                            SightBuildCommit=COMMIT[:7], CFBundleShortVersionString=self.version, CFBundleVersion=self.build,
+                            LSMinimumSystemVersion="26.0", SUPublicEDKey=self.public.decode())
+                (contents / "Info.plist").write_bytes(plistlib.dumps({**info, **self.overrides}))
+            self.event(args[0])
+        elif program in (r.CODESIGN, r.XCRUN):
+            self.event(Path(program).name)
+            if "--verbose=4" in args:
+                out = "Timestamp=made up\nCodeDirectory flags=0x10000(runtime)"
+        elif program == r.SWIFT:
+            if args[0] == "test":
+                self.event("reader")
+                self.assertEqual(args[-3:], ["--skip-build", "--filter", "published"])
+                folder = Path(env["SIGHT_LIST_FOLDER"])
+                output = folder / "unfinished/appcast.xml"
+                if SAMPLES:
+                    sample = SAMPLES / ("first" if self.build == "7" else "second")
+                    for name in ("public", "expected.json", "unfinished/appcast.xml"):
+                        (sample / name).parent.mkdir(parents=True, exist_ok=True)
+                        shutil.copyfile(folder / name, sample / name)
+                out = "Read " + ("0" * 64 if self.no_read else r.digest_of(output))
+            elif args[0] == "build":
+                self.event("build")
+                self.assertIn("--build-tests", args)
+            elif args[1] == "--release":
+                self.event("settings")
+                self.assertTrue(Path(args[-1]).is_dir())
+            else:
+                self.event("verify")
+                self.assertEqual(args[1], "--verify-file")
+                data, public, proof = (Path(p).read_bytes() for p in args[2:])
+                if public != self.public or self.proofs.get(data) != proof:
+                    return 1, "", TOOL_TEXT
+        elif program == str(tools.work / "pinned/SightUpdates/Sparkle/bin/sign_update"):
+            self.event("sign")
+            self.assertEqual(env, {"HOME": self.home})
+            self.assertEqual(args[:-1], ["--account", ALIAS, "-p"])
+            self.assertIn("build", self.events)
+            data = Path(args[-1]).read_bytes()
+            self.signed.append(data)
+            if self.wrong_key:
+                self.ask(b"new")
+                return 0, self.ask(base64.b64encode(data)).decode(), ""
+            out = self.sign(data).decode() + "\n"
+        else:
+            self.fail("unexpected tool")
+        self.assertEqual((env or {}).get("HOME") == self.home, self.events[-1] == "sign")
+        return 0, out, out + TOOL_TEXT
+
+    def attempt(self, success=False, signs=0, args=None):
+        self.events, self.signed, existed = [], [], self.finished.exists()
+        words = io.StringIO()
+        previous = self.previous.read_bytes() if self.previous.exists() else None
+        normal = [self.tag, COMMIT, "--account", ALIAS] + (["--previous", str(self.previous)] if previous else ["--first"])
+        with contextlib.redirect_stdout(words), contextlib.redirect_stderr(words), contextlib.ExitStack() as signals:
+            for number in r.ENDING:
+                signals.callback(signal.signal, number, signal.getsignal(number))
+            status = main(normal if args is None else args)
+        for private in [self.public.decode(), self.home, ALIAS, SITE, TEAM, TOOL_TEXT, str(self.root)]:
+            self.assertFalse(private in words.getvalue())
+        if previous:
+            self.assertTrue(previous == self.previous.read_bytes())
+        self.assertEqual(status, int(not success), words.getvalue())
+        self.assertEqual(len(self.signed), 2 if success else signs, self.events)
+        if "attach" in self.events:
+            self.assertIn("detach", self.events)
+        self.assertFalse(list(self.outputs.glob("work-list-*")))
+        if not success:
+            self.assertEqual(self.finished.exists(), existed)
+            return words.getvalue()
+        self.assertEqual([p.name for p in self.finished.iterdir()], ["appcast.xml"])
+        data = (self.finished / "appcast.xml").read_bytes()
+        self.assertTrue(data == self.sealed(self.signed[1]))
+        self.assertEqual(self.signed[0], IMAGE)
+        self.assertIn("settings", self.events)
+        self.assertIn("reader", self.events)
+        return data
+
+    def sealed(self, body):
+        return body + MARK + b"edSignature: " + self.sign(body) + b"\nlength: %d\n-->\n" % len(body)
+
+    def second(self):
+        data = self.attempt(True)
+        self.previous.write_bytes(data)
+        self.publish("2.0.9999", "12")
+        return data
+
+    def test_published(self):
+        earlier = self.second()
+        self.releases.append(dict(tag_name="v3.0.0-rc.1", draft=False, prerelease=True))
+        data = self.attempt(True)
+        self.assertTrue(data.startswith(earlier.split(b"</channel>")[0]))
+        self.assertIn(b"&lt;b&gt;\xc3\x89 &amp; ]]&gt; &amp;lt;", data)
+        items = writer["ElementTree"].fromstring(self.signed[1]).findall("channel/item")
+        self.assertEqual([i.findtext("{*}version") for i in items], ["7", "12"])
+        self.assertEqual(items[-1].findtext("{*}shortVersionString"), "2.0.9999")
+        self.assertEqual(items[-1].findtext("{*}minimumSystemVersion"), "26.0")
+        self.assertEqual(items[-1].findtext("description"), NOTES)
+        file = items[-1].find("enclosure")
+        self.assertEqual(file.get("length"), str(len(IMAGE)))
+        self.assertEqual(file.get("url"), self.url + self.name)
+        self.assertTrue(file.get("{" + writer["SPACE"] + "}edSignature").encode() == self.sign(IMAGE))
+        self.assertEqual(len(items), 2)
+
+    def test_file_only(self):
+        paths = [self.root / name for name in ("input", "public", "proof")]
+        paths[1].write_bytes(self.public)
+        paths[2].write_bytes(self.sign(IMAGE))
+        for data, status in [(IMAGE, 0), (IMAGE + b"\n", 1)]:
+            paths[0].write_bytes(data)
+            result = subprocess.run([r.SWIFT, str(HERE / "check-update-key.swift"), "--verify-file", *paths],
+                                    env=ENV, capture_output=True, timeout=180)
+            self.assertEqual(result.returncode, status)
+            self.assertFalse(result.stdout or result.stderr)
+
+    def test_no_restarting_or_rewriting(self):
+        self.second()
+        self.attempt(args=[self.tag, COMMIT, "--account", ALIAS, "--first"])
+        self.previous.unlink()
+        self.attempt(args=[self.tag, COMMIT, "--account", ALIAS, "--previous", str(self.previous)])
+
+    def test_history(self):
+        data = self.second()
+        body = data.split(MARK)[0]
+        for bad in [data.replace(b"Names", b"Games"), data.replace(b"length: ", b"length: 1"),
+                    data + b"\n", data + data, self.sealed(body.replace(b"7</sparkle", b"12</sparkle")),
+                    self.sealed(body.replace(b"1.0.0", b"1.0.1")), self.sealed(body.replace(b"<item>", b"<item/><item>"))]:
+            self.previous.write_bytes(bad)
+            self.attempt()
+        self.previous.write_bytes(data)
+        self.releases.append(dict(tag_name="v1.5.0", draft=False, prerelease=False))
+        self.attempt()
+
+    def test_forbidden(self):
+        body = self.second().split(MARK)[0]
+        for field in ["minimumUpdateVersion", "phasedRolloutInterval", "channel", "informationalUpdate"]:
+            for prefix in ["sparkle", "other"]:
+                name = (prefix + ":" + field).encode()
+                for extra in [b"><" + name + b"/>", b" " + name + b'="1">']:
+                    with self.subTest(field=field, prefix=prefix, extra=extra):
+                        xmlns = b' xmlns:other="' + writer["SPACE"].encode() + b'"' if prefix == "other" else b""
+                        altered = body.replace(b"<item>", b"<item" + xmlns + extra)
+                        self.previous.write_bytes(self.sealed(altered))
+                        self.attempt()
+                        self.assertIn("verify", self.events)
+                        # Also try introducing the same field in the writer itself. Re-rendering
+                        # alone would accept this. No list signature may have been made.
+                        def added(item, original=writer["fields"]):
+                            text = original(item)
+                            return text.replace("<item>", (b"<item" + xmlns + extra).decode()) if item.build == "12" else text
+                        with patch.dict(writer["render"].__globals__, fields=added):
+                            self.previous.write_bytes(self.sealed(body))
+                            self.attempt(signs=1)
+
+    def test_changed_while_appending(self):
+        self.second()
+        render = writer["render"]
+        for change in [lambda items: items[1:], lambda items: [items[0]._replace(notes="Changed"), items[1]],
+                       lambda items: [items[0], items[1]._replace(build="999")]]:
+            def changed(items):
+                return render(change(items) if len(items) == 2 else items)
+            with self.subTest(), patch.dict(Writer.append.__globals__, render=changed):
+                self.attempt(signs=1)
+
+    def test_published_assets(self):
+        release = self.releases[0]
+        for owner, key, value in [(release, "draft", True), (release, "prerelease", True),
+                                  (release, "assets", []), (release, "assets", release["assets"] * 2),
+                                  (release["assets"][0], "size", 1), (release["assets"][0], "state", "new"),
+                                  (release["assets"][1], "browser_download_url", SITE)]:
+            with patch.dict(owner, {key: value}):
+                self.attempt()
+        for name in (self.name, "SHA256SUMS"):
+            with patch.dict(self.files, {self.url + name: bytes(len(self.files[self.url + name]))}):
+                self.attempt()
+            path = self.local / name
+            path.write_bytes(b"wrong")
+            self.attempt()
+            path.write_bytes(self.files[self.url + name])
+        self.releases.insert(0, dict(tag_name="v10.0.0", draft=False, prerelease=False))
+        self.attempt()
+
+    def test_account_and_final_only(self):
+        for tag in ["v1.0.0-rc.1", "v1.0.0+999", "--trial", "v01.0.0"]:
+            self.attempt(args=[tag, COMMIT, "--account", ALIAS, "--first"])
+            self.assertFalse(self.events)
+        self.attempt(args=[self.tag, COMMIT, "--account", "--other", "--first"])
+        self.assertFalse(self.events)
+
+    def test_mounted_values(self):
+        for key, value in [("CFBundleVersion", 7), ("CFBundleVersion", "07"), ("CFBundleVersion", "1000000000"),
+                           ("CFBundleShortVersionString", "2.0.0"), ("SightBuildModified", "yes"),
+                           ("SightBuildCommit", "9999999"), ("LSMinimumSystemVersion", "26.01")]:
+            self.overrides = {key: value}
+            self.attempt()
+        self.overrides = {"SUPublicEDKey": self.public.decode()[::-1]}
+        self.attempt(signs=1)
+
+    def test_notes(self):
+        for self.changes in ["", "\u200b", "ā" * 2049, "a\n" * 41, "a\n## 1.0.0\nagain"]:
+            self.attempt()
+
+    def test_wrong_key_and_no_reader(self):
+        self.wrong_key = True
+        self.attempt(signs=1)
+        self.wrong_key = False
+        self.no_read = True
+        self.attempt(signs=2)
+
+    def test_swapped(self):
+        for step, signs in [("build", 0), ("--account", 1), ("test", 2)]:
+            def swap(tools, command):
+                if command[1] == step:
+                    tools.image.write_bytes(bytes(len(IMAGE)))
+            self.hook = swap
+            self.attempt(signs=signs)
+
+    def test_pin(self):
+        self.archive += b"x"
+        self.attempt()
+        self.assertEqual(self.events.count("unzip"), 1)
+        self.archive = self.archive[:-1]
+
+        def swap(tools, command):
+            if command[1] == "--account":
+                Path(command[0]).write_bytes(b"changed")
+        self.hook = swap
+        self.attempt(signs=1)
+
+    def test_stopped(self):
+        earlier = self.second()
+        good = self.attempt(True)
+        steps = self.events
+        self.attempt()
+        self.assertTrue((self.finished / "appcast.xml").read_bytes() == good)
+        shutil.rmtree(self.finished)
+        for index, name in enumerate(steps, 1):
+            with self.subTest(number=index, step=name):
+                self.previous.write_bytes(earlier)
+                self.stop = index
+                words = self.attempt(signs=steps[:index - 1].count("sign"))
+                self.assertIn("Interrupted", words)
+                self.assertTrue((self.outputs / "list-v1.0.0/appcast.xml").read_bytes() == earlier)
+
+    def test_failures(self):
+        for self.failure, count in [("attach", 0), ("detach", 0), ("codesign", 0), ("settings", 0), ("build", 0),
+                                    ("verify", 1), ("reader", 2), ("sync", 2)]:
+            self.attempt(signs=count)
+            self.assertIn(self.failure, self.events)
+
+    def test_kill_before_rename(self):
+        if KILL:
+            self.second()
+            with patch.object(os, "rename", lambda *_: os.kill(os.getpid(), signal.SIGKILL)):
+                self.attempt(True)
+            self.fail("reached end")
+        child = self.root / "child"
+        result = subprocess.run([sys.executable, "-I", __file__, "--kill", str(child)], env=ENV, timeout=60)
+        self.assertEqual(result.returncode, -signal.SIGKILL)
+        outputs = child / r.OUTPUT_PLACE
+        self.assertTrue((outputs / "list-v1.0.0/appcast.xml").read_bytes() == (child / "kept").read_bytes())
+        self.assertFalse((outputs / "list-v2.0.9999").exists())
+        self.assertEqual(len(list(outputs.glob("work-list-*/unfinished/appcast.xml"))), 1)
+
+
+if __name__ == "__main__":
+    if SAMPLES:
+        sys.argv[1:] = ["Releases.test_published"]
+    if KILL:
+        sys.argv[1:] = ["Releases.test_kill_before_rename"]
+    unittest.main()
