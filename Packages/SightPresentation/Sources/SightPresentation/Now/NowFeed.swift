@@ -262,7 +262,7 @@ extension NowFeed {
         guard let source else { return }
         self.source = nil
         wording = source().map { NowWording(source: $0, recording: recording) }
-        let browsers = wording?.source.activity.browsers
+        let browsers = wording?.source.activity.browsers ?? wording?.source.agents.browsers
         browsers?.watch(lastLook, beforePages: true) { look, keep in look.begin(keepingLook: keep) }
         browsers?.watch(self) { feed, _ in feed.dayBeganAgain() }
         if wording == nil {
