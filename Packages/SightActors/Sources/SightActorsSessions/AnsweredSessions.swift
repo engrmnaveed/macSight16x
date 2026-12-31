@@ -98,6 +98,24 @@ public actor AnsweredSessions {
         try? await inTurn(.forgetEverything)
     }
 
+    /// Delete the stored answers in the same order as changes. Nothing can be saved between the commit
+    /// and the new recognizer, so it needs no read of the record.
+    public func forgetEverything(after deleting: @escaping @Sendable () async throws -> Void) async throws {
+        let before = latest
+        let turn = Task {
+            _ = await before?.value
+            try await deleting()
+            used = [:]
+            areRead = true
+            await service.forgetEverything(using: ToldRecognizer(registry, answers: [:]))
+        }
+        latest = Task {
+            _ = await turn.result
+            return nil
+        }
+        try await turn.value
+    }
+
     // MARK: - One change at a time
 
     /// Makes a change once every change asked for before it is over, and says why it was refused, if it was.

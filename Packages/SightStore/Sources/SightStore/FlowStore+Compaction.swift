@@ -53,7 +53,7 @@ extension FlowStore {
     /// Rebuilds the files if it is still owed when the writer is free, and tries again later if they could not be. It
     /// does nothing where a quit has left it to the next start, and does not end when its caller is cancelled.
     func compact() async -> FlowCompaction {
-        guard database.compactionToRun != nil else { return compaction }
+        guard !deleting, database.compactionToRun != nil else { return compaction }
         let outcome = await database.compactUnlessQuitting(by: rebuild, room: room)
         if case let .failed(failure) = outcome {
             compactionWait.failed(failure, owedFor: database.debt.withLock(\.reason))
@@ -64,6 +64,7 @@ extension FlowStore {
         compactionTimer?.cancel()
         compactionTimer = nil
         startTimerIfOwed()
+        cleanupChanged?()
         return outcome
     }
 
@@ -76,7 +77,7 @@ extension FlowStore {
 
     /// Starts waiting for the time an owed compaction is due, unless it is being waited for and is due no later.
     func startTimerIfOwed() {
-        guard !database.isClosed, let reason = database.compactionToRun else { return }
+        guard !deleting, !database.isClosed, let reason = database.compactionToRun else { return }
         let wait = compactionWait.next(for: reason)
         // Something was cleared while one owed for age waits for a day.
         guard compactionTimer == nil || wait < compactionTimerWait else { return }

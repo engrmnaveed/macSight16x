@@ -2,12 +2,11 @@
 
 import Foundation
 import GRDB
+import SightFlows
 @testable import SightStore
 import Testing
 
-/// "Delete everything" is one erase after another, each of its own tables. A table that none of them empties would
-/// outlive it, and nobody would be told. So every table there is belongs to one of them here, or is one of the few that
-/// are to stay and that the documents name, and a migration that adds a table fails this test until it does.
+/// A migration that adds a table must say whether it goes with the record or stays with the person's browsers.
 struct EraseCoverageTests {
     /// The tables of the vitals, which `MetricsStore.eraseAll()` empties. Its progress keeps its one row, cleared.
     private static let vitals: Set = [
@@ -25,6 +24,138 @@ struct EraseCoverageTests {
     /// The person's own browsers, and the number of the last list of Sight's own (`../decisions.md` #196 d; store.md
     /// §19). Without them Sight would store at once where those browsers connect.
     private static let stays: Set = ["persons_browser", "own_browsers_used"]
+
+    private static func fill(_ pool: DatabasePool) async throws -> Contents {
+        try await pool.write { connection in
+            for identifier in StoreMigrations.identifiers {
+                try MigrationTests.sampleRows[identifier]?.insert(connection)
+            }
+        }
+        return try await pool.read(MigrationTests.contents)
+    }
+
+    @Test func `the whole record commits together, and only then is memory forgotten`() async throws {
+        let fixture = try await AnswerFixture.make()
+        let database = fixture.flows.database
+        let rebuilds = Rebuilds()
+        let store = FlowStore(
+            database: database, classifier: MadeServices.classifier, clock: HandClock(), rebuild: rebuilds.run
+        )
+        let metrics = MetricsStore(database: database, clock: fixture.clock)
+        let hold = store.holdWriting()
+        _ = try await Self.fill(database.pool)
+        try await database.pool.write { try $0.execute(sql: StoreSQL.answersDebtOwed) }
+        let filled = try await database.pool.read(MigrationTests.contents)
+        #expect(filled.values.allSatisfy { !$0.isEmpty })
+        await #expect(throws: RecordDeletionError.other) {
+            try await store.eraseEverything(with: metrics, beforeAnswers: { connection in
+                try connection.execute(sql: """
+                CREATE TEMP TRIGGER refuse BEFORE DELETE ON program_answer
+                BEGIN SELECT RAISE(ABORT, 'refused'); END
+                """)
+            }, beforeCommit: {})
+        }
+        #expect(try await database.pool.read(MigrationTests.contents) == filled)
+        await #expect(throws: RecordDeletionError.noRoom) {
+            try await store.eraseEverything(with: metrics) { throw DatabaseError(resultCode: .SQLITE_FULL) }
+        }
+        #expect(try await database.pool.read(MigrationTests.contents) == filled)
+        #expect(store.hold === hold && database.storeTime == nil)
+        #expect(await store.compaction == .notOwed)
+        try await store.eraseEverything(with: metrics)
+        #expect(store.hold === hold && database.storeTime != nil)
+        #expect(try await store.lastErased() == database.storeTime?.time)
+        #expect(try await fixture.owes())
+        #expect(try await database.pool.read(SightDatabase.owedCompaction) == .cleared)
+        // A timer can have left its actor before the erase and still be waiting to register its rebuild.
+        #expect(await database.compactUnlessQuitting(by: rebuilds.run) == .owed)
+        #expect(rebuilds.runs == 0)
+        await store.finishErasing(with: metrics)
+        #expect(rebuilds.runs == 1)
+        let after = try await database.pool.read(MigrationTests.contents)
+        Self.checkErased(filled, after)
+        let new = AnswerFixture.program(400)
+        try await fixture.store.keep(.agent, for: new)
+        #expect(try await fixture.store.answers() == [new: .agent])
+    }
+
+    @Test func `the files and the answers are tried again and only known lack of room is named`() async throws {
+        let fixture = try await AnswerFixture.make()
+        let database = fixture.flows.database
+        let rebuilds = Rebuilds()
+        let store = FlowStore(
+            database: database, classifier: MadeServices.classifier, clock: HandClock(), rebuild: rebuilds.run
+        )
+        let metrics = MetricsStore(database: database, clock: fixture.clock)
+        _ = try await Self.fill(database.pool)
+        rebuilds.fail(.SQLITE_FULL)
+        try await store.eraseEverything(with: metrics)
+        #expect(await store.cleanup() == .owed)
+        await store.finishErasing(with: metrics)
+        #expect(await store.cleanup() == .failed(.noRoom))
+        rebuilds.fail(.SQLITE_IOERR)
+        await store.compactIfOwed()
+        #expect(await store.cleanup() == .failed(.other))
+        rebuilds.fail(nil)
+        await store.compactIfOwed()
+        #expect(await store.cleanup() == .notOwed)
+        try await database.pool.write { try $0.execute(sql: StoreSQL.answersDebtOwed) }
+        #expect(await store.cleanup() == .failed(.other))
+        await store.retryCleanup()
+        #expect(await store.cleanup() == .notOwed)
+        #expect(rebuilds.runs == 3)
+    }
+
+    private static func checkErased(_ filled: Contents, _ after: Contents) {
+        let controls: Set = ["metric_progress", "flow_progress", "destination"]
+        #expect(controls.allSatisfy { after[$0]?.count == 1 })
+        #expect(Set(after.filter { !$0.value.isEmpty }.keys) == Self.stays.union(controls))
+        #expect(Self.stays.allSatisfy { after[$0] == filled[$0] })
+    }
+
+    @Test(arguments: [
+        "CREATE TABLE other (name TEXT)",
+        "ALTER TABLE flow_progress ADD COLUMN copy TEXT",
+        "CREATE TRIGGER keep BEFORE DELETE ON program_answer BEGIN SELECT RAISE(IGNORE); END",
+    ])
+    func `an unfamiliar schema refuses the whole act`(sql: String) async throws {
+        let fixture = try await AnswerFixture.make()
+        let database = fixture.flows.database
+        _ = try await Self.fill(database.pool)
+        try await database.pool.write { try $0.execute(sql: sql) }
+        let before = try await database.pool.read(MigrationTests.contents)
+        await #expect(throws: RecordDeletionError.other) {
+            try await FlowStore(database: database).eraseEverything(with: MetricsStore(database: database))
+        }
+        #expect(try await database.pool.read(MigrationTests.contents) == before)
+    }
+
+    @Test(arguments: ["before", "after"])
+    func `a kill on either side of commit leaves a whole record or a clean one`(when: String) async throws {
+        let folder = try TemporaryFolder()
+        defer { withExtendedLifetime(folder) {} }
+        let file = folder.file("record.sqlite")
+        let database = try await SightDatabase.open(at: file)
+        let filled = try await Self.fill(database.pool)
+        try #require(database.close())
+        let child = Process()
+        child.executableURL = try CrashTests.writer()
+        child.arguments = [file.path(percentEncoded: false), "erase", when]
+        let (exit, done) = AsyncStream<Void>.makeStream()
+        child.terminationHandler = { _ in done.finish() }
+        try child.run()
+        for await _ in exit {}
+        try #require(child.terminationReason == .uncaughtSignal && child.terminationStatus == SIGKILL)
+        let reopened = try await SightDatabase.open(at: file)
+        defer { reopened.close() }
+        let after = try await reopened.pool.read(MigrationTests.contents)
+        if when == "before" {
+            #expect(after == filled)
+        } else {
+            Self.checkErased(filled, after)
+            #expect(reopened.compactionAtStart == .done)
+        }
+    }
 
     @Test func `every table is emptied by one erase, but for the person's browsers`() async throws {
         let fixture = try await AnswerFixture.make()

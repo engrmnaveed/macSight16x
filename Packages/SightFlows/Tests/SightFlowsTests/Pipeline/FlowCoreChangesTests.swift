@@ -230,6 +230,22 @@ struct FlowCoreChangesTests {
         let last = try #require(bench.sink.steps.lastIndex(of: "scrub"))
         #expect(bench.sink.steps[last...].prefix(3) == ["scrub", "openRun", "write"])
     }
+}
+
+extension FlowCoreChangesTests {
+    @Test func `a subscription replay at the instant of deletion brings no connection back`() {
+        var bench = Self.bench()
+        let old = MadeFlow(1, Self.app)
+        bench.look(.appeared(old.record()))
+        bench.core.streamEnded(.sampling)
+        bench.sink.erase()
+        bench.core.erase(at: bench.moment)
+        bench.subscribe(.sampling, [old.record()])
+        bench.subscribeToSessions()
+        bench.pass(3)
+        bench.commit()
+        #expect(bench.sink.rows.isEmpty)
+    }
 
     /// An answer that was on its way when the person erased tells of a process from before.
     @Test func `an answer that comes after the erase writes nothing`() {

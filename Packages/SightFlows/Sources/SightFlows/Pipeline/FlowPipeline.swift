@@ -109,28 +109,25 @@ public actor FlowPipeline {
         await Task { await writeAndClose(rebuilding: rebuilding) }.value
     }
 
-    /// Erases what the store has by the work given, and everything held here with it. Nothing from before comes back:
-    /// the providers are read again from then on, under a new run, and a connection first seen earlier is passed over.
-    /// If the work throws, nothing here is forgotten, and reading goes on as after a stream that ended.
-    ///
-    /// So the work may throw only if it erased nothing. Were the runs gone and it threw, the store would refuse what
-    /// comes after them until the next start. It waits for what `stop(rebuilding:)` waits for.
-    public func erase(by work: @Sendable () async throws -> Void) async throws {
+    /// The owner forgets the day and cleans up the files after the queue is gone, before the next subscription.
+    /// A stop that arrived meanwhile needs no new subscription.
+    public func erase(
+        by work: @Sendable () async throws -> Void, then finish: @Sendable () async -> Bool
+    ) async throws {
         await close()
+        var restart = true
         defer {
             reopen()
-            resume()
+            if restart {
+                resume()
+            }
         }
+        await asker?.value
+        await poller?.value
         try await work()
         core.erase(at: clock.moment)
-    }
-
-    /// Where a connection whose far end is not stored recently went, if it is open or ended in the last ten minutes. It
-    /// is held in memory only.
-    public func recentFarEnd(of connection: ConnectionID) -> RecentFarEnd? {
-        core.settleTail(at: clock.moment)
-        let recent = core.tail.farEnd(of: connection)
-        return sink.givesFarEnds ? recent : nil
+        clearance = nil
+        restart = await finish()
     }
 
     // MARK: - Turns

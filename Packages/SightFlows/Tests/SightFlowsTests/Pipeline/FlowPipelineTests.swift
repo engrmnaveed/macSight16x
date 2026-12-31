@@ -199,9 +199,11 @@ struct FlowPipelineTests {
         }
         await rig.stop()
     }
+}
 
-    // MARK: - Erasing
+// MARK: - Erasing
 
+extension FlowPipelineTests {
     /// The erase runs while no step is under way, everything held goes with it, and the provider is read again.
     @Test func `an erase waits for the store's step, and nothing from before comes back`() async throws {
         let rig = try await Self.started()
@@ -211,14 +213,17 @@ struct FlowPipelineTests {
         try await rig.pass(16, until: "A write is under way") { await rig.sink.inside == 1 }
         rig.provider.setOpen([flows[0].record(lastSeen: rig.clock.seconds)])
         let erasing = Task {
-            try await rig.pipeline.erase {
+            try await rig.pipeline.erase(by: {
                 #expect(await rig.sink.inside == 0)
                 await rig.sink.erase()
-            }
+            }, then: {
+                #expect(await rig.pipeline.core.waiting.isEmpty)
+                #expect(await !rig.isLive())
+                return true
+            })
         }
         // The reading has ended and the write is still under way: the erase must sit here until the store answers.
         try await rig.eventually("The erase has its turn") { await !rig.isLive() }
-        try await Task.sleep(for: .milliseconds(50))
         #expect(await rig.sink.inside == 1)
         await rig.sink.release()
         try await result(of: erasing)?.get()

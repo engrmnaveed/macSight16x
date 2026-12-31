@@ -47,6 +47,9 @@ public actor FlowStore: FlowSink, FlowDayReads {
     /// Waits for the time an owed compaction is due, and how long it does.
     var compactionTimer: Task<Void, Never>?
     var compactionTimerWait = FlowStore.compactionInterval
+    var deleting = false
+    var cleanupChanged: (@Sendable () -> Void)?
+    var answerCleanup = FlowCompaction.failed(.other)
 
     /// Makes a store over an open database, which names the services of the hours it keeps by a classifier.
     public init(database: SightDatabase, classifier: DestinationClassifier) {
@@ -70,7 +73,7 @@ public actor FlowStore: FlowSink, FlowDayReads {
         self.classifier = classifier
         self.clock = clock
         self.rebuild = rebuild
-        self.room = room ?? DiskRoom(at: database.url)
+        self.room = room ?? DiskRoom(at: URL(filePath: database.pool.path))
         self.logHold = logHold
         self.writeLog = writeLog
         database.farEnds.withLock { $0.start() }

@@ -46,7 +46,8 @@ struct FlowStoreEraseTests {
 
     // MARK: - What goes
 
-    @Test func `swapping a link after opening cannot redirect an erase to another record`() async throws {
+    @Test(arguments: [true, false])
+    func `swapping a link after opening cannot redirect an erase to another record`(all: Bool) async throws {
         let folder = try TemporaryFolder()
         defer { withExtendedLifetime(folder) {} }
         let original = folder.file("original.sqlite")
@@ -64,7 +65,13 @@ struct FlowStoreEraseTests {
         try FileManager.default.removeItem(at: link)
         try FileManager.default.createSymbolicLink(at: link, withDestinationURL: other.url)
         let store = FlowStore(database: opened)
-        try await store.eraseActivity(at: Made.time(500))
+        if all {
+            let metrics = MetricsStore(database: opened)
+            try await store.eraseEverything(with: metrics)
+            await store.finishErasing(with: metrics)
+        } else {
+            try await store.eraseActivity(at: Made.time(500))
+        }
         let count = "SELECT count(*) FROM flow"
         #expect(try await other.pool.read { try Int.fetchOne($0, sql: count) } == 1)
         #expect(try await opened.pool.read { try Int.fetchOne($0, sql: count) } == 0)

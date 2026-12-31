@@ -126,6 +126,13 @@ struct FarEndGate {
 
     // MARK: - Reading
 
+    mutating func erased() {
+        closings += 1
+        memory.history = ContactHistory()
+        memory.farEndsLeftOut = 0
+        foundNoPrograms()
+    }
+
     /// Lets a read begin. The answer is to be given back at its end.
     func begin() throws(FlowReadError) -> Int {
         if let clearing {

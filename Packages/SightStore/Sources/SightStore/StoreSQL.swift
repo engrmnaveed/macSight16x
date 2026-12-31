@@ -248,6 +248,14 @@ enum StoreSQL {
 
     // MARK: - Erasing
 
+    /// Compare with a freshly migrated database, including indexes, triggers and SQLite's own tables.
+    static let eraseSchema = """
+    SELECT CAST(type AS BLOB), CAST(name AS BLOB), CAST(tbl_name AS BLOB), CAST(sql AS BLOB)
+    FROM main.sqlite_schema ORDER BY type, name
+    """
+
+    static let overwriteAnswers = "PRAGMA secure_delete = ON"
+
     /// Every vitals row, and where each job had reached. The schema stays.
     static let eraseVitals = """
     DELETE FROM metric_1m_recent;

@@ -55,6 +55,28 @@ struct AnsweredSessionsForgettingTests {
         await harness.sessions.service.stop()
     }
 
+    @Test func `deletion joins an answer in flight, and the next answer brings none back`() async throws {
+        let harness = await AnsweredHarness()
+        let (kept, sessions) = (harness.kept, harness.sessions)
+        let first = ScriptedAnswers.Call.keep(.agent, Self.helper)
+        kept.hold(first)
+        let keeping = Task { try await sessions.keep(.agent, for: Self.helper) }
+        await kept.waitFor(first)
+        let deleting = Task {
+            try await sessions.forgetEverything {
+                #expect(try await kept.memory.answers() == [Self.helper: .agent])
+                try await kept.memory.takeBack(Self.helper)
+            }
+        }
+        kept.letGo(first)
+        try await keeping.value
+        try await deleting.value
+        try await sessions.keep(.bot, for: Self.search)
+        #expect(await harness.used == [Self.search: .bot])
+        #expect(try await kept.memory.answers() == [Self.search: .bot])
+        await sessions.service.stop()
+    }
+
     /// The person can say something again between the erase and this.
     @Test func `an answer given since the erase is used`() async throws {
         let harness = await AnsweredHarness(ScriptedAnswers([Self.helper: .agent, Self.search: .bot]))
