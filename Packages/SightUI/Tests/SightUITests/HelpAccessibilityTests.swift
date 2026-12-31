@@ -55,4 +55,29 @@ struct HelpAccessibilityTests {
         let headings = elements.filter { $0.role == "AXHeading" }.map(\.label)
         #expect(headings == [page.article.title] + page.article.sections.compactMap(\.heading))
     }
+
+    // MARK: The list
+
+    /// Read from the views as they are written, and not from the tree: the list is one of AppKit's, and in a window
+    /// that is never shown no view of AppKit's has the name that SwiftUI was given for it (macOS 27.2). Whether a
+    /// person hears the name is for a person to say.
+    @Test func `the list of pages is given its name`() throws {
+        let window = HelpWindowView(HelpSamples.content, selection: .constant(.shows), openDownloadPage: {})
+        let lists = Self.parts(of: window.body).compactMap {
+            $0 as? SidebarList<HelpSamples.Page, HelpListRows<HelpSamples.Page>>
+        }
+        #expect(lists.map(\.name) == ["Pages"])
+
+        // A list makes its name the label for assistive apps. Nothing else in it has the word.
+        let known = Self.parts(of: Color.clear.accessibilityLabel("A label")).contains { $0 as? String == "A label" }
+        try #require(known, "cannot tell: a known view's label is not found in it")
+        let list = SidebarList(name: "Its name", selection: .constant(1)) { Text(verbatim: "A row").tag(1) }
+        #expect(Self.parts(of: list.body).contains { $0 as? String == "Its name" })
+    }
+
+    /// A value and all that it is made of, with a limit to the depth so that it always ends.
+    private static func parts(of value: Any, depth: Int = 24) -> [Any] {
+        guard depth > 0 else { return [value] }
+        return [value] + Mirror(reflecting: value).children.flatMap { parts(of: $0.value, depth: depth - 1) }
+    }
 }
