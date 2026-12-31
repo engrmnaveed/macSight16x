@@ -33,7 +33,7 @@ If Xcode is installed but is not the selected developer directory, put `DEVELOPE
 | Exit status | What it says |
 |---|---|
 | 0 | Everything holds, and all of it was judged. The only pass. A short `pace`, or one on a busy Mac, ends so too, and its last line then says that it was a trial. |
-| 1 | Something does not hold, and the lines under "DOES NOT HOLD" say what. That Sight did not come to know an agent's session, or did not look, is among it. |
+| 1 | Something does not hold, and the lines under "DOES NOT HOLD" say what. A missing session or look gives 1 in `check` and `soak`, and 3 in `pace`. |
 | 2 | It was not asked properly. |
 | 3 | The lab could not run or `pace` had too little evidence to give a verdict. |
 | 4 | `check` alone: every other rule held, and the shares were not judged in one of its two parts or in both. The last line says with which loads. Nothing is wrong in Sight by it, and nothing is shown of the shares: run it again on a quiet Mac. |
@@ -96,7 +96,7 @@ At either speed, every planned command must connect, stay connected for the full
 
 `--seconds N` accepts 1 to 3,600 seconds per part and defaults to 600. At both speeds the last line says **TRIAL** for a run under 600 seconds per part or unless the load is known to be under 4 at the start and end of each part. This leaves the exit status unchanged, even on failure. For the measurement, check that the Mac is on power. At eight a second the budget first spends what it had saved, about ten seconds' worth, so a run of less than twenty may show no sign with nothing wrong.
 
-The commands come a little closer together than half a second, by 0.4 ms in a run of ten minutes. So they begin at every moment between two looks, and not always at the same one.
+At the ordinary pace of two commands a second, a ten-minute run starts each command about 0.4 ms sooner than a full half second after the last. This spreads the starts across the time between looks.
 
 What it does not show:
 
