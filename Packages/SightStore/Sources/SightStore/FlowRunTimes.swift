@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import GRDB
+import SightCore
+import SightFlows
+import SightNet
 
 /// From when to when one run of Sight watched connections, by its own record, in Unix seconds. It is what the retention
 /// has to tell a Mac on which Sight was off from a clock that is wrong (store.md §15.11).
@@ -21,16 +24,22 @@ struct FlowRunTimes: Equatable {
     let started: Double
     let readThrough: Double
 
-    /// Every run that is stored, in the order in which they were begun.
+    /// Each readable run in start order. A bad row vouches for nothing. A failure of the query still stops the job.
     static func stored(_ connection: Database) throws -> [FlowRunTimes] {
         let statement = try connection.cachedStatement(sql: StoreSQL.retentionRuns)
-        return try FlowRow.fetchAll(statement, [:]).map { row in
-            try FlowRunTimes(
-                source: row.value("source"),
-                started: row.value("started"),
-                readThrough: row.value("read_through")
-            )
+        var unreadable = 0
+        let runs: [FlowRunTimes] = try FlowRow.read(statement, with: [], leavingOut: &unreadable) { row in
+            let started: Double = try row.value("started")
+            let through: Double = try row.value("read_through")
+            guard let source: ConnectionProviderID = try row.codedIfKnown("source"),
+                  started.isFinite, through.isFinite, through >= started
+            else { throw FlowRowRefusal.malformed }
+            return FlowRunTimes(source: source.code, started: started, readThrough: through)
         }
+        if unreadable > 0 {
+            FlowStore.log.error("Retention skipped unreadable runs (FlowRowRefusal)")
+        }
+        return runs
     }
 
     /// A time that has come, whatever the clock shows now, or `nil` when no run says so. The runs are in the order in

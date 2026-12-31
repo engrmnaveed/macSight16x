@@ -11,6 +11,23 @@ import Testing
 struct FlowRetentionReferenceTests {
     private static let day = FlowStoreFixture.day
 
+    /// A damaged run between two sound ones neither stops the day's work nor bridges their long pause.
+    @Test func `only readable runs vouch for the time`() throws {
+        let database = try DatabaseQueue()
+        try database.write { connection in
+            try connection.execute(sql: """
+            CREATE TABLE flow_run (id INTEGER PRIMARY KEY, source, started, read_through);
+            INSERT INTO flow_run (source, started, read_through) VALUES
+              (0, 0, 86400), (0, 'bad', 30 * 86400), (0, 1, NULL), (1, 1, 1e999),
+              (0, 20, 10), (99, 0, 32 * 86400), (0, 31 * 86400, 32 * 86400)
+            """)
+            let runs = try FlowRunTimes.stored(connection)
+            #expect(runs.map(\.started) == [0, 31 * Self.day])
+            let time = FlowRetention.reference(after: 0, at: 32 * Self.day, isBegunAgain: false) { runs }
+            #expect(time == 3 * Self.day)
+        }
+    }
+
     // MARK: - What it waits for
 
     /// One old thing that is stored.
