@@ -227,7 +227,7 @@ The earlier run in this ticket, with only the five busy loops and before the cha
 
 ## 5. Cost
 
-CPU time and wakeups of the test process (`proc_pid_rusage` on itself), release build (`SIGHT_MEASURE=processes`, `ProcessCostTests`, five minutes per run). Two runs some hours apart, with other work running both times. Run B predates the macOS subtotal and includes passes timed in the pass (§3.1), rates for new processes (§3.4), and a third list of pids. About 940 to 970 processes were listed, 666 to 690 read.
+**Earlier runs A and B, before the macOS subtotal.** The release tests (`SIGHT_MEASURE=processes`, `ProcessCostTests`) measured the test process's CPU time and wakeups with `proc_pid_rusage` on itself. The two five-minute runs were some hours apart, with other work running both times. Run B includes passes timed in the pass (§3.1), rates for new processes (§3.4), and a third list of pids. About 940 to 970 processes were listed, 666 to 690 read.
 
 | What | CPU, run A | CPU, run B | Notes |
 |---|---|---|---|
@@ -244,28 +244,31 @@ CPU time and wakeups of the test process (`proc_pid_rusage` on itself), release 
 
 Package idle wakeups were 0.00 a second in every run. The two runs differ by more than the code between them: a spread-out pass costs what the Mac's state makes it cost, so treat the pair as a range.
 
-- **Against NFR-1.** With no list on screen, the sampler adds 0.016% to 0.024% of a core: about a twentieth of the budget for the whole app at the five-second rate (0.5%), and a fortieth of the one-second budget (1%). While a list is on screen it adds 0.27% to 0.38%. NFR-1 is set for an idle app; the figure while watched is stated here so the screens' tickets can weigh it, and `SamplingRule.processes` is the one place to change it.
+- **Against NFR-1.** In runs A and B the sampler used 0.016% to 0.024% of a core with no list on screen and 0.27% to 0.38% while watched. The budget for the whole idle app is 0.5% at the five-second rate and 1% at the one-second rate. `SamplingRule.processes` sets the sampler's intervals.
 - **One wakeup per pass**, on its own timer (§6).
-- **A pass spread out costs five to nine times one back to back.** Every pass in a run pays it, so the back-to-back figure is not the cost. The first design, which asked every process who it was before and after its counters, cost 9.6 ms a spread-out pass and 0.49% of a core watched (§3.1).
+- **In runs A and B a scheduled pass cost five to nine times as much as one in a tight loop.** The first design, which asked every process who it was before and after its counters, cost 9.6 ms a spread-out pass and 0.49% of a core watched (§3.1).
 - What is left is mostly `proc_pid_rusage` itself. Spread out, the `RUSAGE_INFO_V6` flavor took 4.4 ms for the person's processes against 2.9 ms for `RUSAGE_INFO_V2`, which has no energy; reading energy with a second, slower schedule was not worth the code.
 
-**M1-29, 31 December 2026.** These figures cover an earlier version that refreshed identities for a wider set of paths. The narrower rule in §3.5 has yet to be measured. The same release tests (`ProcessCostTests`, 120 seconds requested per sampler state) read 739 of 1,064 processes, 325 unreadable. The first pass took 5.705 ms CPU. Over 500 consecutive passes the mean was 2.346 ms CPU, with median wall time 2.279 ms and 90th percentile 2.555 ms. Building a snapshot from two passes took 0.882 ms CPU. A candidate costs four calls on each pass, three more than a cache hit.
+**M1-29, 31 December 2026.** Both release runs below requested 120 seconds per sampler state. A candidate costs four calls on each pass, three more than a cache hit.
 
-| State | Share of one core | Interrupt wakeups per second |
-|---|---|---|
-| Idle test process | 0.0003% | 0.02 |
-| Every 30 seconds | 0.0186% | 0.06 |
-| Every 2 seconds | 0.2907% | 0.48 |
+- **Earlier, wider set of paths.** The reader measured 739 of 1,064 processes, with 325 unreadable. The first pass took 5.705 ms CPU. Over 500 consecutive passes the mean was 2.346 ms CPU, with median wall time 2.279 ms and 90th percentile 2.555 ms. Building a snapshot from two passes took 0.882 ms CPU.
+- **Current rule (§3.5).** The one-minute load average at the start was 5.44. The reader measured 761 of 1,086 processes, with 325 unreadable and none exited. The first pass took 7.577 ms CPU. Over 500 consecutive passes the mean was 3.320 ms CPU. Wall time had a median of 3.348 ms, a 90th percentile of 11.482 ms and a maximum of 93.407 ms. Building a snapshot from two passes took 1.033 ms CPU.
 
-Package idle wakeups were 0.00 per second throughout. The scheduled shares fall within the earlier range, with different process counts and load. These runs measure the whole sampler and cannot isolate the extra calls' cost.
+| State | Share of one core, earlier rule | Share of one core, current rule | Interrupt wakeups per second, both runs |
+|---|---|---|---|
+| Idle test process | 0.0003% | 0.0002% | 0.02 |
+| Every 30 seconds | 0.0186% | 0.0312% | 0.06 |
+| Every 2 seconds | 0.2907% | 0.3845% | 0.48 |
+
+Package idle wakeups were 0.00 per second throughout. These figures measure the whole sampler. One run of the current rule under a different load establishes neither a gain nor a loss.
 
 ## 6. Sampling rule
 
 `SamplingRule.processes`: every **2 seconds** while someone looks at a list of processes, every **30 seconds** otherwise. The app says which with `setWatched(_:)`; which views count is the screens' decision (M1-10, M1-11). The app runs the sampler only while the main window or Glance is open ([views.md](../views.md) §11.6, §6.7): each holds it while open, the main window from the moment its System feed is made until the window closes and Glance from opening to closing, and the wiring counts them, so it starts when the first holds it and is cancelled when the last lets it go; with both closed it does not read at all (the M1-13 plan, and a lead's ruling on its review; Glance since M1-12's second part, a lead's ruling on its plan).
 
 - **Why read while nobody looks, with the window or Glance open.** A list shown again, as when the window comes back from the Dock or System is chosen again, or a dropdown is opened in Glance, then has its rates at once: the first pass after `setWatched(true)` follows the last background pass by at most 30 seconds, which is continuous, so CPU, disk and energy are known on showing (averaged over up to 30 seconds) instead of a pass later. A list shows a pass only while it is at most three intervals old (6 seconds), so it waits for that first pass rather than show the background one ([views.md](../views.md) §11.5). Glance starts the sampler as it opens, before any dropdown is chosen, for this reason: the claim that comes with a dropdown that lists processes wakes it into a pass with rates. The CPU, memory, disk and battery dropdowns do; the network's lists none, so while it shows the sampler stays at every 30 seconds.
-- **Why not while both are closed.** Only the main window's lists and Glance's dropdowns read processes today. Opening either with the other closed starts a new run, whose first pass has no rates (§3.1: rates span two passes), so for one pass CPU, disk and energy read "no reading" while memory is known; a dropdown chosen in the instant Glance opens can show that pass until the one its claim wakes. The background cost (§5) is not paid while both are closed. With Glance open on the strip or on the network dropdown it is the background cost, 0.016% to 0.024% of a core; while another dropdown shows, the cost while watched, 0.27% to 0.38% (§5; Glance's own figures are in [views.md](../views.md) §6.4).
-- **Why 30 seconds then.** A pass spread out costs several milliseconds of CPU (§5). At 10 seconds the background cost was 0.04% to 0.07% of a core, about a tenth of NFR-1's budget for the whole app at the five-second rate, for lists nobody is looking at; at 30 seconds it is 0.016% to 0.024%.
+- **Why not while both are closed.** Only the main window's lists and Glance's dropdowns read processes today. Opening either with the other closed starts a new run. Rates span two passes, so the first pass gives memory but no rates (§3.1). A dropdown chosen as Glance opens can show that pass until its claim wakes the sampler. With both closed there is no sampling cost. With Glance alone the strip and network dropdown use the 30-second interval and other dropdowns use the 2-second interval. The 31 December run of the current rule measured 0.0312% and 0.3845% of one core respectively (§5). Glance's own figures are in [views.md](../views.md) §6.4.
+- **Why 30 seconds then.** In earlier measurements, sampling every 10 seconds used 0.04% to 0.07% of a core for lists nobody was looking at. The earlier 30-second runs A and B used 0.016% to 0.024% (§5).
 - **Why not every second.** The lists rank; they do not chart. Two seconds is quick enough for a ranking to follow a change, at half the cost of one second.
 - **Holes.** A pass more than one and a half times the longer of the two intervals after the previous one (the Mac asleep, the process held up), or after a failed pass, has no rates. A change of attention wakes the schedule, so a list opened late in a long interval is read at once; it is not a hole.
 - The process sampler keeps its own timer, so it adds its own wakeups (§5) rather than sharing the vitals sampler's one-second grid. Putting it on that grid is a follow-up for the sampler framework, not this ticket.
