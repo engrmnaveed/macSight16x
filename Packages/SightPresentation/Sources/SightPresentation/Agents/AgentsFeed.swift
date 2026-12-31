@@ -15,14 +15,9 @@ import SightUI
 /// who runs (`DaySoonAgain`). Hidden, it reads and words nothing and keeps the page it had; closed (`close()`), it
 /// publishes nothing more.
 ///
-/// **What it publishes.** Each read runs off the main actor (`AgentsWording`) and waits for no other. Asking for one
-/// tells the read that is out to stop, as hiding and closing do, and only the last one asked for is published, and only
-/// while the list can still be seen (`DayReads`): whatever a dropped one gives back, and whenever, changes nothing. One
-/// dropped before its source was asked never asks it. A page equal to the one shown is not published again.
-///
-/// **What no source can do** is hold up the page. A read has `readLimit` to answer in. After that it is told to stop
-/// and dropped, and the page says that it could not be read, until the next read: a minute later, or when the list is
-/// shown again, which begins with no page. So it does where the source says that it could not read.
+/// `AgentsWording` reads off the main actor. Only the last request while visible can publish a changed page.
+/// `DayReads` drops superseded reads and those past `readLimit`. A timeout shows the read error until the
+/// next read or until the list reopens.
 ///
 /// **When the day begins again** (`dayBeganAgain()`), at an erase and at midnight, the page goes at once, whether the
 /// list can be seen or not, and nothing asked for before then is ever shown. A read finds out by itself that the date
@@ -160,6 +155,13 @@ public final class AgentsFeed {
         self.connectivity = connectivity
         self.now = now
         page = source == nil ? .unavailable(AgentsUnavailable(.notVisibleYet)) : nil
+        source?.wording.source.browsers?.watch(self) { feed in
+            feed.visit?.clear()
+            feed.source?.reads.beginAgain()
+            feed.publish(nil)
+            feed.refresh()
+            return Task {}
+        }
     }
 
     /// Waits as long as a read may take, on a clock that stands still while the Mac sleeps. Glance's agents, which read

@@ -85,7 +85,7 @@ actor ActorsKeeper: DayKeeping {
         sessions = told.sessions
         coverage = told.coverage
         ledger?.hasUnreadable = told.unreadable > 0
-        ledger?.apply(told.inputs.inputs, treatedAsBrowsers: told.sessions.browsers)
+        ledger?.apply(told.inputs.inputs, treatedAsBrowsers: source.browsers.ids)
     }
 
     func letGo() {
@@ -141,8 +141,10 @@ actor ActorsKeeper: DayKeeping {
         guard let standing = await catchUp(at: moment), let ledger else { return nil }
         let (sessions, coverage) = (sessions, coverage)
         let goingOn = await running.now(in: sessions)
+        var current = ledger
+        current.apply([], treatedAsBrowsers: source.browsers.ids)
         return Now(
-            ledger: ledger.withProcesses(readThrough: goingOn.observedThrough),
+            ledger: current.withProcesses(readThrough: goingOn.observedThrough),
             sessions: sessions,
             coverage: coverage,
             closed: standing.closed,

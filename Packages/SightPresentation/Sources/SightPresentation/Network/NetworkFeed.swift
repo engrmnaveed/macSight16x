@@ -44,7 +44,15 @@ public final class NetworkFeed {
 
     /// What the Network section shows: `nil` before the first page, `.unavailable` with no source, while the source has
     /// no past connections to give and after a read that did not answer, and else the day (`NetworkPage`).
-    public private(set) var page: NetworkPage?
+    private var shown: NetworkPage?
+    @ObservationIgnored private var masked: Set<SessionID> = []
+    public var page: NetworkPage? {
+        if case .list = shown, let source, !source.keeper.source.browsers.ids.isSubset(of: masked) {
+            return nil
+        }
+        return shown
+    }
+
     @ObservationIgnored private var recording: RecordingNotice?
 
     public func recordingChanged(_ notice: RecordingNotice?) {
@@ -173,7 +181,14 @@ public final class NetworkFeed {
         self.loading = loading
         self.connectivity = connectivity
         self.now = now
-        page = source == nil ? .unavailable(NetworkUnavailable(.notVisibleYet)) : nil
+        shown = source == nil ? .unavailable(NetworkUnavailable(.notVisibleYet)) : nil
+        source?.keeper.source.browsers.watch(self) { feed in
+            if feed.page == nil {
+                feed.publish(nil)
+            }
+            let keeper = feed.keeper
+            return Task { await keeper?.withdraw() }
+        }
     }
 
     /// Whether Network can be seen (`SystemPresence.canBeSeen(_:)`). Coming into sight reads once, from no page when
@@ -187,7 +202,7 @@ public final class NetworkFeed {
         }
         if hasGivenUp, !isClosed {
             hasGivenUp = false
-            page = nil
+            self.shown = nil
         }
         read()
     }
@@ -268,6 +283,10 @@ public final class NetworkFeed {
     /// Publishes a page the keeper made, unless it was made for the other choice or before the one shown.
     func show(_ made: LedgerKeeper.Read) {
         guard made.isOpen == isOpen, made.number > lastShown else { return }
+        if case .list = made.page, source?.keeper.source.browsers.ids.isSubset(of: made.browsers) == false {
+            return
+        }
+        masked = made.browsers
         lastShown = made.number
         publish(made.page)
     }
@@ -377,8 +396,8 @@ private extension NetworkFeed {
     func publish(_ new: NetworkPage?) {
         let fallback = recording.map { NetworkPage.unavailable(NetworkUnavailable(title: $0.title, detail: $0.detail)) }
         let new = hasGivenUp ? fallback ?? new : new ?? fallback
-        if new != page {
-            page = new
+        if new != shown {
+            shown = new
             published += 1
         }
     }

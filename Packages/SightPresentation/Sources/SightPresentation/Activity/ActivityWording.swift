@@ -75,7 +75,7 @@ actor ActivityWording: DayKeeping {
         didSet {
             if oldValue?.browsers != book?.browsers || oldValue?.start != book?.start {
                 validity.invalidate()
-                validity = PageValidity()
+                validity = PageValidity(source.browsers, book?.browsers.sessions ?? [])
             }
         }
     }
@@ -83,8 +83,16 @@ actor ActivityWording: DayKeeping {
     /// The main actor checks this after wording, including a page reworded from an earlier read.
     final class PageValidity: Sendable {
         private let current = Mutex(true)
+        private let day: BrowserSessions?
+        private let masked: Set<SessionID>
+
+        init(_ day: BrowserSessions? = nil, _ masked: Set<SessionID> = []) {
+            self.day = day
+            self.masked = masked
+        }
+
         var isCurrent: Bool {
-            current.withLock { $0 }
+            current.withLock { $0 } && day?.ids.isSubset(of: masked) != false
         }
 
         func invalidate() {

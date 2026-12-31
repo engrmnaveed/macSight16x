@@ -128,6 +128,6 @@ extension DaySource {
                 throw CancellationError()
             }
             return told
-        }, state: state)
+        }, state: state).sharing(browsers)
     }
 }

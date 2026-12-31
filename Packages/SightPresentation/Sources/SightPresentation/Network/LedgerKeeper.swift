@@ -46,6 +46,7 @@ actor LedgerKeeper: DayKeeping {
 
     /// One page of the day, and what the feed goes by when it publishes it.
     struct Read: Sendable {
+        var browsers: Set<SessionID> = []
         let page: NetworkPage
         /// Whether it is the page after "Show all".
         let isOpen: Bool
@@ -104,10 +105,16 @@ actor LedgerKeeper: DayKeeping {
         ledger = DestinationLedger(start: book.start)
     }
 
-    func needsReplay(_ told: DayTelling) -> Bool {
-        guard !told.sessions.browsers.isSubset(of: browsers) else { return false }
+    func withdraw() {
+        if !source.browsers.ids.isSubset(of: browsers) {
+            letGo()
+        }
+    }
+
+    func needsReplay(_: DayTelling) -> Bool {
+        guard !source.browsers.ids.isSubset(of: browsers) else { return false }
         // Ended connections are already summed by place. Drop the sums before asking again.
-        let all = browsers.union(told.sessions.browsers)
+        let all = source.browsers.ids
         letGo()
         browsers = all
         return true
@@ -115,7 +122,7 @@ actor LedgerKeeper: DayKeeping {
 
     func apply(_ told: DayTelling) {
         sessions = told.sessions
-        browsers.formUnion(told.sessions.browsers)
+        browsers.formUnion(source.browsers.ids)
         ledger?.hasUnreadable = told.unreadable > 0
         ledger?.apply(told.hidingPlaces(of: browsers))
     }
@@ -140,7 +147,7 @@ actor LedgerKeeper: DayKeeping {
         guard let day = ledger?.day(at: standing.moment, recordingHeld: recording != nil) else { return nil }
         let made = words.card(of: day, agentsInside: agentsInside, isOpen: isOpen, context: context)
         return Read(
-            page: NetworkPage(
+            browsers: browsers, page: NetworkPage(
                 day: LedgerSummary(
                     day,
                     source: standing.existence,

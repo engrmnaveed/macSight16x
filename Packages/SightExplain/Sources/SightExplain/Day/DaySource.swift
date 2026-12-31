@@ -11,6 +11,14 @@ public struct DaySource: Sendable {
     /// What the sources of this build can know of a connection, for a page to lay itself out before its first read.
     public let coverage: DayCoverage
     public private(set) var stored: StoredDays?
+    public private(set) var browsers = BrowserSessions()
+
+    /// Separate cursors over the same day use the same browser classifications.
+    public func sharing(_ browsers: BrowserSessions) -> Self {
+        var copy = self
+        copy.browsers = browsers
+        return copy
+    }
 
     private let telling: @Sendable (LedgerPosition?, Date) async throws -> DayTelling
     private let observer: @Sendable () async -> ObserverState
@@ -38,7 +46,10 @@ public struct DaySource: Sendable {
     /// What the day has gained since a position, as it stood at a moment. While the answer's inputs have more
     /// (`LedgerInputs.hasMore`), the page asks again at once and shows nothing yet.
     public func tell(from position: LedgerPosition?, at moment: Date) async throws -> DayTelling {
-        try await telling(position, moment)
+        let day = browsers.day
+        let answer = try await telling(position, moment)
+        await browsers.include(answer.sessions.browsers, of: day)
+        return answer
     }
 
     /// What the source of connections is doing now.

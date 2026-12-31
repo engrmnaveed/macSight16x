@@ -32,6 +32,8 @@ extension ActivityWording {
     ) async -> NowActivity {
         do throws(DayNotTold) {
             guard begin(day) else { throw DayNotTold(notice: .notRead) }
+            await self.source.browsers.include(agents.browsers)
+            guard day == self.day else { throw DayNotTold(notice: .notRead) }
             let standing = try await stand(at: moment, context.formatter)
             if let lastLook, allowance?.look != lastLook || (budget != nil && allowance?.budget !== budget) {
                 allowance = (lastLook, budget ?? LookBudget())
@@ -119,7 +121,7 @@ extension ActivityWording {
         guard var browsers = book?.browsers else { throw DayNotTold(notice: .notRead) }
         let day = day
         let keeper = sinceLook ?? ActivitySinceLook(
-            look, source: source, context: context, budget: budget
+            look, source: source.sharing(self.source.browsers), context: context, budget: budget
         )
         sinceLook = keeper
         let first = browsers
