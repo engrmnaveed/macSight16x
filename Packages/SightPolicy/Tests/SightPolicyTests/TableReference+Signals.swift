@@ -50,22 +50,31 @@ extension TableReference {
         }
     }
 
-    /// A class of the knowledge base, as text or bits.
-    private struct Class {
+    /// Signals compare plain text and prefix bits. Carve-outs ask about hosts and address ranges.
+    struct Class {
         let service: TableService
         let domain: String?
+        let host: HostName?
         let isShared: Bool
         let block: TableBlock?
-    }
+        let range: AddressRange?
 
-    private var readClasses: [Class] {
-        table.classes.map { item in
-            let service = table.services[Int(item.service)]
-            return switch item.pattern {
+        init(_ item: TableClass, in table: DecisionTable) {
+            service = table.services[Int(item.service)]
+            switch item.pattern {
             case let .name(place, shared):
-                Class(service: service, domain: CompileCase.text(table, place), isShared: shared, block: nil)
-            case let .block(block):
-                Class(service: service, domain: nil, isShared: false, block: block)
+                let text = CompileCase.text(table, place)
+                domain = text
+                host = try! DomainName(text).host
+                isShared = shared
+                block = nil
+                range = nil
+            case let .block(prefix):
+                domain = nil
+                host = nil
+                isShared = false
+                block = prefix
+                range = TableReference.range(prefix)
             }
         }
     }

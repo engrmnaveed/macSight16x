@@ -52,9 +52,10 @@ struct FlowSignalsPropertyTests {
         for seed in FuzzRun(defaultCount: 400).seeds {
             var random = TableRandom(seed: seed ^ 0x5167_AA15)
             let table = try Self.table(seed, &random)
+            let reference = TableReference(table)
             Self.eachFlow(of: PolicyEvaluator(table), &random) { evaluator, flow, facts, _ in
                 let signals = evaluator.signals(for: flow, facts: facts)
-                let plain = TableReference(table).signals(for: flow, facts: facts)
+                let plain = reference.signals(for: flow, facts: facts)
                 #expect(signals == plain, "seed \(seed): \(flow)")
                 for kind in signals.kinds {
                     met[kind, default: 0] += 1

@@ -31,18 +31,16 @@ extension TableReference {
     }
 
     private func longestDomain(over name: HostName) -> ClassDomain? {
-        table.classes.compactMap { item in
-            guard case let .name(place, shared) = item.pattern else { return nil }
-            let domain = Self.domain(table, place).host
-            guard name.isWithin(domain) else { return nil }
-            return ClassDomain(name: domain, service: table.services[Int(item.service)], isShared: shared)
+        readClasses.compactMap { item in
+            guard let domain = item.host, name.isWithin(domain) else { return nil }
+            return ClassDomain(name: domain, service: item.service, isShared: item.isShared)
         }.max { $0.name.labelCount < $1.name.labelCount }
     }
 
     private func longestBlock(holding address: PolicyAddress) -> TableService? {
-        table.classes.compactMap { item -> (length: UInt8, service: TableService)? in
-            guard case let .block(block) = item.pattern, Self.range(block).contains(address) else { return nil }
-            return (block.length, table.services[Int(item.service)])
+        readClasses.compactMap { item -> (length: UInt8, service: TableService)? in
+            guard let block = item.block, item.range?.contains(address) == true else { return nil }
+            return (block.length, item.service)
         }.max { $0.length < $1.length }?.service
     }
 }

@@ -31,10 +31,14 @@ struct TableReference {
 
     let scopeLists: [[[Entry]]]
     let ruleEntries: [[Entry]]
+    let readClasses: [Class]
+    let heldGrants: [Grant]
 
     init(_ table: DecisionTable, carvesOut: Bool = true) {
         self.table = table
         self.carvesOut = carvesOut
+        readClasses = table.classes.map { Class($0, in: table) }
+        heldGrants = Self.grants(table)
         let lists = TableDecoding.lists(
             scopes: table.scopes,
             rules: table.rules,
@@ -86,6 +90,27 @@ struct TableReference {
 
     static func range(_ block: TableBlock) -> AddressRange {
         try! AddressRange(prefix: block.prefix.internetAddress, length: block.length)
+    }
+
+    private static func grants(_ table: DecisionTable) -> [Grant] {
+        table.grants.map { grant in
+            let subject: Grant.Subject = switch grant.subject {
+            case let .session(root): try! .session(root: Self.root(table, root))
+            case let .actor(place): .actor(Self.actor(table, place))
+            }
+            let destination: Grant.Destination = switch grant.destination {
+            case let .host(place): .host(Self.domain(table, place))
+            case let .address(address): .address(address.internetAddress)
+            }
+            return try! Grant(
+                id: GrantID(rawValue: grant.id),
+                subject: subject,
+                destination: destination,
+                kind: grant.kind,
+                issued: grant.issued,
+                expires: grant.expires
+            )
+        }
     }
 
     private static func entries(_ list: TableDecoding.ListEntries, _ table: DecisionTable) -> [Entry] {
