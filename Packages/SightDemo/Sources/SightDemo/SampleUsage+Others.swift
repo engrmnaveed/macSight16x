@@ -11,7 +11,7 @@ extension SampleUsage {
     /// The CPU of these is written as cores, not shares of the Mac: they use 0.08 of the 2.76 cores the Mac's 23% comes
     /// to, less than any of the table's five, and Slack's 0.12 is the most one of them may have.
     private static let written: [SampleApp] = [
-        SampleApp("Safari", in: "/Applications/Safari.app", [
+        SampleApp(in: "/Applications/Safari.app", [
             SampleUse(902, "Safari", "Contents/MacOS/Safari", [0.0060, 120_000_000, 1_200_000, 200_000, 0.08]),
             SampleUse(903, "Safari Networking", "Contents/MacOS/com.apple.WebKit.Networking", [
                 0.0030, 40_000_000, 500_000, 100_000, 0.04,
@@ -23,20 +23,20 @@ extension SampleUsage {
                 0.0010, 20_000_000, 0, 100_000, 0.00,
             ]),
         ]),
-        SampleApp("Mail", in: "/Applications/Mail.app", [
+        SampleApp(in: "/Applications/Mail.app", [
             SampleUse(921, "Mail", "Contents/MacOS/Mail", [0.0030, 130_000_000, 30000, 10000, 0.02]),
             SampleUse(922, "MailHelper", "Contents/XPCServices/MailHelper.xpc/Contents/MacOS/MailHelper", [
                 0.0010, 40_000_000, 20000, 10000, 0.01,
             ]),
         ]),
-        SampleApp("Spotify", in: "/Applications/Spotify.app", [
+        SampleApp(in: "/Applications/Spotify.app", [
             SampleUse(930, "Spotify", "Contents/MacOS/Spotify", [0.0090, 60_000_000, 20000, 10000, 0.08]),
             SampleUse(931, "Spotify Helper (Renderer)", Self.spotifyHelper, [0.0050, 50_000_000, 10000, 0, 0.06]),
             SampleUse(932, "Spotify Helper (GPU)", Self.spotifyHelper, [0.0020, 20_000_000, 10000, 0, 0.03]),
             SampleUse(933, "Spotify Helper", Self.spotifyHelper, [0.0010, 10_000_000, 5000, 5000, 0.02]),
             SampleUse(934, "Spotify Helper", Self.spotifyHelper, [0.0010, 10_000_000, 5000, 5000, 0.01]),
         ]),
-        SampleApp("Terminal", in: "/System/Applications/Utilities/Terminal.app", [
+        SampleApp(in: "/System/Applications/Utilities/Terminal.app", [
             SampleUse(611, "Terminal", "Contents/MacOS/Terminal", [0.0030, 60_000_000, 10000, 10000, 0.02]),
         ]),
         SampleApp(lone: SampleUse(45120, "codex", "/usr/local/bin/codex", [0.0002, 120_000_000, 0, 0, 0.01])),
@@ -62,11 +62,7 @@ extension SampleUsage {
 
     static let others: [SampleApp] = {
         let named = written.map { row in
-            SampleApp(
-                name: row.name,
-                bundle: row.bundle,
-                processes: row.processes.map { $0.withShare($0.share / cores) }
-            )
+            SampleApp(processes: row.processes.map { $0.withShare($0.share / cores) })
         }
         // What the totals leave goes equally to the fillers: of CPU, of memory (the guide's 9.8 GB of app memory less
         // the rest of the rows), and of power.
@@ -75,7 +71,7 @@ extension SampleUsage {
         let memory = wholeParts(appMemory - topFiveMemory - used.reduce(0) { $0 + $1.memory }, fillers.count)
         let power = parts(1.60 - used.reduce(0) { $0 + $1.power }, fillers.count)
         let apps = fillers.enumerated().map { index, name in
-            SampleApp(name, in: "/Applications/\(name).app", [
+            SampleApp(in: "/Applications/\(name).app", [
                 SampleUse(
                     Int32(2000 + index),
                     name,

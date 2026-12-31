@@ -1,8 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 
-import SightCore
 @testable import SightDemo
-import SightVitals
 import Testing
 
 /// How the sample tables' rows are read: the order of a row's figures, and the mistakes that cannot pass unseen.
@@ -35,19 +33,14 @@ struct SampleUseTests {
         #expect(moved.write == use.write && moved.power == use.power && moved.path == use.path)
     }
 
-    @Test func `an app is its bundle, and a tool outside any app is a row of its own`() {
+    @Test func `paths in a sample app include the bundle, and a tool keeps its whole path`() {
         let app = SampleApp(
-            "Tool",
             in: "/Applications/Tool.app",
             [SampleUse(7, "tool", "Contents/MacOS/tool", [0, 0, 0, 0, 0])]
         )
-        #expect(app.appBundle == AppBundle(
-            path: ObservedString("/Applications/Tool.app"),
-            name: ObservedString("Tool")
-        ))
         #expect(app.processes.first?.path == "/Applications/Tool.app/Contents/MacOS/tool")
         let lone = SampleApp(lone: SampleUse(8, "tool", "/usr/bin/tool", [0, 0, 0, 0, 0]))
-        #expect(lone.appBundle == nil && lone.name == "tool" && lone.processes.count == 1)
+        #expect(lone.processes.map(\.path) == ["/usr/bin/tool"])
     }
 
     @Test func `parts add up to their total, and whole parts are whole`() {

@@ -17,10 +17,7 @@ import SightVitals
 /// - **Names, paths and process numbers are made up.** The pids of the sample day's processes (`SampleDay`) are the
 ///   scenario's, and so are their start times; the rest are invented. Paths are the standard places of an app, a tool
 ///   or a system service, and name no account and no folder of any Mac.
-/// - **"macOS" is the frames' row, not a bundle.** A live snapshot groups processes by app bundle or one by one, so
-///   its system services would each be a row of their own; the frames draw one row for them, and the sample has one,
-///   made of 212 processes in a bundle that is made up ("/System/Library", named macOS). Nothing in the live product
-///   makes it.
+/// - The 212 services under macOS are grouped from their paths, as in a live pass.
 /// - **A table row is a process**: its pid, its name, its path (relative to its bundle for an app's), and its
 ///   figures in the order `SampleUse` says.
 /// - Nothing here is read from a Mac.

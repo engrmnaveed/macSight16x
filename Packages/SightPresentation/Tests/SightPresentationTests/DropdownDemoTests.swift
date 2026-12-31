@@ -105,6 +105,9 @@ struct DropdownDemoTests {
         #expect(list.measure == .cpu)
         #expect(list.rows.map { SystemDemoTests.name($0.name) } == ["Claude Code", "Xcode", "Cursor", "macOS", "Slack"])
         #expect(list.rows.allSatisfy { $0.members.count <= ProcessList.maximumMembers })
+        let services = try #require(list.rows.first { $0.id == .macOS })
+        #expect(services.members.map(\.id.pid) == [101, 102, 103, 104])
+        #expect(services.moreMembers == 208 && services.canOpen)
         #expect(list.scope == .yourProcesses)
         #expect(list.notReadable == 214)
         #expect(list.notInList != nil)
@@ -136,6 +139,9 @@ struct DropdownDemoTests {
         }
         #expect(list.measure == .memory)
         #expect(list.rows.prefix(3).map { SystemDemoTests.name($0.name) } == ["Xcode", "macOS", "Claude Code"])
+        let services = try #require(list.rows.first { $0.id == .macOS })
+        #expect(services.members.map(\.id.pid) == [101, 105, 104, 102])
+        #expect(services.moreMembers == 208)
         #expect(list.notInList == nil)
         await Self.end(shown)
     }

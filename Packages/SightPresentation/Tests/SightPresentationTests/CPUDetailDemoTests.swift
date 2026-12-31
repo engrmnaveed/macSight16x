@@ -72,6 +72,8 @@ struct CPUDetailDemoTests {
             "Slack",
         ])
         #expect(table.moreApps == 33)
+        #expect(table.rows.firstIndex { $0.id == .macOS } == 3)
+        #expect(table.rows.first { $0.id == .macOS }?.moreMembers == 208)
         await shown.wiring.stop(within: .seconds(5))
     }
 
