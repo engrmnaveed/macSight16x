@@ -22,7 +22,14 @@ import Testing
 ///         --package-path Packages/SightSampling --filter ForkWatchLoadTests
 ///
 /// `SIGHT_MEASURE_RUNS` sets how many times each load runs (3), `SIGHT_MEASURE_LOADS` which loads (by number, from 1,
-/// separated by commas; all by default). The figures in docs/engineering/architecture.md §16.9 come from here.
+/// separated by commas; all but the last by default). The figures in docs/engineering/architecture.md §16.9 come from
+/// here.
+///
+/// The last load, 8, is an agent's ordinary work and not a flood: `traffic-lab pace`'s, two commands a second, each a
+/// `curl` whose connection a listener of the test's own on 127.0.0.1 holds 180 ms. It takes ten minutes without the
+/// watch and ten with it (`SIGHT_MEASURE_SECONDS`, 600), so it runs only when named, and it alone has bounds, for a
+/// quiet Mac: the watch adds at most 1% of a core over the whole run, 2% in the worst ten seconds and 10% in the worst
+/// second.
 @Suite(.serialized, .tags(.live))
 struct ForkWatchLoadTests {
     /// One load: what the shell runs once told to go, and whether it runs long enough to judge the worst ten seconds.
@@ -30,7 +37,13 @@ struct ForkWatchLoadTests {
         var name: String
         var script: String
         var isEndless = false
+        /// Whether the test hands the shell its commands while it runs, at a steady pace.
+        var isPaced = false
     }
+
+    /// The time between two commands of the paced load, and how long the connection of each is held.
+    static let apart: Duration = .milliseconds(500)
+    static let hold: Duration = .milliseconds(180)
 
     static let loads: [Load] = [
         Load(
@@ -65,6 +78,13 @@ struct ForkWatchLoadTests {
             script: "i=0; while [ $i -lt 12000 ]; do /usr/bin/true; i=$((i+1)); done",
             isEndless: true
         ),
+        Load(
+            name: "pace: two commands a second, each connection held 180 ms",
+            script: "while read -r url; do \(ForkWatchMeasureTests.curl) -q -s -o /dev/null -m 20 \"$url\" </dev/null; "
+                + "done",
+            isEndless: true,
+            isPaced: true
+        ),
     ]
 
     /// What one run gave.
@@ -77,12 +97,14 @@ struct ForkWatchLoadTests {
         var events = 0
         var children = 0
         var firstReadMilliseconds: [Double] = []
+        var loadAverage: Double = 0
     }
 
-    @Test(.enabled(if: Measure.asked == "forkwatch-load"), .timeLimit(.minutes(60)))
+    @Test(.enabled(if: Measure.asked == "forkwatch-load"), .timeLimit(.minutes(90)))
     func `what the fork watch costs when its focus starts children in bulk`() async throws {
         let runs = Measure.setting("SIGHT_MEASURE_RUNS", default: 3)
-        let chosen = ForkWatchMeasureTests.list("SIGHT_MEASURE_LOADS", default: Array(1 ... Self.loads.count))
+        let floods = Self.loads.indices.filter { !Self.loads[$0].isPaced }.map { $0 + 1 }
+        let chosen = ForkWatchMeasureTests.list("SIGHT_MEASURE_LOADS", default: floods)
         for number in chosen where Self.loads.indices.contains(number - 1) {
             let load = Self.loads[number - 1]
             for run in 1 ... runs {
@@ -122,9 +144,13 @@ struct ForkWatchLoadTests {
         }.max() ?? 0
         print(String(
             format: "forkwatch-load: %d, run %d: added in the worst second %.1f%% of a core, in the worst ten seconds "
-                + "%.2f%% (over %d seconds)",
-            number, run, worstSecond * 100, worstTen * 100, seconds
+                + "%.2f%% (over %d seconds); the load average at the end %.1f without the watch, %.1f with it",
+            number, run, worstSecond * 100, worstTen * 100, seconds, without.loadAverage, with.loadAverage
         ))
+        guard load.isPaced else { return }
+        #expect(added / max(with.wall, 0.001) <= 0.01, "the bound, on a quiet Mac: 1% of a core over the whole run")
+        #expect(worstTen <= 0.02, "the bound, on a quiet Mac: 2% of a core in the worst ten seconds")
+        #expect(worstSecond <= 0.1, "the bound, on a quiet Mac: 10% of a core in the worst second")
     }
 
     /// One run of a load: the provider over the shell, the shell told to go, and the CPU sampled each second until it
@@ -133,6 +159,12 @@ struct ForkWatchLoadTests {
         let shell = try ChildProcess("/bin/sh", ["-c", "read x; " + load.script + "; read y"])
         defer { shell.stop() }
         try await Task.sleep(for: .milliseconds(100))
+        let listener = load.isPaced ? try HoldingListener(hold: hold) : nil
+        defer { listener?.stop() }
+        let commands = listener.map { listener in
+            let count = Int(.seconds(Measure.setting("SIGHT_MEASURE_SECONDS", default: 600)) / apart)
+            return (count: count, url: "http://127.0.0.1:\(listener.port)/")
+        }
         let tally = ReadTally()
         let collector = Collector(remote: Endpoint(address: .ipv4(127, 0, 0, 1), port: 9))
         let (provider, shellKey) = try await start(
@@ -145,9 +177,11 @@ struct ForkWatchLoadTests {
         let before = Usage.now()
         let started = ContinuousClock.now
         shell.send("go")
-        let samples = try await sampleUntilDone(shell, from: before.cpu, started: started)
+        let samples = try await sampleUntilDone(shell, from: before.cpu, started: started, handing: commands)
         let after = Usage.now()
+        #expect(listener?.accepted == commands?.count, "every command connected")
         var outcome = Outcome()
+        outcome.loadAverage = ForkWatchLateTests.load
         outcome.cpu = after.cpu - before.cpu
         outcome.wall = (ContinuousClock.now - started).seconds
         outcome.perSecond = samples
@@ -164,15 +198,27 @@ struct ForkWatchLoadTests {
 
     /// The CPU the test process took in each second from `started`, until the shell has had no children for a second
     /// and a half (the last are polled up to a second after they were found), or two minutes have passed.
-    static func sampleUntilDone(_ shell: ChildProcess, from cpu: Double, started: ContinuousClock.Instant) async throws
-        -> [Double]
-    {
+    ///
+    /// With commands, the shell is handed so many meanwhile, one for each `apart`, and has two minutes more than they
+    /// take. A turn of the loop hands one over up to 50 ms late, so they begin at every moment between two looks.
+    static func sampleUntilDone(
+        _ shell: ChildProcess,
+        from cpu: Double,
+        started: ContinuousClock.Instant,
+        handing commands: (count: Int, url: String)? = nil
+    ) async throws -> [Double] {
         var samples: [Double] = []
         var last = cpu
         var nextSample = started + .seconds(1)
         var idleSince: ContinuousClock.Instant?
-        while ContinuousClock.now < started + .seconds(120) {
+        var handed = 0
+        let count = commands?.count ?? 0
+        while ContinuousClock.now < started + apart * count + .seconds(120) {
             try await Task.sleep(for: .milliseconds(50))
+            if let commands, handed < count, ContinuousClock.now >= started + apart * handed {
+                shell.send(commands.url)
+                handed += 1
+            }
             if ContinuousClock.now >= nextSample {
                 let now = Usage.now().cpu
                 samples.append(now - last)
