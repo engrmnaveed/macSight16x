@@ -82,7 +82,7 @@ struct ActorsKeeperTests {
         let engine = try MadeEngine(KeptDay.word([5]))
         let reader = AgentsReader(
             source: .notOpened(
-                browsers: .sampleDay,
+                browsers: BrowserSessions(),
                 sources: [.sampling], names: { .made }, dayStart: { _ in Clock.start },
                 state: { ObserverState(.observing, since: nil, processesNotRead: .known(0)) }
             ),
@@ -114,7 +114,7 @@ struct ActorsKeeperTests {
     /// The reader of a Mac whose store did not open and where nobody runs.
     private func unopened(names: DayNames) throws -> AgentsReader {
         let source = DaySource.notOpened(
-            browsers: .sampleDay,
+            browsers: BrowserSessions(),
             sources: [.sampling], names: { names }, dayStart: { _ in Clock.start },
             state: { ObserverState(.observing, since: nil, processesNotRead: .known(0)) }
         )
