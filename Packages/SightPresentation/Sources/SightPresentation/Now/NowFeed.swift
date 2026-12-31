@@ -58,6 +58,7 @@ public final class NowFeed {
     /// The heading of the kind of day that was read last, which the rows that load have too.
     @ObservationIgnored private(set) var heading: NowActorsHeading
     @ObservationIgnored var told: Told
+    @ObservationIgnored var answered: Answer?
     /// The numbers of the rows of the read published last.
     @ObservationIgnored var identities = AgentsIdentities()
 
@@ -195,6 +196,7 @@ public extension NowFeed {
 
     /// After forgetting the four stored sources and the shared reader, reset all pages in the same turn.
     func dayBeganAgain() {
+        answered = nil
         lastLook.forget()
         identities.endRead()
         reads.dayBeganAgain()
@@ -254,6 +256,7 @@ extension NowFeed {
 
     private func hide() {
         shownAt = nil
+        answered = nil
         generation += 1
         turns?.cancel()
         turns = nil
