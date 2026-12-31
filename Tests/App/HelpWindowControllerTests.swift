@@ -6,7 +6,7 @@ import SightPresentation
 import SwiftUI
 import Testing
 
-/// How the help opens (docs/engineering/views.md §21.3): by the Help menu's item and its key, one window at a time.
+/// How the help opens (docs/engineering/views.md §21.3): from either menu, one window at a time.
 ///
 /// The item is the app's own, in a menu that is in no menu bar. The window is made as the app makes it and never shown:
 /// a test notes that it would be put in front.
@@ -23,10 +23,13 @@ struct HelpWindowControllerTests {
 
     private let notes = Notes()
     private let windows: OpenWindows
+    private let controller: HelpWindowController
     private let menu: NSMenu
 
     /// A copy that asks for updates, so that its help has the button for the download page.
     init() {
+        // Even when these tests run alone, the menus need an application to send their actions.
+        _ = NSApplication.shared
         let notes = notes
         let windows = OpenWindows { notes.policies.append($0) }
         let controller = HelpWindowController(
@@ -35,6 +38,7 @@ struct HelpWindowControllerTests {
             putInFront: { notes.putInFront.append($0) }
         )
         self.windows = windows
+        self.controller = controller
         menu = NSHostingMenu(rootView: HelpMenuItem { controller.show() })
         menu.update()
     }
@@ -75,6 +79,60 @@ struct HelpWindowControllerTests {
             #expect(try menu.performKeyEquivalent(with: PressedKey("?", code: 44).event(held: held)))
             #expect(notes.putInFront.count == before + 1)
         }
+    }
+
+    // MARK: The menu bar item's menu, on an item in no status bar
+
+    /// A menu that never opens has to ask its delegate for the update line itself.
+    private func prepare(_ menu: NSMenu) {
+        menu.delegate?.menuNeedsUpdate?(menu)
+        menu.update()
+    }
+
+    private func lines(_ menu: NSMenu) -> [String?] {
+        prepare(menu)
+        return menu.items.filter { !$0.isHidden }.map { $0.isSeparatorItem ? nil : $0.title }
+    }
+
+    @Test func `the help stays just before the separator as the update line comes and goes`() throws {
+        let item = StatusItemController(showsDemoData: false, statusItem: NSStatusItem())
+        item.updates = try .played(by: PlayedUpdater(), showWindow: {})
+        let first: [String?] = [StatusItemText.openApp, StatusItemText.openSettings]
+        let last = [HelpPages.title, nil, StatusItemText.quit]
+        #expect(lines(item.menu) == first + last)
+        item.updates?.handle(.told)
+        #expect(lines(item.menu) == first + [UpdateText.checkForUpdates] + last)
+        item.updates = nil
+        #expect(lines(item.menu) == first + last)
+    }
+
+    @Test func `demo mode has its notice and Help below the update line`() throws {
+        let item = StatusItemController(showsDemoData: true, statusItem: NSStatusItem())
+        item.updates = try .knowingOfANewerVersion()
+        let update = try #require(item.updates?.model.menuLine?.text)
+        #expect(lines(item.menu) == [
+            StatusItemText.demoModeNotice, nil, StatusItemText.openApp, StatusItemText.openSettings,
+            update, HelpPages.title, nil, StatusItemText.quit,
+        ])
+    }
+
+    @Test(arguments: [false, true])
+    func `choosing Help twice brings the same window forward from either menu`(demo: Bool) throws {
+        let item = StatusItemController(showsDemoData: demo, statusItem: NSStatusItem())
+        item.onOpenHelp = { controller.show() }
+        if demo {
+            item.updates = try .knowingOfANewerVersion()
+        }
+        prepare(item.menu)
+        let index = try #require(item.menu.items.firstIndex { $0.title == HelpPages.title })
+        let help = item.menu.items[index]
+        #expect(help.isEnabled && !help.isHidden)
+        item.menu.performActionForItem(at: index)
+        #expect(notes.putInFront.count == 1)
+        let first = try #require(notes.putInFront.first)
+        item.menu.performActionForItem(at: index)
+        #expect(notes.putInFront.count == 2 && notes.putInFront.last === first)
+        #expect(try choose() === first)
     }
 
     // MARK: One window

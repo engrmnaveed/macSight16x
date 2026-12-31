@@ -88,7 +88,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         glance.updates = updates
         controller.updates = updates
         settingsWindow = joined(SettingsWindowController(shared, updates, day, now: wiring.now), to: controller, glance)
-        helpWindow = Self.makeHelp(windows: shared.windows)
+        helpWindow = makeHelp(for: controller, windows: shared.windows)
         let firstRunFeed = wiring.makeFirstRunFeed(board: board) { [weak presenter] in presenter?.picture }
         firstRunWindow = makeFirstRun(arguments, shared, updates, firstRunFeed)
         let holdPrompt = DemoMode.showsHold(in: arguments) ? Self.holdPrompt(day, under: controller) : nil
@@ -150,8 +150,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     /// The help (M6-04), with its window: the same in demo mode as in live mode.
-    private static func makeHelp(windows: OpenWindows) -> HelpWindowController {
-        HelpWindowController(
+    private func makeHelp(for item: StatusItemController, windows: OpenWindows) -> HelpWindowController {
+        item.onOpenHelp = { [weak self] in self?.showHelp() }
+        return HelpWindowController(
             facts: .ofTheApp(updateHost: AppUpdates.host), windows: windows,
             openDownloadPage: { AppUpdates.openDownloadPage() }
         )
