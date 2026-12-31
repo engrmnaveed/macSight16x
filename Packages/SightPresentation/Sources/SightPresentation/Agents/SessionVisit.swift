@@ -11,7 +11,7 @@ import SightUI
 @Observable
 final class SessionVisit {
     private let row: AgentRow.Identity
-    private let id: SessionID
+    private let origin: AgentsWording.Origin
     private weak var window: MainWindowState?
     let reads: DayReads
     private let read: AgentsSource.Session
@@ -20,11 +20,11 @@ final class SessionVisit {
     private(set) var unavailable: AgentsPage?
 
     init(
-        _ row: AgentRow.Identity, _ id: SessionID, window: MainWindowState, reads: DayReads,
+        _ row: AgentRow.Identity, _ origin: AgentsWording.Origin, window: MainWindowState, reads: DayReads,
         read: @escaping AgentsSource.Session
     ) {
         self.row = row
-        self.id = id
+        self.origin = origin
         self.window = window
         self.reads = reads
         self.read = read
@@ -39,7 +39,7 @@ final class SessionVisit {
 
     func leave() {
         clear()
-        if window?.agentsRoute == .session(id) {
+        if window?.agentsRoute == .session(origin.id) {
             window?.goBack()
         }
     }
@@ -48,16 +48,21 @@ final class SessionVisit {
         let moment = now()
         let start = ContinuousClock.now
         let identities = last?.identities ?? NetworkIdentities()
-        reads.ask(at: moment) { [weak self, reads, read, id, row] request in
+        reads.ask(at: moment) { [weak self, reads, read, origin, row] request in
             guard reads.begin(request) else { return }
-            let reading = await read(id, moment)
+            guard let reading = await read(origin.id, moment), origin.matches(reading.session) else {
+                if reads.finish(request) {
+                    self?.leave()
+                }
+                return
+            }
             let maker = await Self.make(reading, at: moment, row: row, identities: identities, context: context)
             guard let self, reads.finish(request) else { return }
             if reads.isAnotherDate(now()) {
                 leave()
             } else if ContinuousClock.now - start >= AgentsFeed.readLimit {
                 late(request, at: now(), recording)
-            } else if let maker, reading?.session.subject.session == id {
+            } else if let maker {
                 last = maker
                 show(maker.page(), recording)
             } else {
