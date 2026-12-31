@@ -85,10 +85,11 @@ public final class SightDatabase: Sendable {
         let path = url.path(percentEncoded: false)
         let folder = url.deletingLastPathComponent()
         try createIfMissing(path: path, folder: folder)
-        try check(url: url, whileChecking)
+        let destination = try resolvedPath(path)
+        try check(path: destination, in: checkFolder(for: url), whileChecking)
         let pool: DatabasePool
         do {
-            pool = try DatabasePool(path: path, configuration: configuration())
+            pool = try DatabasePool(path: destination, configuration: configuration())
         } catch {
             throw storeError(error)
         }
@@ -101,7 +102,7 @@ public final class SightDatabase: Sendable {
         }
         let compaction = await compactAtStart(pool, by: rebuild, room: room ?? DiskRoom(at: url))
         _ = await ProgramAnswerStore.payDebt(of: pool, by: truncateWAL)
-        restrictPermissions(path: path)
+        restrictPermissions(path: destination)
         restrictFolderPermissions(folder)
         return SightDatabase(url: url, pool: pool, compactionAtStart: compaction)
     }
@@ -162,6 +163,15 @@ public final class SightDatabase: Sendable {
         }
     }
 
+    /// SQLite keeps its WAL beside the file a link leads to. Resolve once for the copy, the pool and the permissions.
+    /// A dangling link or a loop must fail here, before SQLite can create a file.
+    private static func resolvedPath(_ path: String) throws(StoreError) -> String {
+        guard let resolved = realpath(path, nil) else { throw .cannotOpen }
+        defer { free(resolved) }
+        guard let destination = String(validatingCString: resolved) else { throw .cannotOpen }
+        return destination
+    }
+
     /// The folder beside a database where it is checked, with no slash at its end: with one, macOS follows a link.
     static func checkFolder(for url: URL) -> URL {
         url.deletingLastPathComponent().appending(path: StoreFiles(of: url).checkFolder, directoryHint: .notDirectory)
@@ -174,9 +184,8 @@ public final class SightDatabase: Sendable {
     /// without clones it is a full copy, which takes as much free space as the database for the length of the check.
     /// It is removed afterwards, and a copy left by a check that never finished is removed before the next. So is a
     /// link that stands in the folder's place, wherever it leads, and what it leads to stays.
-    private static func check(url: URL, _ whileChecking: () -> Void) throws(StoreError) {
+    private static func check(path: String, in folder: URL, _ whileChecking: () -> Void) throws(StoreError) {
         let fileManager = FileManager.default
-        let folder = checkFolder(for: url)
         do {
             if HeldFolder.entry(atPath: folder.path(percentEncoded: false)) != .nothing {
                 try fileManager.removeItem(at: folder)
@@ -188,12 +197,12 @@ public final class SightDatabase: Sendable {
             throw .cannotOpen
         }
         defer { try? fileManager.removeItem(at: folder) }
-        let clone = folder.appending(path: StoreFiles.checkCopy)
+        let clone = folder.appending(path: StoreFiles.checkCopy).path(percentEncoded: false)
         do {
-            try fileManager.copyItem(at: url, to: clone)
-            let wal = url.path(percentEncoded: false) + "-wal"
+            try fileManager.copyItem(atPath: path, toPath: clone)
+            let wal = path + "-wal"
             if fileManager.fileExists(atPath: wal) {
-                try fileManager.copyItem(atPath: wal, toPath: clone.path(percentEncoded: false) + "-wal")
+                try fileManager.copyItem(atPath: wal, toPath: clone + "-wal")
             }
         } catch {
             throw .cannotOpen
@@ -202,7 +211,7 @@ public final class SightDatabase: Sendable {
         configuration.label = "SightStore.check"
         let refusal: StoreError?
         do {
-            let queue = try DatabaseQueue(path: clone.path(percentEncoded: false), configuration: configuration)
+            let queue = try DatabaseQueue(path: clone, configuration: configuration)
             defer { try? queue.close() }
             refusal = try queue.read { try Self.refusal(of: $0, whileChecking) }
         } catch {
