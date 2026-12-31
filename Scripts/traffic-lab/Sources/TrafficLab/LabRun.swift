@@ -27,17 +27,21 @@ final class LabRun {
 
     /// Starts everything, and comes back once every session is known and two more looks have passed: whoever is on the
     /// stage has been seen in its place by then.
-    static func start(program: String, interval: Duration) async throws -> LabRun {
+    static func start(
+        program: String,
+        interval: Duration,
+        cast: LabStage.Cast = .everyone
+    ) async throws -> LabRun {
         let folder = try LabFolder(program: program)
         do {
-            return try await LabRun(folder: folder, interval: interval)
+            return try await LabRun(folder: folder, interval: interval, cast: cast)
         } catch {
             folder.remove()
             throw error
         }
     }
 
-    private init(folder: LabFolder, interval: Duration) async throws {
+    private init(folder: LabFolder, interval: Duration, cast: LabStage.Cast) async throws {
         self.folder = folder
         server = try LabServer(for: LabOwner.allCases, clock: clock)
         let owners = Dictionary(uniqueKeysWithValues: server.ports.map { ($0.value, $0.key) })
@@ -58,7 +62,7 @@ final class LabRun {
         }
         ledger = LabLedger(sessions: [:], browser: nil, interval: interval)
         do {
-            try await startStage()
+            try await startStage(cast)
             try await waitForLooks(2)
         } catch {
             await end()
@@ -111,10 +115,10 @@ final class LabRun {
     }
 
     /// Starts the stand-ins, and comes back once the session of every agent among them is known.
-    private func startStage() async throws {
-        let watching = Task { [chain] in await Self.watch(chain, untilThereAre: LabStage.agents) }
+    private func startStage(_ cast: LabStage.Cast) async throws {
+        let watching = Task { [chain] in await Self.watch(chain, untilThereAre: cast.agents) }
         do {
-            try await stage.start()
+            try await stage.start(cast)
         } catch {
             watching.cancel()
             throw error
@@ -136,6 +140,22 @@ final class LabRun {
         for order in orders {
             stage.order(order, in: begin + order.due - clock.now, from: server)
         }
+    }
+
+    /// Waits until all that was planned is over and Sight has had the time to tell of it. It is called once the last
+    /// one is due.
+    func waitForTheLast(of planned: Int) async throws {
+        // One that was not made is counted and no reason to wait for ever.
+        _ = try await wait(atMost: .seconds(40)) { self.server.answered >= planned }
+        try await waitForLooks(3)
+        // The pipeline writes every fifteen seconds. What has no end by then is found by the ledger.
+        _ = try await wait(atMost: .seconds(40)) { await self.chain.sink.open == 0 }
+    }
+
+    /// Stops the pipeline, which hands over what it still holds, and compares everything.
+    func settleAll() async {
+        await chain.pipeline.stop(rebuilding: false)
+        await settle(before: .seconds(1_000_000))
     }
 
     /// Hands the ledger all there is, and compares what ended before a time.

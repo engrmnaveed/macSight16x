@@ -9,6 +9,10 @@ enum LabReport {
         String(format: "%.1f%%", value)
     }
 
+    static func tenths(_ value: Double) -> String {
+        String(format: "%.1f", value)
+    }
+
     static func seconds(_ time: Duration) -> String {
         String(format: "%.1f s", time / .seconds(1))
     }

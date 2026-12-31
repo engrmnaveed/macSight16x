@@ -10,12 +10,15 @@ import Testing
 
 /// What is left of a lab that was killed. The test starts one as a child of its own.
 extension LiveLabTests {
-    /// The lab is killed as its plan begins, with two and a half minutes of shells still to come. Every stand-in ends,
-    /// the one whose agent had quit too, and who then has the server's ports is called by nobody.
-    @Test(.timeLimit(.minutes(10)))
-    func `a lab that is killed takes its stand-ins with it, and they call nobody after that`() async throws {
+    /// The lab is killed as its plan begins, with two and a half minutes of shells still to come, or ten of one shell's
+    /// commands. Every stand-in ends, the one whose agent had quit too, and so does a shell that one of them keeps. Who
+    /// then has the server's ports is called by nobody.
+    @Test(.timeLimit(.minutes(10)), arguments: ["check", "pace"])
+    func `a lab that is killed takes its stand-ins with it, and they call nobody after that`(
+        command: String
+    ) async throws {
         let processes = LabProcesses()
-        let lab = try LabChild(Self.program(), ["check"], hasInput: false, output: .nothing)
+        let lab = try LabChild(Self.program(), [command], hasInput: false, output: .nothing)
         var isKilled = false
         func killTheLab() {
             guard !isKilled else { return }
@@ -31,7 +34,9 @@ extension LiveLabTests {
         let key = try #require(processes.add(lab.pid))
 
         let running = try await Self.waitForList(of: processes) { list in
-            list.count > LabStage.depth && list.contains { Self.path(of: $0) == StandIn.shell }
+            command == "pace"
+                ? list.contains { Self.path(of: $0) == StandIn.curl }
+                : list.count > LabStage.depth && list.contains { Self.path(of: $0) == StandIn.shell }
         }
         let folder = try #require(running.lazy.compactMap(Self.folder).first)
         defer { try? FileManager.default.removeItem(at: folder) }
@@ -43,7 +48,7 @@ extension LiveLabTests {
         defer { strangers.forEach { close($0) } }
         #expect(!strangers.isEmpty)
         // A minute is far more than a stand-in takes, and far less than what they had been told to do.
-        #expect(LabCheck.all[0].length > .seconds(120))
+        #expect(LabCheck.all[0].length > .seconds(120) && LabPace.wholeLength > 120)
         _ = try await Self.waitForList(of: processes, atMost: .seconds(60)) { $0.count == 1 }
 
         // A `curl` that was starting as the lab was killed can still have called. From here on none does.

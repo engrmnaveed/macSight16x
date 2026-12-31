@@ -44,6 +44,12 @@ struct StandIn {
     /// The shells that run, each with a process group of its own. A shell is taken out once it was waited for, and the
     /// system gives its number to no other process until then: so what is ended by these numbers is its own.
     private var shells: Set<pid_t> = []
+    /// The shells it keeps, each of which leads a group of its own too. They are not among `shells` until their input
+    /// is closed: they stay as long as there are orders, so nothing has to look every few milliseconds whether one has
+    /// ended.
+    private var keptShells: [LabChild] = []
+    /// How many commands the kept shells were given.
+    private var commandsGiven = 0
 
     /// Makes the stand-in that runs as the program at a path, or `nil` where that is none of the lab's.
     init?(program: String) {
@@ -58,7 +64,7 @@ struct StandIn {
         while !isInputOver || !later.isEmpty || !sockets.isEmpty || !shells.isEmpty {
             waitForSomething()
             guard !isLabGone else {
-                shells.forEach { kill(-$0, SIGKILL) }
+                shells.union(keptShells.map(\.pid)).forEach { kill(-$0, SIGKILL) }
                 return
             }
             shells = shells.filter { shell in
@@ -69,7 +75,20 @@ struct StandIn {
             let due = later.filter { $0.due <= now }
             later.removeAll { $0.due <= now }
             due.sorted { $0.due < $1.due }.forEach { perform($0.order) }
+            if isInputOver, later.isEmpty {
+                letGoOfTheKeptShells()
+            }
         }
+    }
+
+    /// Closes the kept shells' inputs, at which each exits once its last `curl` has ended, and waits for them as for
+    /// the others.
+    private mutating func letGoOfTheKeptShells() {
+        for index in keptShells.indices {
+            keptShells[index].closeInput()
+            shells.insert(keptShells[index].pid)
+        }
+        keptShells = []
     }
 
     /// Waits for a line, for a server's answer, for the next order that is due, for the end of a shell, and for the end
@@ -123,9 +142,9 @@ struct StandIn {
 
     private mutating func take(_ order: StandInOrder) {
         switch order {
-        case let .open(_, after), let .shell(_, _, after):
+        case let .open(_, after), let .shell(_, _, after), let .run(_, after):
             later.append(Later(due: Self.now() + UInt64(after) * 1_000_000, order: order))
-        case .start, .tell, .quit:
+        case .keepShell, .start, .tell, .quit:
             perform(order)
         }
     }
@@ -137,26 +156,47 @@ struct StandIn {
             _ = target.request.bytes.withUnsafeBytes { write(socket, $0.baseAddress, $0.count) }
             sockets.insert(socket)
         case let .shell(target, count, _):
-            let script = Self.script(target, count: count)
-            let shell = try? LabChild(
-                Self.shell, ["-c", script], hasInput: false, output: .nothing, leadsGroup: true
-            )
-            if let shell {
+            if let shell = Self.startShell(Self.script(target, count: count), hasInput: false) {
                 shells.insert(shell.pid)
             }
+        case .keepShell:
+            keepShell()
+        case let .run(target, _):
+            giveToAKeptShell(target)
         case let .start(name):
-            guard children.count < StandInOrder.mostChildren else { return }
-            let child = try? LabChild(
-                folder + name.path, [Self.argument], hasInput: true, output: .inherited, lifeline: Self.lifeline
-            )
-            if let child {
-                children.append(child)
-            }
+            startStandIn(name)
         case let .tell(child, order):
             guard children.indices.contains(child) else { return }
             children[child].send(order.line)
         case .quit:
             exit(0)
+        }
+    }
+
+    private static func startShell(_ script: String, hasInput: Bool) -> LabChild? {
+        try? LabChild(shell, ["-c", script], hasInput: hasInput, output: .nothing, leadsGroup: true)
+    }
+
+    private mutating func keepShell() {
+        guard keptShells.count < StandInOrder.mostKept else { return }
+        if let shell = Self.startShell(Self.keptScript, hasInput: true) {
+            keptShells.append(shell)
+        }
+    }
+
+    private mutating func giveToAKeptShell(_ target: LabTarget) {
+        guard !keptShells.isEmpty else { return }
+        keptShells[commandsGiven % keptShells.count].send(target.address)
+        commandsGiven += 1
+    }
+
+    private mutating func startStandIn(_ name: StandInName) {
+        guard children.count < StandInOrder.mostChildren else { return }
+        let child = try? LabChild(
+            folder + name.path, [Self.argument], hasInput: true, output: .inherited, lifeline: Self.lifeline
+        )
+        if let child {
+            children.append(child)
         }
     }
 
@@ -168,6 +208,14 @@ struct StandIn {
         }
         return count == 1 ? runs.joined() + "; :" : runs.joined(separator: " & ") + " & wait"
     }
+
+    /// What a kept shell is given: it runs `curl` for each address it reads, one after another. Its input is a pipe
+    /// from its stand-in alone, which writes addresses made of digits.
+    ///
+    /// It waits for each, as a shell does for a person's command. One that ran them in the background would not take
+    /// note of their ends while it reads: each would stay among its children, to be read again after every look, and
+    /// the longer it ran the more the fork watch would spend on commands long over.
+    static let keptScript = "while read -r address; do \(curl) -q -s -o /dev/null -m 20 \"$address\" </dev/null; done"
 
     private static func now() -> UInt64 {
         clock_gettime_nsec_np(CLOCK_MONOTONIC_RAW)

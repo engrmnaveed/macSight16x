@@ -45,6 +45,11 @@ indirect enum StandInOrder: Sendable, Hashable {
     /// Start a shell, some milliseconds from now, that runs `curl` so many times at once, for this number and the ones
     /// after it.
     case shell(LabTarget, count: Int, after: Int)
+    /// Start one more shell and keep it, to run what `run` gives it.
+    case keepShell
+    /// Have a kept shell run one `curl`, some milliseconds from now, or as soon as it is done with the one before. The
+    /// kept shells take turns.
+    case run(LabTarget, after: Int)
     /// Start another stand-in as a child, and keep it.
     case start(StandInName)
     /// Pass an order on to a child, by its place among those started.
@@ -54,6 +59,9 @@ indirect enum StandInOrder: Sendable, Hashable {
 
     /// The most `curl`s of one shell.
     static let mostAtOnce = 64
+
+    /// The most shells that a stand-in keeps.
+    static let mostKept = 8
 
     /// The longest wait, in milliseconds.
     static let longestWait = 600_000
@@ -66,6 +74,8 @@ indirect enum StandInOrder: Sendable, Hashable {
         switch self {
         case let .open(target, after): "open \(Self.words(target)) \(after)"
         case let .shell(target, count, after): "shell \(Self.words(target)) \(count) \(after)"
+        case .keepShell: "keep-shell"
+        case let .run(target, after): "run \(Self.words(target)) \(after)"
         case let .start(name): "start \(name.rawValue)"
         case let .tell(child, order): "tell \(child) \(order.line)"
         case .quit: "quit"
@@ -81,9 +91,11 @@ indirect enum StandInOrder: Sendable, Hashable {
         guard let verb = words.first else { return nil }
         let rest = Array(words.dropFirst())
         switch (verb, rest.count) {
-        case ("open", 5), ("shell", 6):
-            guard let order = Self.connecting(rest) else { return nil }
+        case ("open", 5), ("run", 5), ("shell", 6):
+            guard let order = Self.connecting(rest, keptShell: verb == "run") else { return nil }
             self = order
+        case ("keep-shell", 0):
+            self = .keepShell
         case ("start", 1):
             guard let name = StandInName(rawValue: String(rest[0])) else { return nil }
             self = .start(name)
@@ -100,11 +112,13 @@ indirect enum StandInOrder: Sendable, Hashable {
     }
 
     /// An order to connect: a target and a wait, and for a shell between them how many at once.
-    private static func connecting(_ words: [Substring]) -> StandInOrder? {
+    private static func connecting(_ words: [Substring], keptShell: Bool) -> StandInOrder? {
         guard let target = target(words), let after = number(words[words.count - 1], upTo: longestWait) else {
             return nil
         }
-        guard words.count == 6 else { return .open(target, after: after) }
+        guard words.count == 6 else {
+            return keptShell ? .run(target, after: after) : .open(target, after: after)
+        }
         guard let count = number(words[4], upTo: mostAtOnce), count > 0,
               target.numbered(target.request.number + count - 1) != nil
         else { return nil }
