@@ -96,14 +96,18 @@ struct HoldPromptFeedSightTests {
 
     /// The covered window has gone. The next hold's is a new one, which nothing is known to hide.
     @Test func `a window that went covered does not leave the next hold out of sight`() throws {
-        let bench = try Self.standing()
+        let bench = FeedBench()
+        try bench.hold()
+        let closeBy = bench.now.steady + (Int64(PolicySettings.standard.holdCapSeconds) + 1) * FeedBench.second
+        bench.pass(seconds: 2)
         bench.feed.windowIsSeen(false)
         // The hold ends by its cap with nobody asked, and the window goes a second later.
-        for _ in 0 ..< 100 where bench.isUp {
-            guard let next = bench.feed.nextLook else { break }
-            bench.pass(microseconds: next - bench.now.steady)
+        while bench.isUp {
+            let next = try #require(bench.feed.nextLook)
+            try #require(next > bench.now.steady && next <= closeBy)
+            bench.wait(microseconds: next - bench.now.steady)
+            bench.feed.look()
         }
-        #expect(!bench.isUp)
         try bench.hold(5151)
         #expect(bench.isUp)
         #expect(bench.countdown == "Stops by itself in 0:30")

@@ -158,9 +158,16 @@ struct MeterAgentsTests {
 
     // MARK: - The feed
 
-    /// Lets the tasks the main actor has waiting run until `isDone`, or gives up.
-    static func settle(until isDone: @MainActor () async -> Bool) async {
-        for _ in 0 ..< 10000 where await !isDone() {
+    /// Wait for the picture itself. The suite's hang limit cancels the wait and fails the test.
+    static func settle(
+        at location: SourceLocation = #_sourceLocation,
+        until isDone: @MainActor () async -> Bool
+    ) async {
+        while await !isDone() {
+            guard !Task.isCancelled else {
+                Issue.record("The meter did not settle", sourceLocation: location)
+                return
+            }
             await Task.yield()
         }
     }
@@ -183,9 +190,7 @@ struct MeterAgentsTests {
         let calm = await MeterFeedTests.calmFeed()
         let source = ScriptedAgents(Self.running(2))
         calm.feed.countAgents { await source.count() }
-        for _ in 0 ..< 100 {
-            await Task.yield()
-        }
+        #expect(calm.feed.countingAgents == nil)
         #expect(calm.feed.picturesWorkedOut == 0)
         #expect(await source.asked == 0)
     }
@@ -234,12 +239,10 @@ struct MeterAgentsTests {
         let before = calm.feed.picturesWorkedOut
         for _ in 0 ..< 5 {
             await calm.feed.present()
-            for _ in 0 ..< 100 {
-                await Task.yield()
-            }
+            await calm.feed.countingAgents?.value
         }
         #expect(calm.feed.picturesWorkedOut == before + 5)
-        #expect(await source.asked > 1)
+        #expect(await source.asked == 6)
     }
 
     @Test func `a source taken away leaves the row unlit, and what it says later is not taken`() async {
@@ -253,14 +256,13 @@ struct MeterAgentsTests {
         await Self.settle { Self.rows(calm).last == 2 }
         await calm.feed.present()
         await gate.waitForArrivals(2)
+        let pending = calm.feed.countingAgents
         calm.feed.countAgents(by: nil)
         await Self.settle { Self.rows(calm).last == 0 }
         #expect(calm.display.shown.last?.label == "16x Sight, vitals only")
         await source.say(Self.running(4))
         await gate.letOneThrough()
-        for _ in 0 ..< 1000 {
-            await Task.yield()
-        }
+        await pending?.value
         await calm.feed.present()
         #expect(Self.rows(calm).last == 0)
         #expect(calm.display.shown.last?.label == "16x Sight, vitals only")
@@ -274,14 +276,13 @@ struct MeterAgentsTests {
         calm.feed.countAgents { await old.count() }
         _ = await calm.feed.begin()
         await gate.waitForArrivals(1)
+        let pending = calm.feed.countingAgents
         let new = ScriptedAgents(Self.running(1))
         calm.feed.countAgents { await new.count() }
         await Self.settle { Self.rows(calm).last == 1 }
         #expect(Self.rows(calm).last == 1)
         await gate.letOneThrough()
-        for _ in 0 ..< 1000 {
-            await Task.yield()
-        }
+        await pending?.value
         await calm.feed.present()
         #expect(Self.rows(calm).max() == 1)
     }
@@ -293,9 +294,7 @@ struct MeterAgentsTests {
         calm.feed.countAgents { await source.count() }
         _ = await calm.feed.begin()
         await Self.settle { Self.rows(calm).last == 2 }
-        for _ in 0 ..< 1000 {
-            await Task.yield()
-        }
+        #expect(calm.feed.countingAgents == nil)
         #expect(await source.asked == 1)
     }
 }

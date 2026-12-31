@@ -46,6 +46,11 @@ public final class MeterFeed<Display: MeterDisplay> {
     /// How many pictures have been worked out, so tests can count them per wakeup.
     private(set) var picturesWorkedOut = 0
 
+    /// The question this picture has out, if any.
+    var countingAgents: Task<Void, Never>? {
+        agents.question
+    }
+
     /// Makes a feed that reads `provider` at `now`, claims the meter's sources on `board`, and shows what it reads
     /// through `presenter`.
     public init(

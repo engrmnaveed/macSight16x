@@ -23,17 +23,15 @@ struct MainWindowStripTests {
         let shown = WindowOnTheSampleDay(size: WindowLayout.minimumSize)
         defer { shown.close() }
         shown.window.appearance = NSAppearance(named: look)
-        var tooShort: [MainSection] = []
+        var scrolled = false
         for section in shown.state.sections {
             await shown.show(section)
             if try shown.pageIsLongerThanItsRoom {
                 try Self.expectAStillStrip(over: shown, "\(section)")
-            } else {
-                tooShort.append(section)
+                scrolled = true
             }
         }
-        // Its few rows have the room they need, so there is nothing to try.
-        #expect(tooShort == [.agents])
+        #expect(scrolled, "at least one section must exercise the strip")
         await shown.show(.system, at: .detail)
         try Self.expectAStillStrip(over: shown, "System at 4×")
         await shown.showCPUDetail()

@@ -127,9 +127,7 @@ struct HoldPromptFeedTests {
         bench.feed.actions.answer(.keepStopped, HoldID(rawValue: UUID()))
         bench.feed.actions.pause(HoldID(rawValue: UUID()))
         bench.feed.actions.setAddingToScope(true, HoldID(rawValue: UUID()))
-        for _ in 0 ..< 100 {
-            await Task.yield()
-        }
+        await bench.feed.answering?.value
         #expect(bench.answers.isEmpty)
         #expect(bench.paused.isEmpty)
         #expect(bench.state?.isAddingToScope == false)
@@ -275,7 +273,8 @@ struct HoldPromptFeedTests {
         let bench = FeedBench(wait: { await clock.pass($0) })
         clock.bench = bench
         try bench.hold()
-        for _ in 0 ..< 10000 where bench.changes.last != .close {
+        while bench.changes.last != .close {
+            try Task.checkCancellation()
             await Task.yield()
         }
         #expect(bench.changes == [.show, .redraw, .close])

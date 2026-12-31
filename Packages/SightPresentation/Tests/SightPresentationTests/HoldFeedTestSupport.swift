@@ -177,9 +177,7 @@ final class FeedBench: HoldPromptSource {
 
     /// Waits until as many answers were carried out, and the feed took in what came of the last.
     func answered(_ count: Int = 1) async {
-        for _ in 0 ..< 10000 where answers.count < count {
-            await Task.yield()
-        }
+        await feed.answering?.value
         #expect(answers.count == count)
     }
 
@@ -188,15 +186,13 @@ final class FeedBench: HoldPromptSource {
         try await counts(.allowOnce)
     }
 
-    /// Whether a press on an answer counts now. An answer is carried out in a task of its own, so a press that counted
-    /// is known only once such a task had its turn.
+    /// Only an accepted press starts a task. A refused press has nothing to wait for.
     func counts(_ answer: HoldPromptContent.Answer) async throws -> Bool {
         let before = answers.count
         try press(answer)
-        for _ in 0 ..< 100 where answers.count == before {
-            await Task.yield()
-        }
-        return answers.count > before
+        guard feed.answering != nil else { return false }
+        await answered(before + 1)
+        return true
     }
 
     /// Answers a hold on the feed's queue as whoever decides does, and gives the outcome.

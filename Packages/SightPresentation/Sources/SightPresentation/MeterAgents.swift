@@ -26,7 +26,7 @@ final class MeterAgents {
     private var count: Count?
     /// The number of the source asked, so that an answer of one before it is not taken.
     private var source = 0
-    private var isAsked = false
+    private(set) var question: Task<Void, Never>?
     /// The last answer and when it came, or `nil` while there is none.
     private var last: (answer: Observed<RunningAgents>, came: Date)?
     /// What the last picture was given.
@@ -43,7 +43,7 @@ final class MeterAgents {
         source += 1
         self.count = count
         last = nil
-        isAsked = false
+        question = nil
     }
 
     /// What a picture made at `moment` shows, or `nil` where nothing counts agents.
@@ -54,10 +54,9 @@ final class MeterAgents {
 
     /// Asks for the next picture's, unless a question is out already.
     func ask() {
-        guard let count, !isAsked else { return }
-        isAsked = true
+        guard let count, question == nil else { return }
         let source = source
-        Task { [weak self] in
+        question = Task { [weak self] in
             let answer = await count()
             self?.take(answer, of: source)
         }
@@ -66,7 +65,7 @@ final class MeterAgents {
     private func take(_ answer: Observed<RunningAgents>, of source: Int) {
         guard source == self.source else { return }
         last = (answer, now())
-        isAsked = false
+        question = nil
         if answer != given {
             onChange?()
         }
