@@ -11,7 +11,11 @@ import SightCore
 /// Resolves the place off the caller's thread before asking who signed there. The check shares the time and
 /// thread limits of checks of running programs, even across successive lists.
 public struct LiveAppReader: Sendable {
-    private static let places = SerialReadQueue(label: "app-places")
+    /// A dead volume holds up only the reading that asked for that place. LiveChanges allows two readings
+    /// at once, each asking for one place at a time.
+    private static let places = DispatchQueue(
+        label: SightProduct.bundleIdentifierPrefix + ".sampling.app-places", qos: .utility, attributes: .concurrent
+    )
     private let checks: SignatureChecks
     private let reading: @Sendable (URL, AppleAnchorCheck.Extent) -> AppleAnchorCheck.AppOnDisk?
 
@@ -28,6 +32,12 @@ public struct LiveAppReader: Sendable {
         self.reading = reading
     }
 
+    static func resolve<Value: Sendable>(_ work: @escaping @Sendable () -> Value) async -> Value {
+        await withCheckedContinuation { continuation in
+            places.async { continuation.resume(returning: work()) }
+        }
+    }
+
     /// The app whose bundle is at `url`, or `nil` where there is none. A folder that is not called an app is none,
     /// however it is built: a place on the list of browsers stands for everything in it, so it may never be a folder
     /// that holds other apps.
@@ -35,7 +45,7 @@ public struct LiveAppReader: Sendable {
     /// One that cannot be read as code is an app all the same, with a place and no signature: its program may be one
     /// that may be run and not read. So is one that lies where Sight may not look.
     public func app(at url: URL) async -> InstalledApp? {
-        guard let place = await Self.places.perform({ AppPlace(url) }), Self.isCalledAnApp(place.path) else {
+        guard let place = await Self.resolve({ AppPlace(url) }), Self.isCalledAnApp(place.path) else {
             return nil
         }
         return await app(at: place)
@@ -60,8 +70,8 @@ public struct LiveAppReader: Sendable {
     /// Where nothing is, not even a link, the path is given as one that is gone: whoever asks may know it.
     public func defaultBrowser(named url: URL?) async -> DefaultBrowser {
         guard let url else { return .notNamed }
-        guard let there = await Self.places.perform({ AppPlace(url) }) else {
-            return await Self.places.perform {
+        guard let there = await Self.resolve({ AppPlace(url) }) else {
+            return await Self.resolve {
                 AppPlace.gone(url).map { .gone(ObservedString($0)) } ?? .notOneApp
             }
         }
@@ -85,7 +95,7 @@ public struct LiveAppReader: Sendable {
     /// No more is read than that needs. Of an app at the place itself it is who signed its program, and where that is.
     /// Of one that a link leads to it is nothing but where. Its name is that of its folder.
     public func currentApp(at place: ObservedString) async -> InstalledApp? {
-        guard !place.isTruncated, let now = await Self.places.perform({ AppPlace(URL(filePath: place.untrusted)) })
+        guard !place.isTruncated, let now = await Self.resolve({ AppPlace(URL(filePath: place.untrusted)) })
         else { return nil }
         if now == .found(place.untrusted), let found = await read(at: now.path, isNamed: false) {
             return found
@@ -98,8 +108,14 @@ public struct LiveAppReader: Sendable {
     private func read(
         at place: String, checking extent: AppleAnchorCheck.Extent = .ownProgram, isNamed: Bool = true
     ) async -> InstalledApp? {
-        await withCheckedContinuation { continuation in
-            checks.schedule(ifFull: { continuation.resume(returning: nil) }, next: {
+        /// An unfinished check of a kept app must be distinguishable from an ordinary failure to read it.
+        /// A folder without the app suffix still needs a successful strict check.
+        @Sendable func limited() -> InstalledApp? {
+            guard extent == .ownProgram else { return nil }
+            return InstalledApp(uncheckedAt: ObservedString(place), name: ObservedString(Self.folderName(of: place)))
+        }
+        return await withCheckedContinuation { continuation in
+            checks.schedule(ifFull: { continuation.resume(returning: limited()) }, next: {
                 SignatureChecks.Read<InstalledApp?>(
                     program: .app(Array(place.utf8)),
                     work: {
@@ -107,7 +123,7 @@ public struct LiveAppReader: Sendable {
                               extent == .ownProgram || found.passedStrictCheck else { return nil }
                         return Self.app(found, at: place, isNamed: isNamed)
                     },
-                    answer: { continuation.resume(returning: $0.flatMap(\.self)) },
+                    answer: { continuation.resume(returning: $0 ?? limited()) },
                     returnedLate: { checks.noteLateApp() }
                 )
             })

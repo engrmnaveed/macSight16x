@@ -16,7 +16,7 @@ import SightCore
 /// **It has every copy that macOS knows of and that is not shown to be somebody else's app.** One in the middle of an
 /// update, or one that can't be read, has its place too. All that such a place gives is cover for programs of the
 /// signer that is listed for the browser, or that the person's is kept with, and for those there that can't be read.
-/// Anybody gets as much from a copy of the real one.
+/// A check cut short by the limit at a kept place leaves that whole place covered until a check finishes.
 public struct BrowserListMaker: Sendable {
     private let shipped: ShippedLists
     private let persons: any PersonsBrowserKeeper
@@ -261,8 +261,8 @@ public struct BrowserListMaker: Sendable {
     /// are the person's browser all the same, and by the signers that are kept they would be somebody else's.
     ///
     /// One that may still be a kept app is left out, and that is also one that isn't valid today or can't be read. The
-    /// place has its signer already. With nobody known to sign there, every program that somebody put into the person's
-    /// browser would be covered while the browser is in that state.
+    /// place has its signer already. Where the check ran out of time or room, today's build could have another
+    /// signer. Cover every program there for this list, alongside the signer the person kept.
     private static func otherBuilds(
         among kept: [PersonsBrowser],
         now: [PersonsBrowserID: InstalledApp]
@@ -276,7 +276,7 @@ public struct BrowserListMaker: Sendable {
                 BrowserRule.isSameText(one.app.place, app.place)
                     && one.app.signature.map { mayBe($0, found, app) } ?? false
             }
-            builds[browser.id] = mayBeKept ? nil : app
+            builds[browser.id] = mayBeKept && !found.checkWasLimited ? nil : app
         }
         return builds
     }

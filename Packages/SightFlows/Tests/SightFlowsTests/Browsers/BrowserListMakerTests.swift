@@ -38,14 +38,14 @@ struct BrowserListMakerTests {
 
     // MARK: - Sight's own
 
-    /// A check left behind gives the app's place alone. This is also what a look tells of a program there whose
-    /// check ran out of time. No browser loses its place or has its connections' far ends kept for that.
+    /// A check left behind gives the app's place alone. No browser loses its place or has its connections'
+    /// far ends kept for that.
     @Test func `the list covers all three kinds of browser when only their places could be read`() async throws {
         let mac = try Mac((Self.orbit, .added))
         let known = try #require(Self.ownApps(mac.shipped).first { $0.signing?.teamIdentifier != nil })
         let current = MadeApps.app("Default", nil)
         func unread(_ app: InstalledApp) -> InstalledApp {
-            InstalledApp(place: app.place, name: app.name, program: app.place, signing: nil)
+            InstalledApp(uncheckedAt: app.place, name: app.name)
         }
         let copy = unread(known)
         mac.apps.install(copy, unread(Self.orbit))
@@ -60,12 +60,43 @@ struct BrowserListMakerTests {
             let stored = try FlowProcess(process.record(at: 0), personUserID: 501)
             #expect(stored.signing.value == nil && stored.signing.unknownCode == .notReported)
             let decision = BrowserRule.decision(for: stored.program, of: nil, in: made.list)
-            #expect(decision == (app == current ? .browser : .unreadInPlace))
+            #expect(decision == (app == copy ? .unreadInPlace : .browser))
             #expect(!Self.keepsHelper(of: app, signedBy: .notKnown, made.list))
         }
         #expect(!Self.keepsHelper(of: copy, signedBy: Self.signer(of: known), made.list))
         #expect(!Self.keepsHelper(of: Self.orbit, made.list))
         #expect(!Self.keepsHelper(of: current, made.list))
+    }
+
+    @Test(arguments: [PersonsBrowser.Ground.added, .defaultBrowser])
+    func `a kept place covers another team's build across a timeout until the next check`(
+        ground: PersonsBrowser.Ground
+    ) async throws {
+        let mac = try Mac((Self.orbit, ground))
+        let today = MadeApps.app("Orbit", "com.example.orbit", team: "EXAMPLETM2")
+        let limited = InstalledApp(uncheckedAt: today.place, name: today.name)
+        let other = BrowserSigner.team("EXAMPLETM3")
+        mac.apps.install(today)
+        let read = try await mac.make()
+        #expect(read.apps.map(\.reason) == [ground == .added ? .added : .wasDefault])
+        #expect(!Self.keepsHelper(of: today, signedBy: Self.signer(of: today), read.list))
+        #expect(Self.keepsHelper(of: today, signedBy: other, read.list))
+        mac.apps.remove(today)
+        mac.apps.install(limited)
+        let waiting = try await mac.make()
+        #expect(!Self.keepsHelper(of: today, signedBy: Self.signer(of: today), waiting.list))
+        #expect(!Self.keepsHelper(of: today, signedBy: other, waiting.list))
+        #expect(!Self.keepsHelper(of: today, waiting.list))
+        #expect(!Self.keeps("/opt/example/Orbit", "com.example.orbit", waiting.list))
+        mac.apps.remove(limited)
+        mac.apps.install(today)
+        #expect(try await mac.make().list == read.list)
+        // A completed check that cannot read this build still leaves the kept signer alone (§19.1).
+        mac.apps.remove(today)
+        mac.apps.install(unread: today, claiming: "com.example.orbit")
+        let unread = try await mac.make()
+        #expect(!Self.keepsHelper(of: today, unread.list))
+        #expect(Self.keepsHelper(of: today, signedBy: Self.signer(of: today), unread.list))
     }
 
     @Test func `with nothing else the list is Sight's own, and its number is noted once`() async throws {

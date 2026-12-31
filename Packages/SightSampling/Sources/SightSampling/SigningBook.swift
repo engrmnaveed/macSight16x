@@ -169,8 +169,8 @@ public struct SigningBook: Sendable, Equatable {
         plan(requests, budget: budget, skipping: { _ in false })
     }
 
-    /// A check left behind cannot be tried again yet. Skip it before spending budget, but keep its link to any
-    /// ancestor that still needs a check.
+    /// The queue answers requests for a path still out before spending budget. Keep their links to any
+    /// ancestors that still need a check.
     package mutating func plan(
         _ requests: [SigningRequest], budget: SigningBudget, skipping: (SigningRequest) -> Bool
     ) -> SigningPlan {

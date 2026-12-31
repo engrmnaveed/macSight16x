@@ -18,12 +18,11 @@ import SightCore
 ///   provider was not woken in time; and while the look that began late is itself under way (`lookUnderWayIsLate`),
 ///   until it completes and sends the gap;
 /// - not observing, when `latestLookFailed` is set;
-/// - behind a cap, when `signingPaused` or `latestLookHitCap` is, or less than a minute after one of the two limits
+/// - behind a cap, when `latestLookHitCap` is set, or less than a minute after one of the two limits
 ///   (`lookLimited`, `watchLimited`);
 /// - starting, when `turnedOnSince` is set: no look begun since the provider was turned on has completed;
 /// - and only otherwise a silent stream as quiet.
-/// Looks go on during a pause in signing. The pause sends no gap and changes neither of the spans kept for the
-/// day (`lookLimited` and `watchLimited`).
+/// Looks go on during a pause in signing. `signingPaused` is separate from this reading and sends no gap.
 public struct SamplingStatus: Sendable, Equatable {
     /// The stream moment this status describes: the provider's clock when it was taken, as its events are stamped.
     public var moment: Date
@@ -113,7 +112,7 @@ public extension SamplingStatus {
         case behind
         /// The latest look could not read the process list.
         case notObserving
-        /// Signatures are paused, the latest look stopped at a cap, or a look or watch limit was reached recently.
+        /// The latest look stopped at a cap, or a look or watch limit was reached recently.
         case behindCap
         /// Turned on, and no look begun since has completed.
         case starting
@@ -132,7 +131,7 @@ public extension SamplingStatus {
             .behind
         } else if latestLookFailed {
             .notObserving
-        } else if signingPaused || latestLookHitCap || isLimited {
+        } else if latestLookHitCap || isLimited {
             .behindCap
         } else if turnedOnSince != nil {
             .starting

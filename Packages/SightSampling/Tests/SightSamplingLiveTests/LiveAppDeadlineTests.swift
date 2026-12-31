@@ -59,6 +59,27 @@ struct LiveAppDeadlineTests {
         }
     }
 
+    @Test func `a blocked place lookup leaves the other list reading free to find its app`() async throws {
+        let script = try Script()
+        defer { script.finish() }
+        let place = try script.place(1)
+        let first = Task {
+            await LiveAppReader.resolve {
+                script.start.yield()
+                script.gate.wait()
+            }
+        }
+        #expect(await script.started.contains { true })
+        let reader = LiveAppReader(checks: script.checks) { _, _ in nil }
+        await withTaskCancellationHandler {
+            #expect(await reader.app(at: URL(filePath: place))?.place == ObservedString(place))
+            script.gate.signal()
+        } onCancel: {
+            script.gate.signal()
+        }
+        await first.value
+    }
+
     @Test func `a copy, the default and a kept app keep only their places, then no more checks start`() async throws {
         let script = try Script()
         defer { script.finish() }
@@ -67,7 +88,7 @@ struct LiveAppDeadlineTests {
             let place = try script.place(index)
             let url = URL(filePath: place)
             let path = ObservedString(place)
-            let unread = InstalledApp(place: path, name: ObservedString("Example\(index)"), program: path, signing: nil)
+            let unread = InstalledApp(uncheckedAt: path, name: ObservedString("Example\(index)"))
             let task = Task {
                 switch index {
                 case 1: await reader.app(at: url)
@@ -80,7 +101,9 @@ struct LiveAppDeadlineTests {
             #expect(await script.reader.app(at: url) == unread, "a second list cannot ask again while still out")
         }
         let fourth = try script.place(4)
-        #expect(await reader.app(at: URL(filePath: fourth))?.place == ObservedString(fourth))
+        let limited = await reader.app(at: URL(filePath: fourth))
+        #expect(limited?.place == ObservedString(fourth) && limited?.checkWasLimited == true)
+        #expect(await reader.currentApp(at: ObservedString(fourth)) == limited)
         #expect(script.calls.withLock { $0 } == [.ownProgram, .ownProgram, .ownProgram])
         let queue = SigningQueue(reader: AnsweringSigningReader(first: [nil]), checks: script.checks)
         #expect(queue.results().isPaused)
@@ -94,6 +117,16 @@ struct LiveAppDeadlineTests {
             await Task.yield()
         }
         #expect(script.checks.leftBehind.isEmpty && script.checks.lateApps == 3)
+    }
+
+    @Test func `a finished check that could not read the app is distinct from one that hit the limit`() async throws {
+        let script = try Script()
+        defer { script.finish() }
+        let reader = LiveAppReader(checks: script.checks) { _, _ in nil }
+        let place = try ObservedString(script.place(1))
+        let app = try #require(await reader.currentApp(at: place))
+        #expect(app.place == place && app.signing == nil && !app.checkWasLimited)
+        #expect(await reader.app(at: URL(filePath: place.untrusted)) == app)
     }
 
     @Test func `a default folder cannot pass the strict check on a timeout`() async throws {
