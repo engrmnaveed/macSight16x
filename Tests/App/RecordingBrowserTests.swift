@@ -9,6 +9,22 @@ import Testing
 
 @Suite(.timeLimit(.minutes(5)))
 struct RecordingBrowserTests {
+    @Test func `adding a browser holds writing before the row can be saved`() async throws {
+        let rig = try RecordingRig()
+        let owner = try await rig.running()
+        let store = try #require(await owner.started.store)
+        var addition: Task<Bool, Never>?
+        try await rig.whileWriterIsBusy {
+            addition = Task { await owner.addBrowser(RecordingApps.app()) }
+            try await rig.wait { await owner.edit != nil }
+            #expect(!store.flows.givesFarEnds)
+            #expect(try rig.count("SELECT count(*) FROM persons_browser") == 0)
+        }
+        #expect(await addition?.value == true)
+        #expect(store.flows.givesFarEnds)
+        _ = await owner.stop(.quit)
+    }
+
     @Test func `start minute wake and an explicit question find a new default and no write asks`() async throws {
         let rig = try RecordingRig()
         rig.apps.answers.withLock { $0.named = .app(RecordingApps.app("First")) }
