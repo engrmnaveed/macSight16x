@@ -1,0 +1,178 @@
+// SPDX-License-Identifier: Apache-2.0
+
+import Foundation
+import SightCore
+import SightExplain
+@testable import SightFlows
+import SightNet
+@testable import SightStore
+import Testing
+
+extension HeavyHour {
+    private static let span = Made.time(0) ..< Made.time(3600)
+
+    func check(_ store: FlowStore) async throws {
+        let page = try await store.changes(after: 0, limit: lives.count + 1)
+        try #require(!page.isCut && page.unreadable == 0 && page.records.count == lives.count)
+        var rows: [ConnectionID: FlowRecord] = [:]
+        var actors: [ActorID: FlowActor] = [:]
+        for row in page.records {
+            let previous = rows.updateValue(row, forKey: row.facts.connection)
+            try #require(previous == nil)
+            let actor = row.attribution.actor
+            if let earlier = actors.updateValue(actor, forKey: row.actorID) {
+                try #require(earlier == actor)
+            }
+        }
+        let sessions = try await store.sessions(during: Self.span, limit: 100)
+        try #require(sessions.unreadable == 0 && !sessions.isCut && sessions.sessions.count == 60)
+        let roots = Dictionary(uniqueKeysWithValues: sessions.sessions.map { ($0.id, $0.session.root) })
+        for life in lives {
+            let row = try #require(rows.removeValue(forKey: life.first.id))
+            try #require(life.matches(row), "connection \(life.first.id)")
+            try #require(row.sessionID.flatMap { roots[$0] } == life.program.made.session)
+        }
+        #expect(rows.isEmpty)
+        try await Self.coverage(store.observation(over: Self.span))
+        try await Self.sums(page.records, store)
+        try await Self.telling(page.records, store)
+    }
+
+    /// The run bounds, gap endpoints and minute boundaries are all whole seconds. A gap overrides a minute reading.
+    /// Thus checking every half-open second proves the partition, including partial minutes on either side of a gap.
+    private static func coverage(_ seen: FlowObservation) throws {
+        try #require(seen.unreadable == 0 && seen.unrecognized == 0 && seen.runs.count == 4)
+        var expected: Set<FlowGapRecord> = []
+        for pause in breaks {
+            for source in sources {
+                let resync = pause.reason == .subscriberFellBehind
+                if resync, source.provider != .sampling { continue }
+                let streams: [FlowStream] = source.provider == .sampling && !resync
+                    ? [.connections, .processes] : [.connections]
+                for stream in streams {
+                    try expected.insert(FlowGapRecord(
+                        source: source.provider, stream: stream, from: Made.time(Double(pause.span.lowerBound)),
+                        to: Made.time(Double(pause.span.upperBound)), reason: .known(pause.reason)
+                    ))
+                }
+            }
+        }
+        try #require(Set(seen.gaps) == expected && seen.gaps.count == expected.count)
+        for source in sources {
+            let runs = seen.runs.filter { $0.run.source == source.provider }
+            try #require(runs.map(\.run.started) == [Made.time(0), Made.time(1830)])
+            try #require(runs.map(\.progress.readThrough) == [Made.time(1800), Made.time(3600)])
+            let gaps = seen.gaps.filter { $0.source == source.provider && $0.stream == .connections }
+            for second in 0 ..< 3600 {
+                let time = Made.time(Double(second))
+                if gaps.contains(where: { $0.from <= time && time < $0.to }) { continue }
+                let run = try #require(runs.first { $0.run.started <= time && time < $0.progress.readThrough })
+                let minute = Made.minute + Int64(second / 60 * 60)
+                let reading = try #require(seen.coverage.first { $0.run == run.id && $0.minute == minute })
+                let interval = watched.contains(second) ? Duration.seconds(1) : source.interval
+                try #require(reading.state == .looking && reading.interval == (source.interval == nil ? nil : interval))
+            }
+        }
+    }
+
+    /// Check the whole key as well as each count. All connections ended, including the two ended inside gaps.
+    private struct Group: Hashable {
+        let start: Int64
+        let source: ConnectionProviderID
+        let actor: ActorID
+        let session: SessionID?
+        let place: PlainRollUps.Place
+    }
+
+    private static func sums(_ rows: [FlowRecord], _ store: FlowStore) async throws {
+        let minutes = try await store.minutes(in: span)
+        let hours = try await store.hours(in: span)
+        try #require(minutes.unreadable == 0 && hours.unreadable == 0 && hours.unclassified == 0)
+        var expected: [Group: [FlowRecord]] = [:]
+        for row in rows {
+            let place = try #require(row.destination.value)
+            let start = Int64(row.facts.firstSeen.timeIntervalSince1970) / 60 * 60
+            for (time, whereTo) in [
+                (start, PlainRollUps.Place.known(place)),
+                (Made.minute, .kind(place == .notKept ? .notKept : .unrecognized)),
+            ] {
+                let key = Group(
+                    start: time, source: row.facts.source, actor: row.actorID, session: row.sessionID, place: whereTo
+                )
+                expected[key, default: []].append(row)
+            }
+        }
+        var totals = expected.mapValues { records in
+            let bytes = records.compactMap(\.facts.bytes.value)
+            return FlowTally(
+                connections: records.count, exactStarts: records.count(where: \.facts.firstSeenIsStart),
+                ended: records.count(where: { $0.facts.end != nil }),
+                bytes: bytes.isEmpty ? nil : ByteCounts(
+                    sent: bytes.reduce(0) { $0 + $1.sent }, received: bytes.reduce(0) { $0 + $1.received }
+                ), bytesUnknown: records.count - bytes.count
+            )
+        }
+        for minute in minutes.entries {
+            guard case let .known(place) = minute.destination else {
+                Issue.record("Missing place")
+                return
+            }
+            let key = Group(
+                start: minute.minute, source: minute.source, actor: minute.actorID,
+                session: minute.sessionID, place: .known(place)
+            )
+            try #require(totals.removeValue(forKey: key) == minute.tally)
+        }
+        for hour in hours.entries {
+            let key = try Group(
+                start: hour.hour, source: hour.source, actor: hour.actorID,
+                session: hour.sessionID, place: #require(PlainRollUps.Place(hour.destinations))
+            )
+            try #require(hour.serviceKey == nil && totals.removeValue(forKey: key) == hour.tally)
+        }
+        #expect(totals.isEmpty)
+    }
+
+    /// A page hears first of the opening and then of the final record. Count each final report once across parts.
+    private static func telling(_ rows: [FlowRecord], _ store: FlowStore) async throws {
+        let names = DayNames(agents: [], browsers: PipelineAfternoon.longerList)
+        let days = StoredDays(store: store, sources: sources, names: names, partSize: 499) { _ in Made.time(0) }
+        var page = ToldPage(days)
+        try await page.read(at: Made.time(3600))
+        let told = try #require(page.telling)
+        #expect(told.unreadable == 0 && told.closed == nil && page.parts > 1)
+        #expect(told.sessions.browsers.count == 2)
+        var left = Dictionary(uniqueKeysWithValues: rows.map { ($0.facts.connection, $0) })
+        for record in page.connections where record.end != nil {
+            let row = try #require(left.removeValue(forKey: record.id))
+            try #require(record.subject.id == row.actorID && record.subject.session == row.sessionID)
+            try #require(record.bytes == row.facts.bytes.observed && record.end?.time == row.facts.end?.time)
+            try #require(record.remote == (row.facts.remote.observed ?? .unknown(.notReported)))
+        }
+        #expect(left.isEmpty)
+    }
+}
+
+private extension HeavyHour.Life {
+    func matches(_ row: FlowRecord) -> Bool {
+        let facts = row.facts
+        let omitted = program.omitted != nil
+        let contact = FlowFact<Bool>.unknown(omitted ? .notKept : .notReported)
+        let offset = Made.time(0).timeIntervalSince(StoreBench.streamTime(0))
+        guard case let .known(remote) = final.remote else { return false }
+        return facts.source == final.source && facts.process == .known(program.made.key)
+            && facts.transport == .known(final.transport) && facts.direction == FlowFact(final.direction)
+            && facts.firstSeen == final.firstSeen.addingTimeInterval(offset) && facts.sighted == final.sighted
+            && facts.firstSeenIsStart == final.firstSeenIsStart && facts.bytes == FlowFact(final.bytes)
+            && facts.lastSeen == final.lastSeen.addingTimeInterval(offset)
+            && facts.end?.time == final.end?.time.addingTimeInterval(offset)
+            && facts.end?.isExact == final.end?.isExact && facts.end?.isInsideGap == insideGap
+            && facts.remote == (omitted ? .unknown(.notKept) : FlowFact(final.remote))
+            && facts.local == (omitted ? .unknown(.notKept) : FlowFact(final.local))
+            && facts.hostName == (omitted ? .unknown(.notKept) : FlowFact(final.hostName))
+            && row.destination == .known(omitted ? .notKept : .address(remote.address))
+            && row.firstContact.forActor == contact && row.firstContact.forMac == contact
+            && row.attribution.actor.key == ActorKey(of: program.made.actor)
+            && row.attribution.joinFlags.contains(.mayHaveLostSession) == (program.omitted == .lostSession)
+    }
+}
