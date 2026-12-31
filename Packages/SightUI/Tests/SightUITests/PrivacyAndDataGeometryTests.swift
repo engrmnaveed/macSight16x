@@ -65,6 +65,17 @@ struct PrivacyAndDataGeometryTests {
         }
     }
 
+    @Test func `the reason the list cannot open stands below the button in the Browsers row`() throws {
+        let page = PrivacyAndDataSamples.page(PrivacyAndDataSamples.deleting)
+        let rects = WindowCheck.rects(of: SettingsPreviewContent.privacy(page))
+        let line = try #require(rects["list.status"])
+        let button = try #require(rects["list.button"])
+        let row = try #require(rects["list"])
+        #expect(line.minY >= button.maxY)
+        #expect(row.contains(line))
+        #expect(line.height == 14)
+    }
+
     // MARK: The height
 
     /// A room that is higher than the page, so that nothing but the limit holds it.

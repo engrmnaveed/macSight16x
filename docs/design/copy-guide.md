@@ -507,7 +507,7 @@ The words on D1 to D8. One title and one action per screen.
 
 The captions on E1 to E6. Values in brackets are as drawn on the artboards. They are sample values: the defaults are set in the build, and the quiet-hours default still needs confirming. The update address and version numbers are placeholders until M6 (decision #6e); the host that the frames draw is not the address (decision #180). The caption of Delete everything (E5) says what the finished act does: nothing builds it as one act yet (M2-32), and the frame has an older sentence.
 
-**In 1.0** the words differ from these rows, and those of the code are proposals listed in `../engineering/views.md`: General in §17.2, §17.5 and §19.2, Menu bar in §17.7, and Privacy and data in §20. What a check sends reads “Once a day. A check says which version of Sight you have, and nothing else about this Mac. The server also sees your internet address, as any server does.” Export, the registry's updates, and a choice of how long things are kept come later (`../decisions.md` #186, #195, #196).
+**In 1.0** the words differ from these rows. `../engineering/views.md` lists the words in use and which are proposals, with General in §17.2, §17.5 and §19.2, Menu bar in §17.7, and Privacy and data in §20. What a check sends reads “Once a day. A check says which version of Sight you have, and nothing else about this Mac. The server also sees your internet address, as any server does.” Export, the registry's updates, and a choice of how long things are kept come later (`../decisions.md` #186, #195, #196).
 
 | Tab | Setting or heading | Caption |
 |---|---|---|
@@ -536,6 +536,7 @@ The captions on E1 to E6. Values in brackets are as drawn on the artboards. They
 | E5 Privacy and data | Keep activity for (30 days) · Keep recordings for (7 days) | — |
 | E5 Privacy and data | Export | As open formats: JSON and pcapng. · Export… |
 | E5 Privacy and data | Delete everything | Removes activity, recordings, scopes, your answers about programs and what Sight has learned from this Mac. Sight may ask about those programs again. This can't be undone. · Delete everything… |
+| E5 Privacy and data | Browsers · Under “Show the list…” during deletion | You can't change this list while Sight is deleting everything. |
 | E5 Privacy and data | What leaves this Mac | App update checks: The app's version number, to the project's update address. · Registry updates: A download of the public list of agents and services. Nothing about you is sent. · Nothing else. |
 | E5 Privacy and data | What never leaves | Your activity · Recordings · The names of your files · Your keys. Sight notes where a key lives, never its value. · No accounts, no telemetry, no advertising. |
 | E6 Advanced | Recording limits | Stop a recording at (100 MB) or after (10 min) |

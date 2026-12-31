@@ -49,6 +49,7 @@ struct BrowserListWordsTests {
         #expect(caption(nil) == kept)
         #expect(BrowserListText.rowTitle == "Browsers")
         #expect(BrowserListText.rowButton == "Show the list…")
+        #expect(BrowserListText.deleting == "You can't change this list while Sight is deleting everything.")
     }
 
     @Test func `the sheet says what being on the list means`() {
