@@ -219,6 +219,18 @@ struct SignedByNobodyTests {
         }
     }
 
+    /// What kind of answer the reader gave, for the text of a test that fails: one of these words, and never anything
+    /// that was read of this Mac.
+    private static func kind(of read: Result<SignatureReading, ReadFailure>) -> String {
+        switch read {
+        case let .failure(failure): failure.rawValue
+        case let .success(reading) where reading.identity == .ofNobody: "an identity, nobody's"
+        case let .success(reading) where reading.identity.isPartOfMacOS: "an identity, macOS's own"
+        case let .success(reading) where reading.identity.teamIdentifier != nil: "an identity, a team's"
+        case .success: "an identity that names no team"
+        }
+    }
+
     /// Taken for nobody's, the person's browser would be somebody else's while it is being updated, and where they
     /// browse would be stored until the browser is opened again.
     @Test(
@@ -244,11 +256,15 @@ struct SignedByNobodyTests {
         let content = unfinished.content(of: program.whole, unsigned: program.unsigned)
         try content.write(to: program.url, options: update.isInPlace ? [] : .atomic)
         let read = LiveSigningReaderTests.reader.readSigning(of: facts.key)
+        let answer = Self.kind(of: read)
         if update.isInPlace {
-            expectQuietly(read == .failure(.notSupported) || read == .failure(.gone), "not read, or macOS ended it")
+            expectQuietly(
+                read == .failure(.notSupported) || read == .failure(.gone),
+                "not read, or macOS ended it; the answer: \(answer)"
+            )
             return
         }
-        expectQuietly(read == .failure(.notSupported), "not read")
+        expectQuietly(read == .failure(.notSupported), "not read; the answer: \(answer)")
         if unfinished == .unsigned {
             let said = AppleAnchorCheck.check(pid: child.pid)
             expectQuietly(said == .failure(.fileNamesNobody), "only the kernel's word tells it from nobody's")
