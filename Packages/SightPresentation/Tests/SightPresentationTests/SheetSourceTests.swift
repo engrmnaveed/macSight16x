@@ -21,6 +21,7 @@ struct SheetSourceTests {
     private static let sheets = [
         "App/SightWindow.swift: override func beginSheet(",
         "App/SightWindow.swift: super.beginSheet(sheetWindow, completionHandler: handler)",
+        "Packages/SightUI/Sources/SightUI/Settings/AdvancedSettingsView.swift: .sheet(isPresented: presented) {",
         "Packages/SightUI/Sources/SightUI/Settings/GeneralSettingsView.swift: .sheet(isPresented: $showsNotices) {",
         "Packages/SightUI/Sources/SightUI/Settings/PrivacyAndDataView.swift: "
             + ".sheet(isPresented: $showsBrowsers, onDismiss: actions.browsers.closed) {",
@@ -40,7 +41,9 @@ struct SheetSourceTests {
     // MARK: A sheet that asks
 
     /// The files of the sheets that ask before something is done.
-    private static let asking = ["SettingsQuestionView.swift", "PrivacyAndDataView.swift", "BrowserListView.swift"]
+    private static let asking = [
+        "SettingsQuestionView.swift", "PrivacyAndDataView.swift", "BrowserListView.swift", "AdvancedSettingsView.swift",
+    ]
 
     /// Its view only tells the app which answer was given. So a quit while it stands leaves nothing begun, and what an
     /// answer begins is never the sheet's own, to end with it: `DeleteEverythingModelTests` and `BrowserListModelTests`

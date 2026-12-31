@@ -75,7 +75,7 @@ struct SettingsQuestionTests {
         let buttons = view.components(separatedBy: "Button(").dropFirst()
         #expect(buttons.count == 3)
         for button in buttons {
-            #expect(button.contains(".keyboardShortcut(") == button.hasPrefix("question.cancel, action: cancel)"))
+            #expect(button.contains(".keyboardShortcut(") == button.hasPrefix("label, action: cancel)"))
         }
     }
 

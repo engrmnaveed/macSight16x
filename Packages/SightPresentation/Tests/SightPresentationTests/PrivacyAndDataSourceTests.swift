@@ -31,7 +31,7 @@ struct PrivacyAndDataSourceTests {
 
     /// The record can go without that word too: the store deletes its files for the uninstall (`StoreFiles.delete()`),
     /// and whoever knows where they are can. So one file knows the store and the place, and no file of the tab's does.
-    @Test(arguments: ["SightStore", "MetricsStore", "storeLocation(", "pplicationSupport", "FileManager"])
+    @Test(arguments: ["SightStore", "MetricsStore", "storeLocation(", "pplicationSupport"])
     func `one file of the app reaches the record`(word: String) throws {
         #expect(try SettingsWindowSourceTests.files(with: word) == ["HistoryStore.swift"])
     }
@@ -41,12 +41,26 @@ struct PrivacyAndDataSourceTests {
     /// from a folder of macOS's, from the home folder or from the top of the disk, or names the folders on the way.
     /// Here is every line of the app that does, and the second only says that there is no such folder.
     @Test func `no file of the app has a path of its own to the record`() throws {
+        // UninstallSourceTests holds the two new users of FileManager out of the running app.
+        #expect(try SettingsWindowSourceTests.files(with: "FileManager") == [
+            "HistoryStore.swift", "Uninstall/UninstallBundle.swift", "Uninstall/UninstallFiles.swift",
+        ])
+        let bundle = "Uninstall/UninstallBundle.swift: "
+        let files = "Uninstall/UninstallFiles.swift: "
         let starts = ["directory", "library", "application support", "\"/", "\"~", "\"."]
         #expect(try SettingsWindowSourceTests.lines { line in
             starts.contains { line.localizedCaseInsensitiveContains($0) }
         } == [
             "HistoryStore.swift: for: .applicationSupportDirectory,",
             #"HistoryStore.swift: log.error("No Application Support folder: running without history")"#,
+            bundle + "&relation, of: .trashDirectory, in: .userDomainMask, toItemAt: url",
+            bundle + #"let contents = url.appending(component: "Contents", directoryHint: .notDirectory)"#,
+            bundle + #"let info = contents.appending(component: "Info.plist", directoryHint: .notDirectory)"#,
+            files + "let library: URL",
+            files + "let path = library.appending(path: item.pathInLibrary, directoryHint: .notDirectory).path",
+            files + "var url = library",
+            files + #"for component in item.pathInLibrary.split(separator: "/") {"#,
+            files + "case .folder: url.append(component: String(component), directoryHint: .notDirectory)",
         ])
     }
 

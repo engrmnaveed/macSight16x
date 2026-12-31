@@ -25,6 +25,8 @@ struct UpdateTellingSourceTests {
         "GeneralSettings.swift: pressUpdates: { [updates] in updates?.pressSettingsRow() }",
         "GlanceController.swift: updates?.press(.update)",
         "StatusItemController.swift: updates?.press(.update)",
+        "Uninstall/UninstallServices.swift: await updates?.stopUpdates(within: limit) ?? true",
+        "Uninstall/UninstallServices.swift: updates?.resumeUpdates()",
         "UpdateCommands.swift: Button(line.text) { updates.press(.update) }",
         "UpdateWindowController.swift: updates.showedOffer()",
         "UpdateWindowController.swift: updates.handle(.closedWindow)",
