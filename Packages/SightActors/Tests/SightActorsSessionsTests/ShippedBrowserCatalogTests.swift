@@ -88,7 +88,7 @@ struct ShippedBrowserCatalogTests {
         for entry in try Self.shipped().entries {
             let identifiers = entry.programs.map { $0.signingIdentifier.untrusted.lowercased() }
             let own = try #require(identifiers.first)
-            others += identifiers.filter { !$0.hasPrefix(own) }
+            others += identifiers.dropFirst().filter { !$0.hasPrefix(own + ".") && !$0.hasPrefix(own + "-") }
         }
         // Firefox's processes for the pages themselves.
         #expect(others == ["org.mozilla.plugincontainer"])

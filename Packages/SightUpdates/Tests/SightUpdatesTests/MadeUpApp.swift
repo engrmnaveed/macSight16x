@@ -39,7 +39,7 @@ final class MadeUpApp {
     /// updater is made.
     init(
         asking address: URL, key: String, build: String = "3", isAutomatic: Bool = false,
-        preferences: [String: Any] = [:]
+        preferences: [String: Any] = [:], skipValidation: Bool = false
     ) throws {
         _ = Self.cookiePolicy
         self.address = address
@@ -57,6 +57,9 @@ final class MadeUpApp {
         info["SUFeedURL"] = address.absoluteString
         info["SUPublicEDKey"] = key
         info["SUDefaultsDomain"] = domain
+        if skipValidation {
+            info["SURequireSignedFeed"] = false
+        }
         try PropertyListSerialization.data(fromPropertyList: info, format: .xml, options: 0)
             .write(to: contents.appending(path: "Info.plist"))
         guard let bundle = Bundle(url: app), let defaults = UserDefaults(suiteName: domain),
@@ -216,6 +219,7 @@ extension UpdateModel.Report {
 @MainActor
 func withMadeUpApp(
     _ answers: MadeUpAnswers, isAutomatic: Bool = false, preferences: [String: Any] = [:],
+    skipValidation: Bool = false,
     _ body: (MadeUpApp, LoopbackServer) async throws -> Void
 ) async throws {
     let lists = MadeUpLists()
@@ -224,7 +228,8 @@ func withMadeUpApp(
     }
     defer { server.stop() }
     let app = try MadeUpApp(
-        asking: server.address("updates.xml"), key: lists.publicKey, isAutomatic: isAutomatic, preferences: preferences
+        asking: server.address("updates.xml"), key: lists.publicKey, isAutomatic: isAutomatic, preferences: preferences,
+        skipValidation: skipValidation
     )
     defer { app.remove() }
     try await body(app, server)

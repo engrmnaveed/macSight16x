@@ -202,6 +202,27 @@ struct DecisionPropertyTests {
 
     // MARK: Grants
 
+    /// Ending the session named first must not bring the agent's grant at place 65 into reach.
+    @Test func `the first 64 are counted before taking ended sessions out`() {
+        let site = Fixture.named("paste.example")
+        let flow = SignalCase.flow(site, from: .session(DecisionCase.session()))
+        let held = DecisionCase.scope(alwaysAsk: [.anywhere])
+        let table = DecisionCase.table(DecisionCase.policy(scopes: [held]), sessions: [DecisionCase.session()])
+        let evaluator = PolicyEvaluator(table)
+        let plain = TableReference(table)
+        let signals = evaluator.signals(for: flow, facts: SignalCase.quiet)
+        let ended = (1 ... 64).map { DecisionCase.grant("paste.example", id: $0) }
+        let live = DecisionCase.grant("paste.example", id: 65, for: .actor(Fixture.agentActor))
+        for place in [64, 65] {
+            let moment = EvaluationMoment(
+                time: DecisionCase.now, waitingGrants: ended.prefix(place - 1) + [live], endedSessions: [Fixture.root]
+            )
+            let decision = evaluator.decide(flow, signals, at: moment)
+            #expect(decision == plain.decide(flow, signals, at: moment))
+            #expect(decision.verdict == (place == 64 ? .pass : .hold))
+        }
+    }
+
     @Test func `a grant of a session that ended, and one past the first 64 that wait, are as if never given`() throws {
         // Each flow has a table of its own to compile, so there are fewer.
         try Self.eachDecision(60) { drawn, asked, signals, _ in

@@ -30,6 +30,16 @@ extension LoopbackTests {
             "SUSignedFeedFailureExpirationInterval": 1,
         ]
 
+        /// Only this made-up app asks the library to skip checking the list. Sight must still refuse it.
+        @Test func `a skipped signature check is no word that the list was signed`() async throws {
+            try await withMadeUpApp(.inTurn([Self.unsigned]), skipValidation: true) { app, server in
+                app.updater.start()
+                let said = try await Self.ask(app)
+                #expect(said == Self.refused)
+                #expect(server.requests.count == 1)
+            }
+        }
+
         /// The library reads a list that is not signed once 20 days have passed since the day it noted in the
         /// preferences. Any program of the person's can write a day there.
         @Test(arguments: [Date.now.addingTimeInterval(-21 * 86400), .distantPast], [true, false])
