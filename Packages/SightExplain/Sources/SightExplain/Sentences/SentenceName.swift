@@ -10,10 +10,10 @@ import SightNet
 /// (`init(host:suffixes:)`), or from a name a data file already validated (`init(agent:)`); never from a plain
 /// `String`. Every name goes through the same steps:
 ///
-/// 1. Display cleaning (`ObservedString.displayText`, decision 37 e): control, direction and invisible characters are
-///    taken out, and line breaks become spaces. For a sentence, private-use characters and the format characters
-///    display cleaning keeps are taken out first, with the object replacement character, which draws nothing, and
-///    blank Braille becomes a space (`forSentence(_:)`).
+/// 1. Display cleaning (`ObservedString.untrustedForSentence`, decision 37 e) leaves marks for step 4. It removes
+///    control, direction and invisible characters and turns line breaks into spaces. Private-use characters and the
+///    format characters display cleaning keeps are taken out first, with the object replacement character, which
+///    draws nothing, and blank Braille becomes a space (`forSentence(_:)`).
 /// 2. Runs of white space become one space (U+0020), white space at either end is dropped, and so are combining marks
 ///    and joiners at the start, which would otherwise attach to whatever the sentence draws before the name, and
 ///    after white space, where they would draw on the space (a comma below as a comma, a double line above as a

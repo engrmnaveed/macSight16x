@@ -11,12 +11,14 @@ public extension ObservedString {
     ///    characters, soft hyphens, and the characters that set or override the direction of text (U+061C, U+200E,
     ///    U+200F, U+202A to U+202E, U+2066 to U+2069). The zero-width joiner and non-joiner and the variation
     ///    selectors, which scripts and emoji need, are judged by their neighbours next.
-    /// 2. A variation selector is kept only after a scalar it can vary: one that is not white space, a joiner or
+    /// 2. Each letter keeps its first four nonspacing or enclosing marks. A spacing mark, a joiner or a variation
+    ///    selector between them starts no new letter. A longer stack can cover the lines above and below.
+    /// 3. A variation selector is kept only after a scalar it can vary: one that is not white space, a joiner or
     ///    another selector.
-    /// 3. A zero-width joiner or non-joiner (U+200D, U+200C) is kept only between two scalars it can join: each
+    /// 4. A zero-width joiner or non-joiner (U+200D, U+200C) is kept only between two scalars it can join: each
     ///    non-ASCII, not white space and not a joiner. So "Claude", a joiner, " Code" reads "Claude Code".
-    /// 4. Everything else is kept as it is, including letters, marks and emoji.
-    /// 5. If no scalar is left other than white space (the Unicode property `White_Space`, no-break spaces included),
+    /// 5. Everything else is kept as it is, including letters and emoji.
+    /// 6. If no scalar is left other than white space (the Unicode property `White_Space`, no-break spaces included),
     ///    default-ignorable code points and U+2800 (the blank Braille pattern), the result is `nil`, never an empty
     ///    or blank-looking string.
     ///
@@ -27,18 +29,32 @@ public extension ObservedString {
     /// break could push the rest of a row out of view, and invisible characters could make two names look the same or
     /// a name look empty.
     var displayText: String? {
-        var scalars: [Unicode.Scalar] = []
-        for scalar in untrusted.unicodeScalars {
-            if Self.displayBreaks.contains(scalar.value) {
-                scalars.append(" ")
-            } else if Self.passesFirstStep(scalar) {
-                scalars.append(scalar)
-            }
-        }
+        cleaned(limitingMarks: true)
+    }
+
+    /// Still untrusted. `SentenceName` needs to see every mark after control characters are removed so it can
+    /// end a name before an overfull letter and show the cut. Use `displayText` for display.
+    var untrustedForSentence: String? {
+        cleaned(limitingMarks: false)
+    }
+}
+
+extension ObservedString {
+    private func cleaned(limitingMarks: Bool) -> String? {
+        var marks = 0
         var selected: [Unicode.Scalar] = []
-        for scalar in scalars {
+        for input in untrusted.unicodeScalars {
+            let scalar: Unicode.Scalar
+            if Self.displayBreaks.contains(input.value) {
+                scalar = " "
+            } else {
+                guard Self.passesFirstStep(input) else { continue }
+                scalar = input
+            }
             if scalar.properties.isVariationSelector {
                 guard let base = selected.last, Self.canBeVaried(base) else { continue }
+            } else if limitingMarks, !Self.fits(scalar, marks: &marks) {
+                continue
             }
             selected.append(scalar)
         }
@@ -53,9 +69,21 @@ public extension ObservedString {
         }
         return kept.contains(where: Self.isReadable) ? String(kept) : nil
     }
-}
 
-extension ObservedString {
+    /// Count marks on one letter, even across a joiner or a spacing mark. A variation selector was handled above.
+    private static func fits(_ scalar: Unicode.Scalar, marks: inout Int) -> Bool {
+        switch scalar.properties.generalCategory {
+        case .nonspacingMark, .enclosingMark:
+            guard marks < 4 else { return false }
+            marks += 1
+        case .spacingMark, .format:
+            break
+        default:
+            marks = 0
+        }
+        return true
+    }
+
     /// Line breaks and tabs, shown as a space.
     static let displayBreaks: Set<UInt32> = [0x09, 0x0A, 0x0B, 0x0C, 0x0D, 0x85, 0x2028, 0x2029]
 
