@@ -15,7 +15,7 @@ public extension FlowStore {
     /// its host and its first contact not kept (the owner's ruling on browsers, M2-07). Their contacts go, their
     /// roll-ups keep only their counts, a destination nothing else names goes, and what is stored for others reads as
     /// if the browsers had never been there, as far as the rows still stored can tell. A program there that somebody
-    /// else signed keeps its places: nobody hides one by putting it into a browser. The same is done to the connections
+    /// else signed, as macOS confirms, or that nobody signed, keeps its places. The same is done to the connections
     /// of a listed browser's programs that are stored for another actor, as macOS, and to those of an agent's session
     /// that is a browser's or may be one's by the program it was recognized by. If anything was cleared, the files are
     /// then rebuilt, so that they keep none of it either; the result says whether they were.

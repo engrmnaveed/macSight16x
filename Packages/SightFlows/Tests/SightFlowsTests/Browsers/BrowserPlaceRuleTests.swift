@@ -316,6 +316,9 @@ extension BrowserPlaceRuleTests {
         var noName = SigningIdentity.ofNobody
         noName.validity = .notChecked
         let unnamed = Signed("none that was found", .known(noName), team: .notConfirmed, macOS: .notConfirmed)
-        return read + [unnamed]
+        // A file that is written over can say of itself that it was signed ad hoc.
+        let adHoc = MadeProcess.signature("com.example.any", team: nil, validity: .invalid, isAdHoc: true)
+        let changed = Signed("an ad hoc one, not valid", .known(adHoc), team: .notConfirmed, macOS: .notConfirmed)
+        return read + [unnamed, changed]
     }()
 }
