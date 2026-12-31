@@ -95,9 +95,15 @@ actor DayStore: FlowDayReads {
         return part
     }
 
+    private var frameFailure: FlowReadError?
+
+    func failFrame(_ error: FlowReadError) {
+        frameFailure = error
+    }
+
     func frame(ofDayFrom start: Date) async throws(FlowReadError) -> FlowDayFrame {
         await waitWhileHeld()
-        if let broken {
+        if let broken = broken ?? frameFailure {
             throw broken
         }
         return frame(from: start)
