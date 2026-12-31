@@ -25,7 +25,7 @@ final class LookBudget: Sendable {
         var start: ContinuousClock.Instant?
         var books: [ObjectIdentifier?: Book] = [:]
         var ending: Task<Void, Never>?
-        var windows: [ObjectIdentifier: @MainActor @Sendable () -> Void] = [:]
+        var windows: [ObjectIdentifier: Window] = [:]
 
         var exhausted: Bool {
             stopped || time >= timeLimit || inputs >= inputLimit || bytes + source >= byteLimit
@@ -36,7 +36,7 @@ final class LookBudget: Sendable {
             stopped = true
             if ending == nil {
                 let actions = books.values.compactMap(\.revoke)
-                let pages = Array(windows.values)
+                let pages = windows.values.map(\.replace)
                 ending = Task {
                     for page in pages {
                         await page()
@@ -50,6 +50,11 @@ final class LookBudget: Sendable {
         }
     }
 
+    struct Window: Sendable {
+        weak var feed: NowFeed?
+        let replace: @MainActor @Sendable () -> Void
+    }
+
     struct Book {
         var bytes = 0
         var source = 0
@@ -60,7 +65,8 @@ final class LookBudget: Sendable {
 
     func watch(_ feed: NowFeed) {
         used.withLock {
-            $0.windows[ObjectIdentifier(feed)] = { [weak self, weak feed] in
+            $0.windows = $0.windows.filter { $0.value.feed != nil }
+            $0.windows[ObjectIdentifier(feed)] = Window(feed: feed) { [weak self, weak feed] in
                 guard let self else { return }
                 feed?.replaceLines(for: self)
             }
@@ -144,9 +150,10 @@ final class LookBudget: Sendable {
         defer {
             used.withLock {
                 $0.running -= 1
-                if $0.running == 0, let start = $0.start {
-                    $0.time += ContinuousClock.now - start
-                    $0.start = nil
+                if let start = $0.start {
+                    let now = ContinuousClock.now
+                    $0.time += now - start
+                    $0.start = $0.running == 0 ? nil : now
                     _ = $0.check()
                 }
             }

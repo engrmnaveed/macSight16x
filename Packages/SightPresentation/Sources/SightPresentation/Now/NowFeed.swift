@@ -16,12 +16,8 @@ import SightVitals
 /// for a minute more; closed (`close()`), it lets go of all of it. There is one clock, the second's: whether the day is
 /// to be read again is asked at each of its turns, and the view need not ask.
 ///
-/// **What it publishes.** `page` in one turn for each read: the status, the rows, the lines and the line under them are
-/// of one moment, so the status never says less or more than the rest. `vitals` apart from it, since they change each
-/// second and the page seldom does.
-///
-/// **The status waits for no read where it rests on none.** While the day loads it is not known, but for one case: what
-/// waits for the person is said first and stands at once (`holdPromptStands(_:)`).
+/// Each read publishes the page and status together. The vitals change separately each second.
+/// Only an outstanding prompt gives a status while the day loads (`holdPromptStands(_:)`).
 ///
 /// **The last look** is told each read that is shown, and that the person looks no longer when Now goes out of sight or
 /// closes (`NowLastLook`).
@@ -275,7 +271,7 @@ extension NowFeed {
         wording = source().map { NowWording(source: $0, recording: recording) }
         wording?.source.activity.wording?.source.browsers.watch(self) { feed in
             feed.reads.load()
-            return Task {}
+            return nil
         }
         if wording == nil {
             told = Told(content: recording.map { .unavailable($0.line) } ?? Self.notVisible)
@@ -392,6 +388,10 @@ extension NowFeed {
         )
         if case let .listed(day) = read.content {
             heading = day.actors.heading.ofNow
+            if lastLook.moment != nil, lastLook.budget.exhausted, day.lines != nil {
+                replaceLines(for: lastLook.budget)
+                return
+            }
         }
         say()
     }
