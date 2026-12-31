@@ -4,6 +4,9 @@
 
 /// The store as the pipeline calls it: the plain model, and gates the test opens by hand.
 actor RigSink: FlowSink {
+    nonisolated let hold: FlowHold? = nil
+    nonisolated let givesFarEnds = true
+
     private(set) var model = SinkModel()
     private(set) var compactions = 0
     /// How many calls are inside it now, and the most there ever were.
