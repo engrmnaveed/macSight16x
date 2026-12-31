@@ -4,10 +4,9 @@ import Foundation
 @testable import SightExplain
 import Testing
 
-/// Every word of the Agents list and of a session's page names where it comes from: the copy guide or a frame (B6, B7,
-/// C5, F3), which then holds it, or a proposal, which `docs/engineering/views.md` §14.1, §14.5 or §14.9 then lists in
-/// quotation marks, as §13.7 lists the 4× row's (`ConnectionRowNameTests`). A ruling's words are proposals for the
-/// owner's batch.
+/// Every word of the Agents list and of a session's page names its source. The copy guide and frames (B6, B7, C5, F3)
+/// hold their own words. `docs/engineering/views.md` §14.1, §14.5 and §14.9 quote the proposals and the line the owner
+/// approved for both lists (decision 239).
 struct AgentsWordsSourceTests {
     /// A key of the Agents list's words, with the file that declares it and sample arguments.
     struct Key: Sendable, CustomTestStringConvertible {
@@ -193,9 +192,17 @@ struct AgentsWordsSourceTests {
     /// one; a fragment of a sentence says which whole string it is part of, and that string is the source's whole; and
     /// no proposal is a whole string of the guide or a frame.
     @Test(arguments: Key.all)
-    func `every word is the guide's or a frame's, or a proposal listed in views.md`(_ key: Key) throws {
+    func `every word has a source in the guide, a frame or views.md`(_ key: Key) throws {
         let doc = try #require(try Self.comments(of: key.file)[key.name], "\(key.name) has no comment")
         let words = key.words
+        if key.key as? AgentsNoticeKey == .triesAgain {
+            #expect(doc.contains("Approved"))
+            #expect(!doc.contains("Proposal"))
+            #expect(words == "It tries again every minute.")
+            let lines = try Self.section().split(separator: "\n")
+            #expect(lines.contains { $0.contains("“\(words)”") && $0.contains("owner approved") })
+            return
+        }
         let wholes = try Self.wholeStrings()
         if doc.contains("Proposal") {
             #expect(try Self.section().contains("\u{201C}\(words)\u{201D}"), "not listed as a proposal: \(words)")

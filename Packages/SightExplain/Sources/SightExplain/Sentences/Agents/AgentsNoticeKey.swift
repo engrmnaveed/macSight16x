@@ -6,7 +6,7 @@ import Foundation
 /// every view shares ("This Mac is offline. Vitals keep running.", `SightUI`'s `SystemText`), and the loading state has
 /// no words.
 ///
-/// Words from the copy guide or a frame say so; the rest are proposals, listed in `docs/engineering/views.md` §14.1.
+/// The comments mark approved words and those from the copy guide or a frame. The rest are proposals (views.md §14.1).
 enum AgentsNoticeKey: WordsKey {
     /// "No agents found." (copy guide §5, F3, Empty).
     case noAgentsFound
@@ -22,7 +22,7 @@ enum AgentsNoticeKey: WordsKey {
     /// "Sight couldn't read what's running." Proposal (the lead's ruling on the feed's review): a read did not answer
     /// in time.
     case notRead
-    /// "It tries again every minute." Proposal: under `notRead`, and under the destinations' own (`LedgerNotice`).
+    /// "It tries again every minute." Approved for both lists (decision 239, also used by `LedgerNotice`).
     case triesAgain
     /// "Sight recognizes agents by a list that comes with the app.
     /// An agent that isn't on the list isn't shown as one." (copy guide §5).
