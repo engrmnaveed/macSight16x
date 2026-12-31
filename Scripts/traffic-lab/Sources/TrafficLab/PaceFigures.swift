@@ -29,9 +29,11 @@ struct PaceFigures: Sendable, Equatable {
         let to: Duration
     }
 
-    /// The latest span in which the watch was at its limit, or `nil` when it never was in the run. The status keeps the
-    /// latest one for good, so asking at the end of a run is enough to know whether there was any.
+    /// A watch span that began during the work. A later one can replace it while the last looks run.
     let limited: Span?
+
+    /// Both counters advanced before the wait for the last looks.
+    let readDuringWork: Bool
 
     /// Polls that the budget left out.
     let pollsPutOff: UInt64
@@ -47,16 +49,28 @@ struct PaceFigures: Sendable, Equatable {
     /// How many of those connections were reported.
     let seen: Int
 
-    /// Makes them of what the status said before and after. `perRound` is what the budget counts for a round.
-    init(from before: WatchReading, to after: WatchReading, perRound: Int, made: Int, seen: Int) {
-        limited = after.limited.flatMap { span in
-            // One that ended before the run is no part of it.
-            guard span.to >= before.moment else { return nil }
+    /// The first two readings bracket the commands in stream time. The last includes what the watch spent finishing
+    /// them and any sign that only then became known. `perRound` is what the budget counts for a round.
+    init(
+        from before: WatchReading,
+        workEnd: WatchReading,
+        to after: WatchReading,
+        perRound: Int,
+        made: Int,
+        seen: Int
+    ) {
+        func sign(in reading: WatchReading) -> Span? {
+            guard let span = reading.limited, span.reason == .watchLimited,
+                  span.from >= before.moment, span.from < workEnd.moment, span.to <= reading.moment
+            else { return nil }
             return Span(
-                from: .seconds(max(0, span.from.timeIntervalSince(before.moment))),
+                from: .seconds(span.from.timeIntervalSince(before.moment)),
                 to: .seconds(span.to.timeIntervalSince(before.moment))
             )
         }
+        limited = sign(in: after) ?? sign(in: workEnd)
+        readDuringWork = workEnd.counts.reads > before.counts.reads && workEnd.counts.rounds > before.counts.rounds
+            && workEnd.moment > before.moment && after.moment >= workEnd.moment
         pollsPutOff = after.counts.pollsPutOff - before.counts.pollsPutOff
         noticesHeldBack = after.counts.noticesHeldBack - before.counts.noticesHeldBack
         childrenLeftToLooks = after.counts.childrenLeftToPass - before.counts.childrenLeftToPass

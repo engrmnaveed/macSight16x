@@ -25,6 +25,9 @@ struct LabLedger {
 
     private(set) var findings = Findings()
 
+    /// A command first connecting during the final waits did no work in the measured part.
+    var commandDeadline: Duration?
+
     private var plan: [Int: PlannedConnection] = [:]
     private var served: [ServedConnection] = []
     private var pending: [End: [Sighting]] = [:]
@@ -123,6 +126,11 @@ struct LabLedger {
         guard let planned = plan.removeValue(forKey: one.number) else {
             findings.unmatched += 1
             return
+        }
+        if planned.maker == .command {
+            guard let commandDeadline, one.accepted < commandDeadline, one.owner == planned.owner,
+                  one.completed, one.life >= .milliseconds(planned.hold), one.life < LabServer.patience
+            else { return }
         }
         let isBrowser = one.owner == .browser
         let sighting = takeSighting(at: isBrowser ? .browser : .client(one.owner, port: one.clientPort), of: one)

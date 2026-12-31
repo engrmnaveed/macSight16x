@@ -143,13 +143,22 @@ final class LabRun {
     }
 
     /// Waits until all that was planned is over and Sight has had the time to tell of it. It is called once the last
-    /// one is due.
-    func waitForTheLast(of planned: Int) async throws {
+    /// one is due. A late answer cannot undo a timeout while the last looks run.
+    @discardableResult
+    func waitForTheLast(of planned: Int) async throws -> [String] {
+        var timeouts: [String] = []
         // One that was not made is counted and no reason to wait for ever.
-        _ = try await wait(atMost: .seconds(40)) { self.server.answered >= planned }
+        let answered = try await wait(atMost: .seconds(40)) { self.server.answered >= planned }
+        if !answered {
+            timeouts.append("Timed out waiting for the server to answer all \(planned) connections.")
+        }
         try await waitForLooks(3)
         // The pipeline writes every fifteen seconds. What has no end by then is found by the ledger.
-        _ = try await wait(atMost: .seconds(40)) { await self.chain.sink.open == 0 }
+        let ended = try await wait(atMost: .seconds(40)) { await self.chain.sink.open == 0 }
+        if !ended {
+            timeouts.append("Timed out waiting for the last open records to end.")
+        }
+        return timeouts
     }
 
     /// Stops the pipeline, which hands over what it still holds, and compares everything.

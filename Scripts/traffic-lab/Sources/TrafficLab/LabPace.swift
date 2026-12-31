@@ -64,6 +64,8 @@ struct LabPace: Sendable {
         let loads: [Double?]
         /// The budget the watch ran with.
         let budget: WatchBudget
+        /// A timeout still counts if the missing answer came in the meantime.
+        var timeouts: [String] = []
     }
 
     // MARK: - The run
@@ -105,18 +107,27 @@ struct LabPace: Sendable {
             await provider.status.processesWatched > rate.shells
         }
         guard isWatched else { throw LabFailure.sightDidNot("come to watch the agent's shells") }
-        let before = await WatchReading(provider.status)
         let begin = run.clock.now + .seconds(1)
-        // A second's worth at a time, half a second ahead.
+        let end = begin + .seconds(seconds)
+        run.ledger.commandDeadline = end
+        // Queue the first batch ahead of time, then take the baseline when the work starts.
         var left = orders[...]
-        while let next = left.first {
+        func sendNextBatch() async throws {
+            guard let next = left.first else { return }
             try await run.clock.sleep(until: begin + next.due - .milliseconds(500))
             let coming = left.prefix { $0.due < next.due + .seconds(1) }
             run.order(Array(coming), from: begin)
             left = left.dropFirst(coming.count)
         }
-        try await run.clock.sleep(until: begin + .seconds(seconds))
-        try await run.waitForTheLast(of: commands)
+        try await sendNextBatch()
+        try await run.clock.sleep(until: begin)
+        let before = await WatchReading(provider.status)
+        while !left.isEmpty {
+            try await sendNextBatch()
+        }
+        try await run.clock.sleep(until: end)
+        let workEnd = await WatchReading(provider.status)
+        let timeouts = try await run.waitForTheLast(of: commands)
         let loads = [loadAtTheStart, LabReport.load]
         let after = await WatchReading(provider.status)
         let budget = await provider.forkWatchState.budget
@@ -124,10 +135,12 @@ struct LabPace: Sendable {
         let findings = run.ledger.findings
         return Outcome(
             figures: PaceFigures(
-                from: before, to: after, perRound: budget.perRound, made: findings.made, seen: findings.seen
+                from: before, workEnd: workEnd, to: after, perRound: budget.perRound, made: findings.made,
+                seen: findings.seen
             ),
             loads: loads,
-            budget: budget
+            budget: budget,
+            timeouts: timeouts
         )
     }
 
@@ -164,11 +177,34 @@ struct LabPace: Sendable {
                 "at least \(fewestSeen)", found.seen >= fewestSeen
             ),
             row(
-                "Reads a command", found.spentPerCommand.map(LabReport.tenths) ?? "not known",
+                "Reads a command", cost(of: found),
                 "at most \(LabReport.tenths(Self.mostPerCommand))",
                 found.spentPerCommand.map { $0 <= Self.mostPerCommand } ?? false
             ),
         ]
+    }
+
+    /// Rounding a small overrun to the bound would make a failure look like a pass.
+    private func cost(of found: PaceFigures) -> String {
+        guard let cost = found.spentPerCommand else { return "not known" }
+        let text = LabReport.tenths(cost)
+        if cost > Self.mostPerCommand, text == LabReport.tenths(Self.mostPerCommand) {
+            return "\(found.spent) / \(found.made)"
+        }
+        return text
+    }
+
+    /// Both rates need the whole workload and fresh reads before there is anything to judge.
+    func missing(_ outcome: Outcome) -> [String] {
+        var missing = outcome.timeouts
+        let found = outcome.figures
+        if found.made != commands {
+            missing.append("Only \(found.made) of \(commands) commands got an answer after the full hold.")
+        }
+        if !found.readDuringWork {
+            missing.append("The watch showed no new round with reads during the work.")
+        }
+        return missing
     }
 
     /// The figures that are outside their bounds, in words. Empty when all hold.
@@ -178,12 +214,14 @@ struct LabPace: Sendable {
 
     /// Whether a run is the measurement and no trial.
     func isMeasurement(loads: [Double?]) -> Bool {
-        seconds >= Self.wholeLength && loads.allSatisfy { load in load.map { $0 < Self.quietLoad } ?? false }
+        seconds >= Self.wholeLength && loads.count == 2 && loads.allSatisfy { ($0 ?? .infinity) < Self.quietLoad }
     }
 
     /// What it found, in words.
     func lines(_ outcome: Outcome) -> [String] {
         let budget = outcome.budget
+        let missing = missing(outcome)
+        let verdict = missing.isEmpty ? LabReport.verdict(broken(outcome.figures)) : ["NO VERDICT."] + missing
         return [
             "",
             "## \(rate.rawValue) commands a second for \(seconds) s, a look every \(Int(interval / .seconds(1))) s",
@@ -195,21 +233,24 @@ struct LabPace: Sendable {
             "| What | Found | Bound |",
             "|---|---|---|",
         ] + rows(outcome.figures).map { "| \($0.what) | \($0.found) | \($0.bound) |" } + [""]
-            + LabReport.verdict(broken(outcome.figures))
+            + verdict
     }
 
     /// What the parts came to together: the last line there is to say, and the exit status.
     static func conclusion(of parts: [(pace: LabPace, outcome: Outcome)]) -> (line: String, status: Int32) {
-        guard parts.allSatisfy({ $0.pace.broken($0.outcome.figures).isEmpty }) else {
-            return ("Does not hold in all: what broke is listed above.", 1)
+        let trial = parts.contains { !$0.pace.isMeasurement(loads: $0.outcome.loads) }
+        let suffix = trial ? trialNote : ""
+        guard parts.map(\.pace.interval) == [.seconds(1), .seconds(5)],
+              parts.allSatisfy({ $0.pace.missing($0.outcome).isEmpty })
+        else {
+            return ("NO VERDICT. The work or the readings were incomplete." + suffix, 3)
         }
-        // A sign that came has come, whatever else ran. That none came says something only of a whole run.
-        let isTrial = parts.contains { $0.pace.rate == .ordinary && !$0.pace.isMeasurement(loads: $0.outcome.loads) }
-        guard isTrial else { return ("Holds in all.", 0) }
-        return (
-            "Holds in all, as a TRIAL: the measurement takes \(wholeLength) s or more for each part, and a load under "
-                + "\(LabReport.text(load: quietLoad)) at the start and at the end of each.",
-            0
-        )
+        guard parts.allSatisfy({ $0.pace.broken($0.outcome.figures).isEmpty }) else {
+            return ("Does not hold in all. See the figures above." + suffix, 1)
+        }
+        return ("Holds in all." + suffix, 0)
     }
+
+    static let trialNote = " TRIAL. The measurement takes at least \(wholeLength) s per part and a load under "
+        + "\(LabReport.text(load: quietLoad)) at the start and end of each."
 }

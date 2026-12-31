@@ -17,7 +17,7 @@ public enum LabCommand: Sendable, Equatable {
       traffic-lab soak [--minutes N]     the same under 50 process starts a second, for an hour or N minutes
       traffic-lab pace [--eight-a-second] [--seconds N]
                                          whether two commands a second keep within the fork watch's budget, or whether
-                                         eight pass it: twice ten minutes, or twice N seconds
+                                         eight pass it: twice ten minutes, or twice N seconds (1 to 3600)
     It connects to 127.0.0.1 alone, and looks at no process but its own. Scripts/traffic-lab/README.md says more.
     """
 
@@ -80,6 +80,15 @@ public enum LabCommand: Sendable, Equatable {
             }
         } catch {
             let told = LabFailure.told(error)
+            if case .pace = command {
+                if case let LabFailure.sightDidNot(what) = error {
+                    say("Sight did not \(what) in \(LabReport.seconds(LabRun.hangs)).")
+                } else {
+                    told.lines.forEach(say)
+                }
+                say("NO VERDICT. The run ended early." + LabPace.trialNote)
+                return 3
+            }
             told.lines.forEach(say)
             return told.status
         }
