@@ -66,6 +66,8 @@ TOOLS = ("git", "curl", "unzip", "xcodebuild", "swift", "sw_vers")
 SIGNING_TOOLS = ("codesign", "security", "ditto", "hdiutil", "xcrun")
 # A made-up team, as Scripts/check-signing-material lets one stand here, another one, and a made-up certificate.
 TEAM, OTHER_TEAM, PERSON, CERTIFICATE = "EXAMPLETM1", "EXAMPLETM2", "Somebody Made Up", "A1" * 20
+# Whose name every other made-up certificate has.
+OTHER_PERSON = "Nobody Made Up"
 LOCAL_FILE = "// made up\nSIGHT_LOCAL_TEAM = " + TEAM + " // the team\n"
 # The name that the script gives the notary profile when it is told none, and a made-up one with each kind of character that a
 # name may have.
@@ -75,6 +77,8 @@ SUBMISSION = "0f0f0f0f-1234-4abc-8def-0123456789ab"
 FIND_IDENTITY = ["find-identity", "-v", "-p", "codesigning"]
 # What is said of a run that asks more of it, or that names a keychain to any tool.
 TOUCHED = "a keychain was touched or named"
+# And of one whose log names a certificate that signed nothing.
+LOGGED = "the log names another certificate than the one that signs"
 # Every signal that ends a program that does not catch it, and that can be caught: Ctrl-C, Ctrl-\\, a closed window, a request
 # to end, and then those that only a program or a limit sends. Not among them are the signals of a crash.
 SIGNALS = (signal.SIGINT, signal.SIGQUIT, signal.SIGHUP, signal.SIGTERM, signal.SIGALRM, signal.SIGVTALRM, signal.SIGPROF,
@@ -366,8 +370,8 @@ path = args[-1]
 if name == "security" and args[0] == "find-identity":
     # As macOS does: with -v only the ones that are valid, and otherwise all, with the reason behind one that is not.
     listed = [its for its in plan["certificates"] if not (its["ended"] and "-v" in args)]
-    end(0, "".join('  {{}}) {{}} "{{}}: {person} ({{}})"{{}}\\n'.format(
-        number, its["sha1"], its["kind"], its["team"], " (CSSMERR_TP_CERT_EXPIRED)" if its["ended"] else "")
+    end(0, "".join('  {{}}) {{}} "{{}}: {{}} ({{}})"{{}}\\n'.format(
+        number, its["sha1"], its["kind"], its["person"], its["team"], " (CSSMERR_TP_CERT_EXPIRED)" if its["ended"] else "")
         for number, its in enumerate(listed, start=1)) + "     {{}} valid identities found".format(len(listed)))
 if name == "codesign" and "--sign" in args:
     teams = {{its["sha1"]: its["team"] for its in plan["certificates"] if not its["ended"]}}
@@ -770,9 +774,10 @@ class Sandbox:
         return text
 
 
-def certificate(sha1=CERTIFICATE, team=TEAM, kind="Developer ID Application", ended=False):
+def certificate(sha1=CERTIFICATE, team=TEAM, kind="Developer ID Application", ended=False, person=None):
     """A made-up certificate with its key, as the stand-in for `security` lists it."""
-    return {"sha1": sha1, "team": team, "kind": kind, "ended": ended}
+    return {"sha1": sha1, "team": team, "kind": kind, "ended": ended,
+            "person": person or (PERSON if sha1 == CERTIFICATE else OTHER_PERSON)}
 
 
 def finished_folders(sandbox):
@@ -782,27 +787,45 @@ def finished_folders(sandbox):
 def keychain_problems(sandbox):
     """No run may lock or open a keychain, change its settings, ask which there are or name one to a tool, however the run
     ends. The keychains are the person's own: a locked one is locked for every program of theirs. So this is asked in every
-    case, and `security` may be asked for one thing alone."""
+    case, and `security` may be asked for one thing alone. The folder that the case lies in may have any name."""
     return sorted({"{}: {} {}".format(TOUCHED, name, *arguments[:1] or [""]) for name, arguments, _, _ in sandbox.calls()
                    if name == "security" and arguments != FIND_IDENTITY
-                   or any("keychain" in argument and argument != "--keychain-profile" for argument in arguments)})
+                   or any("keychain" in argument.replace(sandbox.folder, "") and argument != "--keychain-profile"
+                          for argument in arguments)})
+
+
+def log_problems(sandbox):
+    """The log names the one certificate that signs, by codesign's words, and no other: the person may have others, for
+    whomever. When nothing was signed, it names none. This is asked in every case too."""
+    signed = any("--sign" in arguments for _, arguments, _, _ in sandbox.calls())
+    not_there = (OTHER_PERSON, OTHER_TEAM) if signed else (OTHER_PERSON, OTHER_TEAM, PERSON, TEAM)
+    found = set()
+    for log in (os.path.join(folder, "log.txt") for folder in sandbox.folders("work")):
+        text = read(log) if os.path.exists(log) else ""
+        # A certificate's SHA-1, in capital letters. git writes a commit in small ones, and one here is made of digits alone.
+        digests = set(re.findall(r"\b(?=[0-9]*[A-F])[0-9A-F]{40}\b", text))
+        if any(name in text for name in not_there) or not digests <= ({CERTIFICATE} if signed else set()):
+            found.add(LOGGED)
+    return sorted(found)
 
 
 class Case:
     def __init__(self, name, arguments, code, says=(), step=None, plan=None, look=None, before=None, isolated=True,
-                 script=None, by_itself=False, terminal=None, behind=None, **sandbox):
+                 script=None, by_itself=False, edits=(), terminal=None, behind=None, **sandbox):
         """`says` are texts that must be printed. A refusal gives its `step`, and no finished folder may be there.
-        `look` gets the sandbox and what was printed, and gives what it finds wrong. `before` changes the sandbox. What is
-        to be signed is started at a terminal, unless `terminal` says otherwise. `behind` is as in `Sandbox.run`."""
+        `look` gets the sandbox and what was printed, and gives what it finds wrong. `before` changes the sandbox, and
+        `edits` the script. What is to be signed is started at a terminal, unless `terminal` says otherwise. `behind` is as
+        in `Sandbox.run`."""
         self.name, self.arguments, self.code, self.step, self.behind = name, arguments, code, step, behind
         self.terminal = "--unsigned" not in arguments if terminal is None else terminal
         self.says = [says] if isinstance(says, str) else list(says)
         self.plan, self.look, self.before = plan or {}, look, before
         self.isolated, self.script, self.by_itself, self.sandbox = isolated, script, by_itself, sandbox
+        self.edits = edits
 
     def problems(self, edit=None):
         with tempfile.TemporaryDirectory() as folder:
-            sandbox = Sandbox(folder, edits=[edit] if edit else [], **self.sandbox)
+            sandbox = Sandbox(folder, edits=[*self.edits, *([edit] if edit else [])], **self.sandbox)
             if self.before:
                 self.before(sandbox)
             there = finished_folders(sandbox)
@@ -825,9 +848,9 @@ class Case:
                 found.append("something of the app was put aside before step 4")
             if TOOLS_WORDS in said or sandbox.folder in said or "Traceback" in said:
                 found.append("prints a tool's words, a path or a traceback")
-            if any(private in said for private in (TEAM, OTHER_TEAM, PERSON, CERTIFICATE, PROFILE, SUBMISSION)):
+            if any(private in said for private in (TEAM, OTHER_TEAM, PERSON, OTHER_PERSON, CERTIFICATE, PROFILE, SUBMISSION)):
                 found.append("prints the team, the certificate, the notary profile or what Apple answered")
-            found += keychain_problems(sandbox)
+            found += keychain_problems(sandbox) + log_problems(sandbox)
             for name, what in (("hooked", "a hook of the caller's"), ("planted", "a tool on the caller's PATH")):
                 if os.path.isfile(os.path.join(sandbox.home, name)):
                     found.append(what + " ran")
@@ -975,6 +998,12 @@ def calls_expected_signed(kind="release", library=False, profile=OWN_PROFILE):
     return [["security", FIND_IDENTITY, "/"], *calls[:-1], *calls_of_signing(IMAGES[kind], library, profile), calls[-1]]
 
 
+def facts_expected(sandbox, tag):
+    """The facts of a good run. One that signs has two lines more, about the disk image."""
+    return ("Tag: {}\nCommit: {}\nVersion: 1.0.0\nBuild number: 7\nXcode: 27.3 (27C47)\nXcodeGen: 2.49.0\n"
+            "macOS: 26.4.1 (25E253)\n").format("v1.0.0" if tag else "none", sandbox.commits["version"])
+
+
 def signed_run(kind="release", library=False, profile=OWN_PROFILE):
     """What a good run that signs leaves: exactly the calls expected, and a finished folder with the disk image, its
     SHA-256, the list of the app's files as they were before the signature, and the facts."""
@@ -991,6 +1020,8 @@ def signed_run(kind="release", library=False, profile=OWN_PROFILE):
             kind, "v1.0.0" if kind == "release" else sandbox.commits["version"][:12]))
         if finished_folders(sandbox) != [finished]:
             return [*found, "no finished folder of the right name"]
+        if sorted(os.listdir(sandbox.outputs)) != sorted(map(os.path.basename, [finished, *sandbox.folders("work")[:1]])):
+            found.append("something else than the finished folder and one work folder was left")
         name = IMAGES[kind].replace("VERSION7", sandbox.commits["version"][:7])
         if sorted(os.listdir(finished)) != sorted([name, "SHA256SUMS", "facts.txt", "unsigned-files.txt"]):
             return [*found, "the finished folder holds {}".format(sorted(os.listdir(finished)))]
@@ -998,8 +1029,10 @@ def signed_run(kind="release", library=False, profile=OWN_PROFILE):
         digest = hashlib.sha256(image.encode()).hexdigest()
         if read(os.path.join(finished, "SHA256SUMS")) != "{}  {}\n".format(digest, name):
             found.append("SHA256SUMS is wrong")
-        if not read(os.path.join(finished, "facts.txt")).endswith("Disk image: {}\nSHA-256: {}\n".format(name, digest)):
-            found.append("the facts do not name the disk image")
+        # The whole text, since it goes out with the release: nothing of the person's may stand in it.
+        if read(os.path.join(finished, "facts.txt")) != facts_expected(sandbox, kind == "release") \
+                + "Disk image: {}\nSHA-256: {}\n".format(name, digest):
+            found.append("the facts are wrong")
         # The list is of the files before the signature: that is what can be compared with another build.
         listed = read(os.path.join(finished, "unsigned-files.txt"))
         if hashlib.sha256(bytes.fromhex(A_PROGRAM[4:])).hexdigest() not in listed or "CodeResources" in listed:
@@ -1054,9 +1087,7 @@ def good_run(tag=True, library=False, left_out=()):
                                 env={"PATH": "/usr/bin:/bin", "HOME": sandbox.home, "TMPDIR": sandbox.folder}).stdout
         if read(os.path.join(finished, "unsigned-files.txt")) != listed or listed.split()[-1] not in said:
             found.append("the list is not the one of the app, or its last line was not printed")
-        facts = ("Tag: {}\nCommit: {}\nVersion: 1.0.0\nBuild number: 7\nXcode: 27.3 (27C47)\nXcodeGen: 2.49.0\n"
-                 "macOS: 26.4.1 (25E253)\n").format("v1.0.0" if tag else "none", sandbox.commits["version"])
-        if read(os.path.join(finished, "facts.txt")) != facts:
+        if read(os.path.join(finished, "facts.txt")) != facts_expected(sandbox, tag):
             found.append("the facts are wrong")
         work = sandbox.folders("work")[0]
         kept = sorted(os.listdir(work))
@@ -1792,6 +1823,15 @@ def signing_cases():
     # Apple gives this one for the App Store, and its name has the team in brackets too.
     of_another_kind = certificate("E5" * 20, kind="Apple Distribution")
     no_valid = "have no Developer ID Application certificate that macOS takes for valid"
+    notarizes = '    signer.have_notarized("the app", archive, app)\n'
+
+    def only_numbers(sandbox, said):
+        """Four lines with a certificate, of two of the kind, and the last line with their number."""
+        numbers = "5 lines, not kept here: they can name certificates that this script has nothing to do with. Developer ID " \
+                  "Application: 2. Of the team: 1.\n[exit 0, "
+        log = read(os.path.join(sandbox.folders("work")[0], "log.txt"))
+        return signed_run()(sandbox, said) + ([] if numbers in log else ["the log does not have the numbers"])
+
     return [
         Case("a release", RELEASE, 0, [
             "This account's keychains have exactly one valid Developer ID Application certificate of the team: yes",
@@ -1817,7 +1857,11 @@ def signing_cases():
                 ("and one of another team", [of_another_team, certificate()]),
                 ("and one of the team that has ended", [ended_one, certificate()]),
                 ("and one of the team that is of another kind", [of_another_kind, certificate()]),
-                ("listed twice, as when it lies in two keychains", [certificate(), certificate()]))],
+                ("listed twice, as when it lies in two keychains", [certificate(), certificate()]),
+                ("with another team's in its name", [certificate(person="{} ({})".format(PERSON, OTHER_TEAM))]))],
+        Case("what the log keeps of the certificates", RELEASE, 0, "certificate of the team: yes", look=only_numbers, plan={
+            "products": SIGNABLE_APP, "certificates": [
+                of_another_team, of_another_kind, ended_one, certificate(), certificate()]}),
         Case("a ticket that comes a little later than the answer", RELEASE, 0, "Nothing is published yet", plan={
             "products": SIGNABLE_APP, "answers": [answer("stapler staple", status=65, times=3)]}),
         Case("an answer with something that Apple noted", RELEASE, 0, "and noted something about it", look=signed_run(),
@@ -1830,12 +1874,20 @@ def signing_cases():
             ("a certificate of another kind, and no other", no_valid, [of_another_kind]),
             ("a certificate of another team, and no other", "is of the team that Config/Signing.local.xcconfig names",
              [of_another_team]),
+            ("a certificate of another team with ours in its name", "is of the team that Config/Signing.local.xcconfig names",
+             [certificate("D4" * 20, OTHER_TEAM, person="{} ({})".format(OTHER_PERSON, TEAM))]),
             ("two certificates of the team", "this script does not pick one", [certificate(), second]),
             ("a certificate that macOS lists with a fault behind its name", no_valid, [], answer(
                 "security find-identity", status=0, out='  1) {} "Developer ID Application: {} ({})" (CSSMERR_TP_CERT_REVOKED)'
                 .format(CERTIFICATE, PERSON, TEAM))),
             ("macOS does not say which certificates there are", "macOS did not say which certificates this account can sign",
-             [certificate()], answer("security find-identity")))],
+             [certificate()], answer("security find-identity", err="made up: the certificate of " + OTHER_PERSON)))],
+        # The two ways out by an error: of a file, and of the script itself. We know no answer of a tool that leads to the
+        # second, so the script is broken for it.
+        case("a file that is not there", "a file could not be read or written", 6, answer("ditto", status=0),
+             notary("submit", status=0, out=json.dumps({"id": SUBMISSION}))),
+        Case("an error in the script itself", RELEASE, 1, "the script stopped on an error of its own", step=6,
+             edits=[(notarizes, notarizes + "    raise ZeroDivisionError\n")], plan={"products": SIGNABLE_APP}),
         case("an app with a program that is not on the list", "does not hold exactly the programs", 5, products={
             **SIGNABLE_APP, "Made Up.app/Contents/Resources/more.txt": A_PROGRAM}),
         case("the key is not allowed to be used", ["could not be signed. What the tool said fits this", key_refused], 5,
@@ -1903,7 +1955,7 @@ def signing_cases():
         case("an app in the disk image that macOS does not take for notarized", "the app in the disk image for notarized", 8,
              answer("--check-notarization", "volume/Made Up.app", status=3)),
         Case("a refusal of what was to be signed says what the log names", TRIAL, 1, "It names folders of this Mac, your team, "
-             "your certificates and your notary profile", step=0, plan={"products": SIGNABLE_APP, "certificates": []}),
+             "your certificate and your notary profile", step=0, plan={"products": SIGNABLE_APP, "certificates": []}),
     ]
 
 
@@ -2208,8 +2260,11 @@ def broken_signing():
     refuses = "        say(\"REFUSED at step {}: {}.\".format(step, failure), sys.stderr)\n"
     own_errors = "    except Exception:\n        keep_traceback(log)\n"
     lists, fault = '"find-identity", "-v", "-p", "codesigning"]', r'\(([A-Z0-9]{10})\)"[ \t]*$'
+    two_teams = r'[^"\n]*' + fault
     names, handed = 'r"[A-Za-z0-9._][A-Za-z0-9._-]*"', '"--keychain-profile", self.profile,'
     bad_name = "a name for the notary profile "
+    lost, tells = "            failure = \"a file could not be read or written.", '"facts.txt"), facts('
+    writes, wrong_facts = "        on_the_disk(unfinished)\n", "the facts are wrong"
 
     def asks_security(command, spaces=8):
         return '{}with_keys.run([SECURITY, "{}"])\n'.format(" " * spaces, command)
@@ -2227,6 +2282,10 @@ def broken_signing():
         ("a keychain locked after an interrupt", (
             own_errors, "    except KeyboardInterrupt:\n" + asks_security("lock-keychain") + "        raise\n" + own_errors),
          "a release ended by SIGTERM at xcrun notarytool wait", TOUCHED),
+        ("a keychain locked after an error of the script's own", (own_errors, own_errors + asks_security("lock-keychain")),
+         "an error in the script itself", TOUCHED),
+        ("a keychain locked after a file could not be read", (lost, asks_security("lock-keychain", 12) + lost),
+         "a file that is not there", TOUCHED),
         ("a keychain opened before the first signature", (starts, asks_security("unlock-keychain", 12) + starts), good, TOUCHED),
         ("a keychain's settings changed", (starts, asks_security("set-keychain-settings", 12) + starts), good, TOUCHED),
         ("a certificate looked for in one named keychain", (lists, lists[:-1] + ', "made-up.keychain-db"]'), good, TOUCHED),
@@ -2234,6 +2293,13 @@ def broken_signing():
         ("a keychain named to notarytool", (handed, handed + ' "--keychain", "made-up",'), good, TOUCHED),
         ("a way to security that no stand-in sees", ('SECURITY, "find-identity"', '"/usr/bin/security", "find-identity"'), good,
          "that no stand-in sees"),
+        ("the person's certificates in the log", (", noted=numbers)", ")"), "what the log keeps of the certificates", LOGGED),
+        ("the notary profile in the facts", (tells, '"facts.txt"), "Profile: " + request.profile + "\\n" + facts('), good,
+         wrong_facts),
+        ("the team in the facts", (tells, '"facts.txt"), "Team: {}\\n".format(team) + facts('), good, wrong_facts),
+        ("a file with the notary profile beside the folders", (
+            writes, '        write(os.path.join(outputs, "notes.txt"), request.profile)\n' + writes), good,
+         "something else than the finished folder"),
         ("a notary profile of the script's own in every run", (handed, '"--keychain-profile", NOTARY_PROFILE,'),
          "a release with another notary profile"),
         ("no look at the name of the notary profile", ("    if not PROFILE_NAME.fullmatch(request.profile):", "    if False:"),
@@ -2269,8 +2335,11 @@ def broken_signing():
         ("a certificate of any team", ("for sha1, its in listed if its == team}", "for sha1, its in listed}"),
          "a certificate of another team, and no other"),
         ("one of two certificates taken at random", ("    if len(fit) > 1:", "    if False:"), "two certificates of the team"),
-        ("a certificate counted as often as it is listed", ("    if len(fit) > 1:", "    if len(listed) > 1:"),
+        ("a certificate counted as often as it is listed", (
+            "    if len(fit) > 1:", "    if len(CERTIFICATE.findall(out)) > 1:"),
          "the certificate, listed twice, as when it lies in two keychains"),
+        ("the first of two teams in a certificate's name taken", (two_teams, two_teams.replace("*", "*?", 1).replace(
+            '"[ ', r'[^"\n]*"[ ')), "the certificate, with another team's in its name"),
         ("a certificate of any kind", ('"Developer ID Application: [^', '"[^'),
          "the certificate, and one of the team that is of another kind"),
         ("a certificate that is not valid asked for too", (lists, lists.replace(' "-v",', "")), good),
@@ -2423,11 +2492,13 @@ def main():
     def notices(edit, name, words=""):
         def look():
             seen = left_running(edit) if name is None else attempt(lambda: find([*cases, *interrupts], name).problems(edit))
+            if words:
+                return [] if any(words in problem for problem in seen) else ["no case notices it"]
             if any("an error of its own" in problem for problem in seen):
                 return ["the change stops the script by itself, so it shows nothing"]
-            if any("could not run" in problem for problem in seen) and not words:
+            if any("could not run" in problem for problem in seen):
                 return seen
-            return [] if any(words in problem for problem in seen) else ["no case notices it"]
+            return [] if seen else ["no case notices it"]
         return look
     work += [("broken: " + what, notices(edit, *noticed)) for what, edit, *noticed in broken(cases)]
     work = [(name, look) for name, look in work if " ".join(sys.argv[1:]) in name]
