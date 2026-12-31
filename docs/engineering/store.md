@@ -838,7 +838,7 @@ Each asking is three questions to the one session service, all answered from mem
 | It is in an agent's or a bot's session, and the program that session was recognized by is a listed browser's | Written, its far end not kept, whatever program made it |
 | It is in no session and the answer has lost none, its actor is known, and neither where its program is nor its signature could be a listed browser's | Written with its far end |
 | It is in no session and a listed browser's | Written, its far end not kept |
-| It is in no session, and its actor, or its program's path, is not known; or its signature is missing, and the program is in a listed browser's place or its file is called like a listed browser's program | Held |
+| It is in no session, and its actor, or its program's path, is not known; or its signature is missing or not confirmed, and the program is in a listed browser's place or its file is called like a listed browser's program | Held |
 | It is in a session, and nothing is known of the program that session was recognized by; or that program could be a listed browser's, as while its signature is to come | Held |
 | It is in no session and nothing about its program is a browser's, but the answer says that it may have lost a session (`mayHaveLostSession`) | Held |
 | Still so after 15 seconds; or it is the oldest when 4,096 are held and another comes; or Sight quits; or the provider named no process, so nothing will ever be known | Written with what is known, its far end not kept, for good |
@@ -911,6 +911,7 @@ Two narrower rules were looked at and not taken: to take an unread program for t
 | The store let go of its path by its age, and what is left of it does not rule a browser out | Not to be told any more (below) |
 | Its signature is still to come | It could be a browser's |
 | Its signature cannot be read | It could be one's if its file has the name of a listed browser's program, or if it is in an app on the list and the person named the agent |
+| macOS did not confirm its signature | It could be one's if the person named the agent, and it is in an app on the list or its file is called like a listed program of macOS's. One that nobody signed, by the kernel's word, is not among these |
 | Its path is missing or was cut, and the person named the agent | It could be one's |
 | Nothing is known of it | Not known |
 | Anything else | Not a browser's |
@@ -942,7 +943,7 @@ Two narrower rules were looked at and not taken: to take an unread program for t
 
 **One provisional answer, one final one.** An answer is final when no signature it rests on is still to be read, or when none will come because the process is gone. The signature of the program its session was recognized by is one of those it rests on. Both the records and the seam must say so: the records reach 32 links up and end at a process that is no longer held, and the seam knows what the answer rests on beyond them (`ProcessAnswer.awaitsSignature`). A row written on a provisional answer is asked about every five seconds while it is open and revised once (§15.7). A first record that still waits to be written when the answer comes needs no revision: it is made what it would have been.
 
-**What turns out a browser's is taken back.** A program can be ruled out by its place and its signature then name a listed browser; or a browser is first believed to be in a session. From the moment an answer names a browser, or finds the program in a browser's place with no signature there, though it is not the final one:
+**What turns out a browser's is taken back.** A program can be ruled out by its place and its signature then name a listed browser; or a browser is first believed to be in a session. From the moment an answer names a browser, or finds the program in a browser's place with no confirmed signature there, though it is not the final one:
 - *What waits in the queue* goes out without the far end, so the store never has it. It is looked for there by its process, so it is found whatever else is remembered of its connection, and also when its own answer was final, since the process may run another program by now. What an agent's or a bot's session did by a final answer stays: it is theirs, whatever program the process runs later. It goes only when a new list makes the session itself a browser's.
 - *What is being written* is left alone. Should the write fail, what it held is put right before it is tried again. If it succeeds, the store has it.
 - *What the store has* is cleared by a revision, whether the connection is open or has ended, and that makes a compaction owed (§15.8). It does not wait for the next regular batch: it is written with what waits before it, at once, or as soon as a write under way is over. A store that fails is asked again after 15 seconds, as always. Nor does it wait for room in the queue, so the queue can go over its limit, by one such revision at most for each connection that is open, remembered or being written.

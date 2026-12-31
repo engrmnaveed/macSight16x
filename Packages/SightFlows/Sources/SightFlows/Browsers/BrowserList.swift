@@ -40,8 +40,9 @@ public struct BrowserSignature: Sendable, Hashable {
 /// and the apps they added. That an app has registered itself as able to open web links puts it on no list.
 ///
 /// Where an app on the list is, its place, covers those of its programs that are signed by who signs the browser there
-/// (`BrowserPlaces`). A program there that somebody else signed is an actor of its own (`FlowJoiner`), and where it
-/// connects is stored: nobody hides a program by putting it into a browser, or by having a browser start it.
+/// (`BrowserPlaces`). A program there that somebody else signed, as macOS confirms, or that nobody signed, is an actor
+/// of its own (`FlowJoiner`), and where it connects is stored: putting it into a browser, or having a browser start
+/// it, does not hide it.
 ///
 /// A path is observed text and is compared by its bytes, with no resolving of links and no folding: whoever makes the
 /// list gives each path in the form a provider reports it. A browser that is not on the list is stored like any app

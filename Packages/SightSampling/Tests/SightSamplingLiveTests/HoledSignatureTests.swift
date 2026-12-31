@@ -81,6 +81,7 @@ struct HoledSignatureTests {
                 guard content != whole, let read = try read(content), read != own else { continue }
                 let isConfirmed = read.validity == .anchoredToApple || read.validity == .validWithoutAppleAnchor
                 #expect(!isConfirmed || Self.directoryHash(of: file) != directory, "a hole of \(size) at \(start)")
+                #expect(!isConfirmed || read.isAdHoc, "a hole of \(size) at \(start)")
                 found.insert(Self.named(read.teamIdentifier, identifier: identifier))
             }
         }
