@@ -1,6 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
 
-import Foundation
 import GRDB
 
 /// Deleting many rows that others may name, without SQLite looking for those row by row (store.md §15.11).
@@ -19,7 +18,8 @@ extension SightDatabase {
     func writeUnchecked<Value: Sendable>(
         _ work: @escaping @Sendable (Database) throws -> Value
     ) async throws -> Value {
-        let path = url.path(percentEncoded: false)
+        // The pool was opened at the resolved path. A link in the original URL may now lead elsewhere.
+        let path = pool.path
         return try await pool.writeWithoutTransaction { [self] _ in
             // Looked at with the writer held: `close()` marks first and then waits for the writer.
             guard !isClosed else { throw StoreError.closed }
