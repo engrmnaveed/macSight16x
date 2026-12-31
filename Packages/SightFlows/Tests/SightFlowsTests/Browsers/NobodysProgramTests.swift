@@ -7,7 +7,8 @@ import SightCore
 import Testing
 
 /// Programs that were read and are nobody's: one that nobody signed, and one of whose signature the check gave no
-/// answer (store.md §15.9). In a browser's folder either counts as one that nobody could read.
+/// answer (store.md §15.9). In a browser's folder the first keeps where it connects, and the second counts as one that
+/// nobody could read.
 struct NobodysProgramTests {
     typealias Place = BrowserPlaceRuleTests.Place
 
@@ -41,9 +42,11 @@ struct NobodysProgramTests {
         }
     }
 
-    /// What is read of a browser too, whose file is written out of order while it runs.
+    /// A bad certificate part, and what can be read of a browser too whose file is written over while it runs.
     private static let unconfirmed = [
-        SigningIdentity.ofNobody, MadeProcess.signature("com.example.hidden", team: nil, validity: .notChecked),
+        MadeProcess.signature("com.example.hidden", team: nil, validity: .notChecked),
+        MadeProcess.signature("com.example.browser", team: nil, validity: .invalid),
+        MadeProcess.signature("com.example.browser", team: "EXAMPLEWE", validity: .invalid),
         MadeProcess.signature("com.example.hidden", team: "EXAMPLETEAM", validity: .invalid),
     ]
 
@@ -84,19 +87,34 @@ struct NobodysProgramTests {
         #expect(bench.sink.refusals.isEmpty)
     }
 
+    /// From the look that finds it to what is stored. Nothing of it is waited for.
+    private static func expectStoredAtOnce(_ process: MadeProcess, sourceLocation: SourceLocation = #_sourceLocation) {
+        var (bench, flow) = Self.bench(process)
+        bench.pass(0.4)
+        #expect(bench.core.waiting.isEmpty, sourceLocation: sourceLocation)
+        bench.commit()
+        #expect(bench.isFarEndKept(flow) == true, sourceLocation: sourceLocation)
+        let itself = ActorKey(of: .program(path: ObservedString(process.path)))
+        #expect(bench.row(flow)?.attribution.actor.key == itself, sourceLocation: sourceLocation)
+        #expect(
+            bench.core.counts.farEndsKept.byPath == 1, "on the weaker evidence: nothing was verified",
+            sourceLocation: sourceLocation
+        )
+        #expect(bench.sink.refusals.isEmpty, sourceLocation: sourceLocation)
+    }
+
+    /// By the kernel's own word. No file that is being written makes the kernel say so of a browser that runs.
+    @Test func `a planted program that is nobody's is stored under its own name at once`() {
+        var planted = MadeProcess.planted(10)
+        planted.signing = .ofNobody
+        Self.expectStoredAtOnce(planted)
+    }
+
     /// Its signature says as little there as in the browser's folder, but that it is the browser's nothing says.
-    @Test(arguments: unconfirmed)
+    @Test(arguments: unconfirmed + [.ofNobody])
     func `the same program elsewhere is stored under its own name at once`(signing: SigningIdentity) {
         var started = MadeProcess.started(10)
         started.signing = signing
-        var (bench, flow) = Self.bench(started)
-        bench.pass(0.4)
-        #expect(bench.core.waiting.isEmpty)
-        bench.commit()
-        #expect(bench.isFarEndKept(flow) == true)
-        #expect(bench.row(flow)?.attribution.actor.key
-            == ActorKey(of: .program(path: ObservedString(started.path))))
-        #expect(bench.core.counts.farEndsKept.byPath == 1, "on the weaker evidence: nothing was verified")
-        #expect(bench.sink.refusals.isEmpty)
+        Self.expectStoredAtOnce(started)
     }
 }

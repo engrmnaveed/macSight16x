@@ -169,19 +169,18 @@ struct PersonsBrowserListTests {
 
     /// What the reader lets through of a folder that is not called an app: one with a `Contents` that passes the strict
     /// check whole, and so has the signature of a team (`LiveAppReaderTests`). From there to what is cleared: its own
-    /// programs, and any there with no signature that could be read and confirmed. The session seam names each by its
-    /// own path there.
+    /// programs, and any there that nobody could read. The session seam names each by its own path there.
     @Test func `a default browser in a folder that is not called an app is cleared as one, and no planted program`(
     ) async throws {
         let folder = "/opt/example/Example Web"
         let fixture = try await FlowStoreFixture.make()
-        // The first four are cleared.
+        // The first three are cleared.
         let programs: [(name: String, signing: FlowFact<SigningIdentity>)] = [
             ("MacOS/Example Web", .known(Today.signing())),
             ("Helpers/helper", .known(Today.signing("com.example.web.helper"))),
             ("Helpers/unread", .unknown(.notReported)),
-            ("Helpers/unsigned", .known(.ofNobody)),
             ("Helpers/planted", .known(Today.signing("com.example.stranger", team: "EXAMPLETM3"))),
+            ("Helpers/unsigned", .known(.ofNobody)),
         ]
         let flows = try programs.enumerated().map { number, program in
             let path = ObservedString(folder + "/Contents/" + program.name)
@@ -205,10 +204,10 @@ struct PersonsBrowserListTests {
                 try await fixture.store.scrubFarEnds(of: made.list)
             }
             let result = try await fixture.store.scrubFarEnds(of: made.list.union(Made.unrelated))
-            #expect(result.connections == (isDefault ? 4 : 0))
+            #expect(result.connections == (isDefault ? 3 : 0))
             for (number, flow) in flows.enumerated() {
                 let record = try await fixture.record(flow)
-                #expect(record.facts.isFarEndNotKept == (number < 4), "\(programs[number].name)")
+                #expect(record.facts.isFarEndNotKept == (number < 3), "\(programs[number].name)")
             }
         }
     }

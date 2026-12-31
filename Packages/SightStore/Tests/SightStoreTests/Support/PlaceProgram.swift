@@ -11,11 +11,14 @@ enum PlaceProgram: Int, CaseIterable {
     /// In the app: the browser's own, one that nobody read, and one that somebody else signed and put there.
     case own = 1, unread, planted
     /// Put there too, and read, but with no signature that was confirmed: one that is not valid and names no team, one
-    /// of which the check gave no answer and that names none either, as with a bad certificate part, one that nobody
-    /// signed, and one that names another team and is not valid.
-    case nobodys, unanswered, unsigned, broken
-    /// Elsewhere: an updater that the browser's team signed, a tool that somebody else did, and one that nobody read.
-    case updater, tool, toolUnread
+    /// of which the check gave no answer and that names none either, as with a bad certificate part, and one that names
+    /// another team and is not valid.
+    case nobodys, unanswered, broken
+    /// Put there too, and signed by nobody, by the kernel's word.
+    case unsigned
+    /// Elsewhere: an updater that the browser's team signed, a tool that somebody else did, one that nobody read, and
+    /// one whose signature is not valid.
+    case updater, tool, toolUnread, toolBroken
 
     /// What a connection of it is stored for.
     enum Name: CaseIterable {
@@ -45,6 +48,7 @@ enum PlaceProgram: Int, CaseIterable {
         case .updater: "/Library/Example/updater"
         case .tool: "/opt/example/bin/tool"
         case .toolUnread: "/opt/example/bin/unread"
+        case .toolBroken: "/opt/example/bin/broken"
         }
     }
 
@@ -56,21 +60,21 @@ enum PlaceProgram: Int, CaseIterable {
         case .nobodys: Made.signing("com.example.tool", team: nil, validity: .invalid)
         case .unanswered: Made.signing("com.example.tool", team: nil, validity: .notChecked)
         case .unsigned: .ofNobody
-        case .broken: Made.signing("com.example.tool", validity: .invalid)
+        case .broken, .toolBroken: Made.signing("com.example.tool", validity: .invalid)
         case .unread, .toolUnread: nil
         }
     }
 
     /// Those in the app of which something was read and nothing confirmed.
-    static let unconfirmed = [nobodys, unanswered, unsigned, broken]
+    static let unconfirmed = [nobodys, unanswered, broken]
 
-    /// Whether where it connected may be stored under a name. In the app that is only for what a confirmed signature
-    /// says is somebody else's. Of what stands under the app's name from elsewhere it is enough that it was read.
+    /// Whether where it connected may be stored under a name. In the app that is only for what is known to be somebody
+    /// else's, and so it is for whatever stands under the app's name.
     func isKept(as name: Name) -> Bool {
         switch self {
-        case .planted, .tool: true
-        case .own, .unread, .nobodys, .unanswered, .unsigned, .broken: false
-        case .updater, .toolUnread: name != .app
+        case .planted, .unsigned, .tool: true
+        case .own, .unread, .nobodys, .unanswered, .broken: false
+        case .updater, .toolUnread, .toolBroken: name != .app
         }
     }
 

@@ -22,7 +22,7 @@ enum BrowserDecision: Sendable, Hashable {
     case browser
     /// It could be a listed browser's: a signature that would say so, or the program's path, is not known.
     case mayBeBrowser
-    /// Its program is in a listed browser's place, and nothing is known of who signed it, or nothing that was confirmed
+    /// Its program is in a listed browser's place, and nothing is known for sure of who signed it
     /// (`BrowserList.countsAsUnread(_:)`). It is taken for the browser's until its signature says that it is somebody
     /// else's. A real browser can stay so for days, as one that was updated and not opened again (**Verify**, store.md
     /// §15.9).
@@ -100,9 +100,9 @@ enum BrowserRule {
     /// - The program is in a listed place, or its actor is, and it is signed by who signs the browser there: a
     ///   browser's. So is every such program where nobody can tell who that is. A program there that somebody else
     ///   signed is none for its place: anybody can put one into a copy of a browser, or have a browser start one.
-    /// - The program itself is in a listed place, and its signature doesn't name who signs there but was not confirmed
-    ///   either: it counts as unread, and is not settled. Of the browser's own file, while it is being written, the
-    ///   same can be read.
+    /// - The program itself is in a listed place, and its signature doesn't name who signs there but says nothing for
+    ///   sure either (`saysWhose(_:)`): it counts as unread, and is not settled. So does one elsewhere whose file is
+    ///   called like a listed program of macOS's.
     /// - The program's signature names a listed browser: a browser's, though the signature was not checked or no longer
     ///   matches the file, since it could still be one. It is not one when the check showed that the signature does not
     ///   lead to Apple, or it is ad hoc: anyone can write any name in those. Of the signer of a place the same holds.
@@ -121,8 +121,8 @@ enum BrowserRule {
     }
 
     /// Decides for a connection outside any session by the name that it stands under. Under a browser's own, that of an
-    /// actor in a listed place, only a program that was read and is somebody else's is kept: of any other nobody can
-    /// say that it isn't the browser's.
+    /// actor in a listed place, only a program that was read and is somebody else's is kept (`saysWhose(_:)`): of any
+    /// other nobody can say that it isn't the browser's.
     ///
     /// It makes a difference only for what was attributed before the browser joined the list. Since then a program that
     /// it started from elsewhere, and that nobody has read, stands under a name of its own (`FlowJoiner`).
@@ -132,7 +132,7 @@ enum BrowserRule {
         in list: BrowserList
     ) -> BrowserDecision {
         let decision = decision(for: program, of: actor, in: list)
-        return decision.isKept && !program.signing.isKnown && list.holds(actor) ? .mayBeBrowser : decision
+        return decision.isKept && !saysWhose(program.signing) && list.holds(actor) ? .mayBeBrowser : decision
     }
 
     /// Decides for every connection of a session, by what the list says of it.
@@ -154,13 +154,14 @@ enum BrowserRule {
         }
         guard !isCovered else { return .browser }
         guard case let .known(path) = program.path else { return .mayBeBrowser }
+        let isInPlace = list.places.hold(path.untrusted.utf8)
         switch program.signing {
         case let .known(signing):
             guard !isListed(signing, in: list) else { return .browser }
-            guard !list.countsAsUnread(program) else { return .unreadInPlace }
+            guard !list.countsAsUnread(program) else { return isInPlace ? .unreadInPlace : .mayBeBrowser }
             return .kept(signing.validity == .anchoredToApple ? .signature : .path)
         case .unknown:
-            guard !list.places.hold(path.untrusted.utf8) else { return .unreadInPlace }
+            guard !isInPlace else { return .unreadInPlace }
             return couldBeListed(path, in: list) ? .mayBeBrowser : .kept(.path)
         }
     }
@@ -193,6 +194,12 @@ enum BrowserRule {
     /// The same, of Sight's own list alone.
     static func couldBeOnOwnList(_ path: ObservedString, of list: BrowserList) -> Bool {
         list.signatures.contains { couldBe($0, path) }
+    }
+
+    /// The same, of the programs on it that are macOS's. The reader says of no program that it is macOS's unless its
+    /// signature was confirmed, so of one that was not only the file's name tells.
+    static func couldBeListedOfMacOS(_ path: ObservedString, in list: BrowserList) -> Bool {
+        list.signatures.contains { $0.teamIdentifier == nil && couldBe($0, path) }
     }
 
     /// Whether no list can name one of two signatures and not the other.
@@ -240,8 +247,8 @@ enum BrowserRule {
     ///   say so only of a signature that names no team and is not macOS's, so it is no place's signer. One that names a
     ///   team comes from a damaged row in the store.
     ///
-    /// A browser that was updated and not opened again is neither, and nor is one whose file is only half written:
-    /// nothing is read of the signature, and it counts as unread.
+    /// A browser that was updated and not opened again is neither, and nor is one with a new file in its place that is
+    /// only half written: nothing is read of the signature, and it counts as unread.
     ///
     /// Nothing here keeps a made-up signature from naming a team and being taken for that team's. macOS does: it ended
     /// each such program that was tried as it started (macOS 27.2). **Verify** on macOS 26 (store.md §15.9).
@@ -249,12 +256,17 @@ enum BrowserRule {
         signing.validity != .validWithoutAppleAnchor && !signing.isAdHoc
     }
 
-    /// Whether the check confirmed a signature: it is intact, and that of the program that runs. Whoever made it, and
-    /// whether it leads to Apple, is another question.
-    static func isConfirmed(_ signing: SigningIdentity) -> Bool {
-        switch signing.validity {
+    /// Whether what was read of a program's signature says for sure whose it is or isn't. The check confirmed it: it is
+    /// intact and that of the program that runs, whoever made it, and whether it leads to Apple or not. Or nobody
+    /// signed the program, by the kernel's own word (`SigningIdentity.ofNobody`).
+    ///
+    /// All else was read of the file at the program's path. A browser's file that is being written over while the
+    /// browser runs can name any team, or none.
+    static func saysWhose(_ signing: FlowFact<SigningIdentity>) -> Bool {
+        switch signing.value?.validity {
         case .anchoredToApple, .validWithoutAppleAnchor: true
-        case .invalid, .notChecked: false
+        case .invalid, .notChecked: signing.value == .ofNobody
+        case nil: false
         }
     }
 

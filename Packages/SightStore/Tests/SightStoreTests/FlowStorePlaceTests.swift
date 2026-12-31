@@ -89,9 +89,10 @@ struct FlowStorePlaceTests {
     }
 
     /// It connected under the app's name before the app joined the list, and under its own since. Of an unread one the
-    /// second stays, as the pipeline let it be stored. One that the browser's team signed is known by the first for the
-    /// browser's, and loses both. It makes no difference whether the app keeps anything.
-    @Test(arguments: [PlaceProgram.toolUnread, .updater, .tool], [false, true])
+    /// second stays, as the pipeline let it be stored, and so it does of one whose signature is not valid. One that the
+    /// browser's team signed is known by the first for the browser's, and loses both. It makes no difference whether
+    /// the app keeps anything.
+    @Test(arguments: [PlaceProgram.toolUnread, .toolBroken, .updater, .tool], [false, true])
     func `a process with connections under both names is asked about each`(
         program: PlaceProgram, isPlantedThere: Bool
     ) async throws {
@@ -105,7 +106,7 @@ struct FlowStorePlaceTests {
         }
         try await fixture.store.scrubFarEnds(of: PlaceProgram.browsers)
         let own = switch program {
-        case .toolUnread: [2]
+        case .toolUnread, .toolBroken: [2]
         case .updater: [Int]()
         default: [1, 2]
         }
@@ -120,7 +121,7 @@ struct FlowStorePlaceTests {
         try await fixture.open(Self.flows())
         try await fixture.store.scrubFarEnds(of: list)
         let isElsewhere = { (made: (program: PlaceProgram, name: PlaceProgram.Name)) in
-            [.updater, .tool, .toolUnread].contains(made.program) && made.name != .app
+            [.updater, .tool, .toolUnread, .toolBroken].contains(made.program) && made.name != .app
         }
         #expect(try await Self.kept(fixture) == Self.each.indices.filter { isElsewhere(Self.each[$0]) }.map { $0 + 1 })
     }
@@ -317,6 +318,26 @@ extension FlowStorePlaceTests {
         }
         let later = try FlowBatch(changes: [MadeFlow.seen(3, at: 7300, to: 3, who).opened(fixture.looks)])
         #expect(try await fixture.refusal(of: later, by: PlaceProgram.browsers) == "browserFarEnd")
+    }
+
+    /// What connects for Safari's pages lies in no listed place, and its row does not say that it is macOS's. By what
+    /// its file is called a clearing finds it, and leaves the same program under another file's name alone.
+    @Test func `an unconfirmed program outside a place goes where its file is called like a listed one of macOS's`(
+    ) async throws {
+        let list = Made.unrelated.union(BrowserList(bundlePaths: [], signatures: [BrowserSignature(
+            teamIdentifier: nil, signingIdentifier: "com.example.web-part", programName: "web-part"
+        )]))
+        let fixture = try await FlowStoreFixture.make()
+        let signing = Made.signing("com.example.web-part", team: nil, validity: .invalid)
+        try await fixture.open(["/usr/libexec/web-part", "/usr/libexec/another"].enumerated().map { index, path in
+            let process = try Made.process(5001 + Int32(index))
+                .with(path: .known(ObservedString(path)), signing: .known(signing))
+            let number = UInt8(index + 1)
+            return try MadeFlow.seen(number, at: 5, to: number, Made.attribution(of: .system, process: process))
+        })
+        #expect(try await fixture.store.scrubFarEnds(of: list).connections == 1)
+        #expect(try await Self.kept(fixture) == [2])
+        #expect(try await fixture.store.clearPrograms() == nil)
     }
 
     /// The row keeps the first signature that was read. What a clearing would then take, nothing stores.
