@@ -108,6 +108,32 @@ struct SystemFeedMoveTests {
 
     // MARK: - Nothing begun for the page left is shown
 
+    /// Only the CPU detail reads the list of cores. Its read ignores cancellation, so the overview must be
+    /// able to start and finish rounds while the old one is still held.
+    @Test func `a hung core read leaves the overview free to work`() async throws {
+        let world = await World.make()
+        await world.record(from: -60)
+        await world.provider.hold(.metrics)
+        world.feed.setPage(.cpu)
+        await world.provider.waitUntilHeld()
+        let old = try #require(world.feed.worker)
+        world.feed.setPage(.overview)
+        guard old.isCancelled else {
+            await world.provider.release()
+            Issue.record("The CPU detail still holds the feed's work")
+            return
+        }
+        await world.feed.settle()
+        #expect(world.overview?.now == World.start)
+        await world.wakeup(at: 1)
+        #expect(world.overview?.now == World.start.addingTimeInterval(1))
+        await world.provider.release()
+        await old.value
+        await world.wakeup(at: 2)
+        #expect(world.feed.overviewsBuilt == 3)
+        #expect(world.feed.detailsBuilt == 0)
+    }
+
     /// A round for the CPU detail held while it builds the detail, when the person goes back to the overview: the
     /// detail it finishes is not built into the feed or published, and the overview is.
     @Test func `a CPU detail being built when the person goes back is not published`() async {

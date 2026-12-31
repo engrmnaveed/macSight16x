@@ -9,28 +9,14 @@ import SightVitals
 /// Feeds the main window's System section, its overview (B16) and its CPU detail (B17), from the sampler, the history
 /// store and the per-process sampler, in live mode and in demo mode (docs/engineering/views.md §11).
 ///
-/// **When it works.** Only for the System page that can be seen (`setPage(_:)`, from `SystemPresence`), and only for
-/// that page: it then claims the sources the page shows at its depth (`setDepth(_:)`) and the process list on the
-/// attention board, reads the hour of the page's chart lines and the store, and publishes the page's first model
-/// (`overview` or `cpuDetail`); then a new one once per sampler wakeup of those sources, when the range or the sources
-/// change, when the store has answered, and when the view asks (`refresh()`, once a minute, so "now" and the words move
-/// on when nothing is read). A pass of the per-process sampler goes into the next wakeup's model, and has one of its
-/// own only when it should not wait (`take(_:)`). Moving to the other page starts again for that page: the page left
-/// builds nothing more and its model is let go, so coming back to it shows the empty content area until its first new
-/// model. Hidden, it withdraws its claim, stops listening and builds nothing, and keeps the model of the page last seen
-/// to show again, unless the hour was erased since it was made (`hourErased()`); closed (`close()`), it lets go of all.
+/// Each visible page claims its sources and process lists on the attention board. It publishes at each wakeup,
+/// on changes of range or sources, when history answers and on the view's minute refresh. A process pass normally
+/// joins the next wakeup (`take(_:)`). Leaving the page cancels its work. The next page can start even if a read
+/// for the last one never returns. Hiding keeps the model unless the hour was erased. Closing lets everything go.
 ///
-/// **What it reads when.** The sampler's hour of each of the page's chart lines once when shown and whenever the
-/// charts are due, and what is new at each wakeup in between. The charts (`SystemChart`) are due, and the store asked
-/// for them, when shown, when the range changes, when the store opens or closes, at each refresh, at the first wakeup
-/// 59 seconds or more after the last time, and whenever "now" is earlier than the last time or the sampler has dropped
-/// readings it held (the Mac's clock was set back), so a chart's note is never older than a minute while the page is
-/// shown. Between those, the hour's chart takes each new reading as read, as working it out again would draw it; when
-/// it cannot, as when its tail first reaches the window's start, the charts are due again. A longer range's is redrawn
-/// as it was worked out. A model uses no reading dated after its own "now".
-///
-/// **Nothing waits for the store.** It is read beside the rounds (`SystemChartKeeper`): a wakeup's model has its charts
-/// from the store's last answer, and the next answer gives a model of its own.
+/// A round reads the sampler's hour when shown and when the charts are due (`SystemChartKeeper`), and just the new
+/// points at wakeups in between. No reading after the model's "now" is used. A wakeup draws from the store's last
+/// answer while the next read runs beside it.
 @MainActor
 @Observable
 public final class SystemFeed {
@@ -75,7 +61,8 @@ public final class SystemFeed {
 
     @ObservationIgnored private var pending: Work = []
     @ObservationIgnored private(set) var isBeginning = false
-    @ObservationIgnored private var isWorking = false
+    /// Only the current page's rounds. A test can await the last round of a page left behind.
+    @ObservationIgnored private(set) var worker: Task<Void, Never>?
     @ObservationIgnored private var waiters: [(awaitsHistory: Bool, waiter: AsyncStream<Void>.Continuation)] = []
 
     /// How many overviews and CPU details were built, and how many were published (differed from the one shown): for
@@ -182,7 +169,7 @@ public final class SystemFeed {
     // MARK: - Running
 
     private func isIdle(awaitingHistory: Bool) -> Bool {
-        !isBeginning && !isWorking && pending.isEmpty && !(awaitingHistory && charts.isReadingStore)
+        !isBeginning && worker == nil && pending.isEmpty && !(awaitingHistory && charts.isReadingStore)
     }
 
     /// Starts work for a page. Its first round reads the hour of its own lines and works its charts out
@@ -201,6 +188,8 @@ public final class SystemFeed {
             task.cancel()
         }
         tasks = []
+        worker?.cancel()
+        worker = nil
         charts.reset()
         if isFromBeforeErase {
             letGoOfAll()
@@ -290,21 +279,20 @@ public final class SystemFeed {
     func request(_ work: Work) {
         guard page != nil, !isBeginning else { return }
         pending.formUnion(work)
-        guard !isWorking else { return }
-        Task { await self.work() }
+        guard worker == nil else { return }
+        worker = Task { await self.work() }
     }
 
-    /// Does what is asked, one round at a time, until nothing is.
+    /// Does what this page asks, one round at a time. Once cancelled, even if a provider still answers,
+    /// leave the next page's work and its waiters alone.
     private func work() async {
-        guard !isWorking else { return }
-        isWorking = true
-        while !pending.isEmpty, page != nil {
+        while !Task.isCancelled, !pending.isEmpty {
             let work = pending
             pending = []
             await perform(work, epoch: epoch)
         }
-        pending = page == nil ? [] : pending
-        isWorking = false
+        guard !Task.isCancelled else { return }
+        worker = nil
         resumeIfIdle()
     }
 
@@ -345,8 +333,10 @@ extension SystemFeed {
             made = processes == nil ? nil : await SystemProcessLists.made(from: snapshot, provider: provider)
         }
         guard begun == epoch else {
-            // Its pass is in no lists yet.
-            passIsWaiting = passIsWaiting || takesPass
+            // An erase needs the pass again. Another page makes its own lists when it begins.
+            if !Task.isCancelled, takesPass {
+                passIsWaiting = true
+            }
             return
         }
         tails = read
