@@ -195,13 +195,13 @@ Not hidden, and said otherwise: a connection still waiting for its first bytes r
 
 **Empty and unavailable states:**
 
-- Agents, below the rows or the empty state (proposal for 1.0) — “Sight recognizes agents by a list that comes with the app. An agent that isn't on the list isn't shown as one.”
-- Now, under "Since you last looked" with "See all activity" (proposal for 1.0) — “Sight saw too much activity to sum up here.”
-- Day pages, proposals for 1.0, while the record opens or cannot open
+- Agents, below the rows or the empty state — "Sight recognizes agents by a list that comes with the app. An agent that isn't on the list isn't shown as one."
+- Now, under "Since you last looked" with "See all activity" — "Sight saw too much activity to sum up here."
+- Day pages while the record opens or cannot open
   - “Sight is opening its record.”
   - “This copy of Sight isn't recording.” Follow with “Another copy was already open, so this one only shows live vitals.” or “Sight couldn't tell whether another copy was open, so this one only shows live vitals.”
-  - “Sight couldn't open its stored data.” Give the known cause, if any, then “Sight isn't adding to the record, but vitals are still live.” The causes are “A newer version of Sight saved this record.” “The record may be damaged.” “The disk needs more free space.”
-- Day pages, proposals for 1.0, while writing is held
+  - “Sight couldn't open its stored data.” Give the known cause, if any, then "Sight isn't adding to the record, but vitals are still live." The causes are “A newer version of Sight saved this record.” “The record may be damaged.” “The disk needs more free space.”
+- Day pages while writing is held
   - “Sight isn't recording new connections.” Follow with one of “It couldn't read the lists it needs to recognize agents and browsers.” “It can't use the new list of browsers yet.” “It still can't use the new list of browsers. Recording may not resume on its own.” “Sight keeps trying, but there may be gaps in the record.”
   - “Today's connections can't be shown yet.” “Sight is clearing stored data first.”
   - As known, “An agent is running that isn't listed.” “2 agents are running that aren't listed.” “Sight can't tell right now which agents are running.”

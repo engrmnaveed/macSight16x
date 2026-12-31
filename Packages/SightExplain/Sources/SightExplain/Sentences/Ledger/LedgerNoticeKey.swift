@@ -28,7 +28,7 @@ enum LedgerNoticeKey: WordsKey {
     case notCleared
     /// "Sight couldn't open its stored data." Proposal: the store did not open at this start.
     case storeNotOpened
-    /// "Sight isn't adding to the record, but vitals are still live." Proposal.
+    /// "Sight isn't adding to the record, but vitals are still live." (copy guide §5).
     case nothingRecorded
 
     func resource(_ first: String, _: String, _: String, _: String) -> LocalizedStringResource {
@@ -79,7 +79,7 @@ enum LedgerNoticeKey: WordsKey {
         case .nothingRecorded:
             LocalizedStringResource(
                 "Sight isn't adding to the record, but vitals are still live.",
-                comment: "Under 'Sight couldn't open its stored data.' 'It' is Sight."
+                comment: "Under 'Sight couldn't open its stored data.'"
             )
         }
     }
