@@ -19,9 +19,11 @@ extension ActivityWording {
         private let context: SentenceContext
 
         private var grouper = BurstGrouper()
-        /// The bursts that are over.
-        private var closed: [BurstID: Burst] = [:]
+        /// The grouper gives each closed burst once. Keep its batches without another index by identifier.
+        private var closed: [[Burst]] = []
+        private var closedBytes = 0
         private var cache: [RunKey: WordedRun] = [:]
+        private(set) var cachedBytes = 0
 
         /// The row each line that several connections share is, while the line is there, and how many rows were ever
         /// given, in any book: see `keepRows(of:)`.
@@ -35,7 +37,7 @@ extension ActivityWording {
 
         /// Every burst, in the order they opened.
         var bursts: [Burst] {
-            (Array(closed.values) + grouper.bursts).sorted { $0.id < $1.id }
+            (Array(closed.joined()) + grouper.bursts).sorted { $0.id < $1.id }
         }
 
         /// Applies what the day has gained since the last time.
@@ -44,16 +46,23 @@ extension ActivityWording {
                 guard let firstSeenAfter, case let .connection(connection) = input else { return true }
                 return connection.firstSeen > firstSeenAfter
             }
-            for burst in grouper.apply(taken) {
-                closed[burst.id] = burst
+            let finished = grouper.apply(taken)
+            if !finished.isEmpty {
+                closed.append(finished)
+                if firstSeenAfter != nil {
+                    closedBytes += finished.capacity * MemoryLayout<Burst>.stride + 64
+                    closedBytes += finished.reduce(0) { $0 + $1.nameBytes }
+                }
             }
         }
 
         /// Lets go of the bursts and of all that was worded of them. The numbers go on, so none is given twice.
         mutating func letGo() {
             grouper = BurstGrouper(after: grouper)
-            closed = [:]
+            closed = []
+            closedBytes = 0
             cache = [:]
+            cachedBytes = 0
             sharedRows = [:]
         }
 
@@ -78,6 +87,13 @@ extension ActivityWording {
             self.bursts = bursts
             self.row = row
         }
+
+        /// A shared line's key already holds its burst IDs. Closed bursts cannot change, and a
+        /// browser mask changes the shared row's identity. Only the others still need comparing.
+        var forComparison: Part {
+            guard let row else { return self }
+            return Part(bursts.filter { !$0.isClosed }, row: row)
+        }
     }
 
     /// A part's lines, or at 4× its rows, as worded, with the part and the words of the read they were made in, and at
@@ -92,7 +108,7 @@ extension ActivityWording {
         /// Whether the lines still read right for a part in another read at the same depth: the same bursts and
         /// sessions, by the same verb, and nothing that reads against the time unless the watermark is the same.
         func isCurrent(for part: Part, sessions: [SessionStart?], words: Words) -> Bool {
-            self.part == part && self.sessions == sessions && self.words.verb == words.verb
+            self.part == part.forComparison && self.sessions == sessions && self.words.verb == words.verb
                 && (self.words.watermark == words.watermark
                     || !part.bursts.contains(where: ActivityWording.readsAgainstTime))
         }
@@ -117,7 +133,8 @@ extension ActivityWording.Connections {
     /// The connections of a read worded, each part once and again only when it can read otherwise. `gaps` are the times
     /// Sight could not see, and `sessions` the sessions' starts that the rows' detail strips read at 4×.
     mutating func word(
-        _ all: [Burst], gaps: [StreamGap], with words: Words, sessions: [SessionKey: [SessionStart]] = [:]
+        _ all: [Burst], gaps: [StreamGap], with words: Words, sessions: [SessionKey: [SessionStart]] = [:],
+        keep: ((Int) -> Bool)? = nil
     ) -> Worded {
         let depth = words.depth
         let shared = ConnectionTimeline.sharing(
@@ -131,6 +148,7 @@ extension ActivityWording.Connections {
         let current = Set(runParts.map { $0.bursts.map(\.id) }).union(all.map { [$0.id] })
         var kept = cache.filter { current.contains($0.key.bursts) && $0.key.depth != depth }
         var worded = Worded()
+        var bytes = 0
         for part in depth == .detail ? all.map({ Part([$0]) }) : runParts {
             let key = RunKey(bursts: part.bursts.map(\.id), depth: depth)
             let starts = depth == .detail
@@ -142,11 +160,18 @@ extension ActivityWording.Connections {
                 made = word(part, with: words, sessions: starts)
                 worded.count += part.bursts.count
             }
+            if let keep {
+                bytes += key.bursts.capacity * MemoryLayout<BurstID>.stride
+                bytes += made.part.bursts.capacity * MemoryLayout<Burst>.stride
+                bytes += 1024 + made.lines.reduce(0) { $0 + 3072 + $1.line.spoken.utf8.count * 2 }
+                guard keep(bytes) else { return Worded() }
+            }
             kept[key] = made
             worded.lines += made.lines
             worded.rows += made.rows
         }
         cache = kept
+        cachedBytes = bytes
         return worded
     }
 
@@ -159,7 +184,7 @@ extension ActivityWording.Connections {
         )
         guard words.depth == .detail else {
             let made = lines.compactMap { ActivityWording.ToldLine($0, of: part) }
-            return WordedRun(part: part, words: words, sessions: sessions, lines: made, rows: [])
+            return WordedRun(part: part.forComparison, words: words, sessions: sessions, lines: made, rows: [])
         }
         let rows = lines.compactMap { line -> ActivityTableRow? in
             guard let first = line.bursts.min(), let place = bursts.firstIndex(where: { $0.id == first }) else {
@@ -186,5 +211,33 @@ extension ActivityWording.Connections {
             }
         }
         sharedRows = rows
+    }
+}
+
+extension ActivityWording.Connections {
+    /// Closed bursts live in batches. Those still in the grouper need their working state and one
+    /// index entry per open connection. The cache charges each worded group separately.
+    var groupedBytes: Int {
+        var bytes = closedBytes + closed.capacity * 8
+        for burst in grouper.bursts {
+            bytes += 4096 + burst.nameBytes + burst.openConnections * 1024
+        }
+        return bytes
+    }
+}
+
+private extension Burst {
+    var nameBytes: Int {
+        var bytes = tools.named.capacity * MemoryLayout<ObservedString>.stride + hosts.named.capacity * 8
+        if case let .observed(name) = subject.name {
+            bytes += name.untrusted.utf8.count
+        }
+        for name in tools.named {
+            bytes += name.untrusted.utf8.count
+        }
+        for host in hosts.named {
+            bytes += host.untrustedBytes.capacity
+        }
+        return bytes
     }
 }

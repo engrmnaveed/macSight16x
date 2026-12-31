@@ -18,9 +18,7 @@ import Testing
 ///
 /// The other suites read the samples of `SightUI`, which only a build with `DEBUG` has.
 ///
-/// The look is at the day's start, which is the worst it can be, and every connection is a line of its own. Memory is
-/// what the process holds after a read less what it held before the first, so it has no part of a peak, and none of
-/// what the source itself keeps of the day.
+/// Compare the heap with and without the extra book. This excludes temporary work and the fixture itself.
 @Suite(.serialized, .enabled(if: ProcessInfo.processInfo.environment["SIGHT_MEASURE"] == "now"))
 @MainActor
 struct NowSinceLookCostTests {
@@ -127,12 +125,46 @@ struct NowSinceLookCostTests {
         await feed.letGoOfNewestLines()
         let after = Self.held() - before
         let measured = try #require(await feed.wording?.allowance?.budget.measured)
-        #expect(whole.worded == count && look.worded == (count == 250 ? count : 0) && again.worded == 0)
+        #expect(whole.worded == count && look.worded == count && again.worded == 0)
         print("look allowance used (time, inputs, bytes): \(measured)")
         print("""
         | \(count), \(isCounted ? "counted" : "looked at") | first \(whole.seconds) | look adds \(look.seconds) \
         | again \(again.seconds) | day \(whole.held) MB | look \(look.held - whole.held) MB \
         | let go \(after) MB | load \(Self.load()) |
         """)
+    }
+
+    @Test(arguments: [false, true])
+    func `the look over the two working days`(heavy: Bool) async throws {
+        let day = try LookDay(heavy: heavy)
+        let source = day.source
+        let feed = ActivityFeed.of(source, context: ActivityDemoTests.context, now: { day.end })
+        let actors = ActorsLedger(dayStart: LookedDay.start)
+        let baseline = Self.held()
+        let first = try #require(await feed.newestLines(
+            through: day.end, lastLook: nil, agents: actors, since: source
+        ))
+        #expect(first.lines != nil)
+        print("whole \(first.worded) bursts, \(Self.held() - baseline) MB, stride \(MemoryLayout<Burst>.stride)")
+        for minutes in [10, 60, 240, 600] {
+            let look = day.end.addingTimeInterval(-Double(minutes * 60))
+            let budget = LookBudget()
+            let start = ContinuousClock.now
+            let answer = try #require(await feed.newestLines(
+                through: day.end, lastLook: look, agents: actors, since: source, budget: budget
+            ))
+            let elapsed = ContinuousClock.now - start
+            let kept = Self.held()
+            let lines = try #require(answer.lines)
+            await feed.letGoOfNewestLines()
+            let extra = Int(((kept - Self.held()) * 1_000_000).rounded())
+            let used = budget.measured
+            print("""
+            working \(day.rate) \(minutes)m, inputs \(used.inputs), reserved \(used.bytes), held \(extra) B, \
+            look \(used.time), total \(elapsed), unavailable \(lines.unavailable != nil)
+            """)
+            #expect(heavy || lines.unavailable == nil)
+            #expect((lines.unavailable != nil) == budget.exhausted)
+        }
     }
 }

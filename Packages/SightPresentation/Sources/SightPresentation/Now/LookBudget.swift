@@ -8,6 +8,12 @@ import Synchronization
 /// One allowance for the extra book, including dropped reads and reads in a later window.
 /// Work is cumulative. Space is charged for the book in hand and both saved source positions.
 final class LookBudget: Sendable {
+    /// 10 seconds, 80,000 inputs and 24 MiB leave room over the ordinary ten-hour trial
+    /// (0.33 seconds, 54,014 inputs and 18.3 MiB reserved, rounded up).
+    static let timeLimit = Duration.seconds(10)
+    static let inputLimit = 80000
+    static let byteLimit = 24 * 1024 * 1024
+
     struct Used {
         var time = Duration.zero
         var inputs = 0
@@ -17,7 +23,7 @@ final class LookBudget: Sendable {
         var running = false
 
         var exhausted: Bool {
-            stopped || time >= .seconds(10) || inputs >= 2000 || bytes + source >= 2 * 1024 * 1024
+            stopped || time >= timeLimit || inputs >= inputLimit || bytes + source >= byteLimit
         }
     }
 
@@ -34,12 +40,21 @@ final class LookBudget: Sendable {
         used.withLock { $0.time += time }
     }
 
-    func take(inputs: Int, bytes: Int, source: Int = 0, startsBook: Bool = false) -> Bool {
+    func take(inputs: Int, source: Int = 0) -> Bool {
         used.withLock {
             guard !$0.exhausted else { return false }
             $0.inputs += inputs
-            $0.bytes = (startsBook ? 0 : $0.bytes) + bytes
             $0.source = source
+            $0.stopped = $0.exhausted
+            return !$0.stopped
+        }
+    }
+
+    /// Replace the estimate as groups close or a book starts over. A limit already reached stays reached.
+    func keep(bytes: Int) -> Bool {
+        used.withLock {
+            guard !$0.exhausted else { return false }
+            $0.bytes = bytes
             $0.stopped = $0.exhausted
             return !$0.stopped
         }
@@ -62,7 +77,7 @@ final class LookBudget: Sendable {
         let start = ContinuousClock.now
         let left = used.withLock {
             $0.running = true
-            return Duration.seconds(10) - $0.time
+            return Self.timeLimit - $0.time
         }
         defer {
             use(ContinuousClock.now - start)
@@ -91,37 +106,27 @@ final class LookBudget: Sendable {
 }
 
 extension DaySource {
-    /// Reserve for the grouper, closed bursts, their runs, row identities and both readings.
-    /// A record before the look contributes coverage and browser membership only.
+    /// Reading up to the look costs time. Only inputs for the new interval count towards its work.
     func limited(by budget: LookBudget, after look: Date) -> DaySource {
         DaySource(coverage: coverage, tell: { position, moment in
             guard !budget.exhausted else { throw CancellationError() }
             let told = try await tell(from: position, at: moment)
-            let inputs = told.inputs.inputs
-            var connections: Set<UUID> = []
-            var bytes = told.begun.count * 1024 + told.sessions.browsers.count * 64
-            for input in inputs.prefix(2000) {
+            let count = told.inputs.inputs.count { input in
                 switch input {
-                case let .connection(record):
-                    guard record.firstSeen > look else {
-                        bytes += 128
-                        continue
+                case let .connection(record): record.firstSeen > look
+                case let .gap(gap): gap.to > look
+                case let .lookedOnly(stretch): stretch.to.map { $0 > look } ?? true
+                case let .watermark(mark):
+                    if case let .known(through) = mark.observedThrough(.connections) {
+                        through > look
+                    } else {
+                        true
                     }
-                    bytes += connections.insert(record.id.rawValue).inserted ? 6144 : 128
-                    if case let .observed(name) = record.subject.name {
-                        bytes += name.untrusted.utf8.count * 4
-                    }
-                    if case let .named(tool) = record.tool {
-                        bytes += tool.untrusted.utf8.count * 4
-                    }
-                case .gap, .lookedOnly: bytes += 1024
-                case .watermark: break
                 }
             }
-            guard await budget.take(
-                inputs: inputs.count, bytes: bytes, source: stored?.retainedBytes ?? 0,
-                startsBook: told.inputs.follows == nil
-            ) else { throw CancellationError() }
+            guard await budget.take(inputs: count, source: stored?.retainedBytes ?? 0) else {
+                throw CancellationError()
+            }
             return told
         }, state: state)
     }

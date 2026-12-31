@@ -59,7 +59,7 @@ extension ActivityWording {
 
         /// Counts what a telling of the book has: what it gained, the sessions that its source treats as a browser's,
         /// and whether some of what is stored of it could not be read.
-        mutating func count(_ told: DayTelling) {
+        mutating func count(_ told: DayTelling, after look: Date? = nil) {
             browsers.count(of: told.sessions)
             var ofTheDay: [BurstGrouper.Input] = []
             for input in told.inputs.inputs {
@@ -69,18 +69,26 @@ extension ActivityWording {
                     browsers.count(connection)
                     continue
                 case let .gap(gap):
+                    if let look, gap.to <= look {
+                        continue
+                    }
                     if gap.stream == .connections {
                         gaps.append(gap)
                     }
                 case let .lookedOnly(stretch):
+                    guard look == nil else { continue }
                     // The grouper passes over it, and a stretch seen at looks is no gap: the timeline has no line for
                     // it.
                     coverage.count(stretch)
                 case let .watermark(mark):
                     watermark = mark
                 }
-                ofTheDay.append(input)
+                if look == nil {
+                    ofTheDay.append(input)
+                }
             }
+            // Only the whole day makes the summary, including the history of looks.
+            guard look == nil else { return }
             ledger.hasUnreadable = told.unreadable > 0
             ledger.apply(ofTheDay)
         }

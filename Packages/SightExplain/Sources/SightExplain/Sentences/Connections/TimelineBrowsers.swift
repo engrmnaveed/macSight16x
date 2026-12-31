@@ -13,6 +13,11 @@ public struct TimelineBrowsers: Sendable, Equatable {
     /// The sessions that Sight treats as a browser's.
     public private(set) var sessions: Set<SessionID> = []
 
+    /// Space for the two sets, including the program keys' identifier bytes.
+    public var retainedBytes: Int {
+        programs.capacity * 96 + sessions.capacity * 64
+    }
+
     public mutating func include(_ other: TimelineBrowsers) {
         programs.formUnion(other.programs)
         sessions.formUnion(other.sessions)
