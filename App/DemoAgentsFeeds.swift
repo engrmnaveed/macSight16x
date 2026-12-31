@@ -2,6 +2,7 @@
 
 import SightCore
 import SightDemo
+import SightExplain
 import SightPresentation
 import SightVitals
 

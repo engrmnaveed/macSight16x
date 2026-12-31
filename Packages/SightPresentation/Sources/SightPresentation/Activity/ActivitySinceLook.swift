@@ -20,8 +20,7 @@ actor ActivitySinceLook: DayKeeping {
     let look: Date
     private let context: SentenceContext
     private let budget: LookBudget
-    private let parts = LookParts()
-    private let stored: StoredDays?
+    private let parts: LookParts
     private var beforeWords = 0
     private(set) var answering = false
 
@@ -31,7 +30,8 @@ actor ActivitySinceLook: DayKeeping {
     private var book: ActivityWording.Told?
 
     init(_ look: Date, source: DaySource, context: SentenceContext, budget: LookBudget, owner: ActivityWording) {
-        stored = source.stored
+        let parts = LookParts { [stored = source.stored] in await stored?.forget(positionsOf: $0) }
+        self.parts = parts
         self.look = look
         self.budget = budget
         self.source = source.limited(by: budget, after: look, parts: parts)
@@ -45,7 +45,7 @@ actor ActivitySinceLook: DayKeeping {
     }
 
     deinit {
-        Task { [parts, stored, budget] in await parts.end(stored, budget: budget) }
+        Task { [parts, budget] in await parts.end(budget: budget) }
     }
 
     /// The lines at 1× at a moment, each worded once, with no place of `browsers` nor of those that the day itself
@@ -115,7 +115,7 @@ actor ActivitySinceLook: DayKeeping {
 
     func revoke() async {
         begin(day + 1)
-        await parts.end(stored, budget: budget)
+        await parts.end(budget: budget)
     }
 
     func letGo() {

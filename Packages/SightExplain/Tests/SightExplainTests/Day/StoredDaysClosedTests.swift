@@ -178,4 +178,25 @@ struct StoredDaysClosedTests {
         #expect(await source.state() == state)
         #expect(!source.coverage.canKnow(.hostName))
     }
+
+    @Test func `closing a look releases its positions and cannot clear a later look`() async throws {
+        let days = try DayPage.days(over: DayStore(Self.made().day))
+        let browsers = BrowserSessions()
+        let (first, next) = (UUID(), UUID())
+        func read(_ owner: UUID) async throws {
+            let source = days.source(browsers: browsers, positionsOf: owner) {
+                ObserverState(.observing, since: nil, processesNotRead: .known(0))
+            }
+            _ = try await source.tell(from: nil, at: Clock.at(100))
+        }
+        try await read(first)
+        #expect(await days.retainedBytes > 0)
+        await days.forget(positionsOf: first)
+        #expect(await days.retainedBytes == 0)
+        try await read(next)
+        await days.forget(positionsOf: first)
+        #expect(await days.retainedBytes > 0)
+        await days.forget(positionsOf: next)
+        #expect(await days.retainedBytes == 0)
+    }
 }

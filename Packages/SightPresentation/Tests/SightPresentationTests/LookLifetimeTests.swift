@@ -4,8 +4,6 @@ import Foundation
 import SightCore
 import SightDemo
 @testable import SightExplain
-@testable import SightFlows
-import SightNet
 @testable import SightPresentation
 @testable import SightUI
 import Testing
@@ -142,58 +140,21 @@ struct LookLifetimeTests {
         stage.feed.stopDay()
     }
 
-    private struct History: FlowDayReads {
-        let frame: FlowDayFrame
-        func frame(ofDayFrom _: Date) async throws(FlowReadError) -> FlowDayFrame {
-            frame
+    @Test func `the cursor is empty by the time its charge disappears`() async {
+        let budget = LookBudget()
+        let cleared = Counter()
+        let parts = LookParts { _ in
+            #expect(budget.measured.source == 3072)
+            cleared.add()
         }
-
-        func day(
-            from _: Date, after _: FlowDayPosition?, limit _: Int
-        ) async throws(FlowReadError) -> FlowDayPart {
-            FlowDayPart(
-                page: FlowPage(records: [], runs: [:], unreadable: 0, revision: 1, isCut: false),
-                position: .changed(revision: 1), hasMore: false, frame: frame
-            )
-        }
-    }
-
-    @Test func `the cursor is empty by the time its charge disappears`() async throws {
-        let run = try FlowRun(
-            capabilities: .sampling, started: NetworkDay.midnight, streamOffset: 0, offsetSettled: true
-        )
-        let id = FlowRunID(rawValue: 1)
-        let progress = try FlowRunRecord(
-            id: id, run: run, readThrough: AgentsDay.now, latestLook: AgentsDay.now, ended: nil
-        )
-        let history = History(frame: FlowDayFrame(
-            runs: [progress], runsOfThisStart: [id], longestIntervals: [:], gaps: [], unreadable: 0,
-            earliestRun: NetworkDay.midnight, sessions: FlowSessionPage(sessions: [], unreadable: 0, isCut: false),
-            lastErased: nil, clockAhead: 0
-        ))
-        let start = NetworkDay.midnight
-        let days = StoredDays(
-            store: history, sources: [.sampling],
-            names: DayNames(agents: [], browsers: BrowserList(bundlePaths: [], signatures: []))
-        ) { _ in start }
-        let cursor = days.source(browsers: BrowserSessions()) {
-            ObserverState(.observing, since: nil, processesNotRead: .known(0))
-        }
-        let sample = try NowStage.sample()
-        let stage = NowStage {
-            NowFeed.Source(sample.agents, activity: sample.activity, sinceLook: cursor, context: sample.context)
-        }
-        let budget = stage.look.budget
-        await stage.show()
-        let charge = budget.measured.source
-        #expect(charge > 0)
-        #expect(await days.retainedBytes == charge)
-        stage.feed.close()
-        await stage.feed.lettingGo?.value
-        #expect(await days.retainedBytes == 0)
+        budget.register(parts) {}
+        #expect(budget.take(inputs: 1, source: 3072, for: parts))
+        await parts.end(budget: budget)
+        #expect(cleared.value == 1)
         #expect(budget.measured.source == 0)
+        await parts.end(budget: budget)
         _ = budget.take(inputs: LookBudget.inputLimit)
         await budget.discardBooks()
-        #expect(await days.retainedBytes == 0)
+        #expect(cleared.value == 1 && budget.measured.source == 0)
     }
 }
