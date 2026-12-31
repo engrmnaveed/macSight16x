@@ -58,7 +58,7 @@ struct UnsignedIntelProgram {
 /// file is read and never started.
 ///
 /// **The two tests that start a program are off unless they are asked for,** as `HandSignedRunTests` is and by the same
-/// word. GitHub's machine is asked for them in each run. Do not ask for them on a Mac that anybody works on.
+/// word. GitHub's machine is asked for them in each run.
 struct SignedByNobodyTests {
     private static func signature(_ identifier: String?, team: String? = nil) -> AppleAnchorCheck.Signature {
         AppleAnchorCheck.Signature(
