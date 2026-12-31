@@ -248,10 +248,38 @@ enum StoreSQL {
 
     // MARK: - Erasing
 
-    /// Compare with a freshly migrated database, including indexes, triggers and SQLite's own tables.
+    /// Count every object, even SQLite's statistics. Keep text only where Sight wrote it and no migration rewrites
+    /// it, including index predicates and expressions. flows-2 and flows-3 add columns, metrics-2 renames a rebuild.
     static let eraseSchema = """
-    SELECT CAST(type AS BLOB), CAST(name AS BLOB), CAST(tbl_name AS BLOB), CAST(sql AS BLOB)
+    SELECT CAST(type AS BLOB), CAST(name AS BLOB), CAST(tbl_name AS BLOB),
+           CASE WHEN type = 'table' AND name IN
+                ('session', 'process', 'metric_gap', 'sqlite_sequence', 'grdb_migrations')
+                THEN NULL ELSE CAST(sql AS BLOB) END
     FROM main.sqlite_schema ORDER BY type, name
+    """
+
+    /// Including STRICT, WITHOUT ROWID, and the hidden and generated columns that table_info omits.
+    static let eraseColumns = """
+    SELECT CAST(t.name AS BLOB), t.wr, t.strict, c.cid, CAST(c.name AS BLOB), CAST(c.type AS BLOB),
+           c."notnull", CAST(c.dflt_value AS BLOB), c.pk, c.hidden
+    FROM pragma_table_list AS t CROSS JOIN pragma_table_xinfo(t.name, 'main') AS c
+    WHERE t.schema = 'main' AND t.type = 'table' ORDER BY t.name, c.cid
+    """
+
+    /// index_list includes the key of a WITHOUT ROWID table, which has no index row in sqlite_schema.
+    static let eraseIndexes = """
+    SELECT CAST(t.name AS BLOB), CAST(i.name AS BLOB), i."unique", i.origin, i.partial,
+           x.seqno, x.cid, CAST(x.name AS BLOB), x."desc", CAST(x.coll AS BLOB), x.key
+    FROM pragma_table_list AS t CROSS JOIN pragma_index_list(t.name, 'main') AS i
+    CROSS JOIN pragma_index_xinfo(i.name, 'main') AS x
+    WHERE t.schema = 'main' AND t.type = 'table' ORDER BY t.name, i.name, x.seqno
+    """
+
+    static let eraseReferences = """
+    SELECT CAST(t.name AS BLOB), f.id, f.seq, CAST(f."table" AS BLOB), CAST(f."from" AS BLOB),
+           CAST(f."to" AS BLOB), f.on_update, f.on_delete, f.match
+    FROM pragma_table_list AS t CROSS JOIN pragma_foreign_key_list(t.name, 'main') AS f
+    WHERE t.schema = 'main' AND t.type = 'table' ORDER BY t.name, f.id, f.seq
     """
 
     static let overwriteAnswers = "PRAGMA secure_delete = ON"

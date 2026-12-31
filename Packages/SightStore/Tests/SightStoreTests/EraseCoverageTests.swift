@@ -141,17 +141,38 @@ struct EraseCoverageTests {
         "CREATE TABLE other (name TEXT)",
         "ALTER TABLE flow_progress ADD COLUMN copy TEXT",
         "CREATE TRIGGER keep BEFORE DELETE ON program_answer BEGIN SELECT RAISE(IGNORE); END",
+        StoreSQL.extraIndex, StoreSQL.extraView, StoreSQL.extraGeneratedColumn, StoreSQL.statistics,
+        StoreSQL.otherIndexColumn, StoreSQL.reorderedIndex, StoreSQL.otherPredicate, StoreSQL.descendingKey,
+        StoreSQL.otherType, StoreSQL.nullableFinish, StoreSQL.otherDefault, StoreSQL.otherKey,
     ])
     func `an unfamiliar schema refuses the whole act`(sql: String) async throws {
         let fixture = try await AnswerFixture.make()
         let database = fixture.flows.database
-        _ = try await Self.fill(database.pool)
         try await database.pool.write { try $0.execute(sql: sql) }
-        let before = try await database.pool.read(MigrationTests.contents)
+        let before = try await Self.fill(database.pool)
         await #expect(throws: RecordDeletionError.other) {
             try await FlowStore(database: database).eraseEverything(with: MetricsStore(database: database))
         }
         #expect(try await database.pool.read(MigrationTests.contents) == before)
+    }
+
+    @Test func `another spelling of all three altered tables still lets the whole record go`() async throws {
+        let fixture = try await AnswerFixture.make()
+        let database = fixture.flows.database
+        try await database.pool.write { connection in
+            let before = try String.fetchAll(connection, sql: StoreSQL.alteredDefinitions)
+            try connection.execute(sql: StoreSQL.otherSpelling)
+            let after = try String.fetchAll(connection, sql: StoreSQL.alteredDefinitions)
+            try #require(before.count == 3 && after.count == 3)
+            try #require(zip(before, after).allSatisfy { $0 != $1 })
+        }
+        let filled = try await Self.fill(database.pool)
+        let store = FlowStore(database: database)
+        let metrics = MetricsStore(database: database, clock: fixture.clock)
+        await #expect(throws: Never.self) { try await store.eraseEverything(with: metrics) }
+        await store.finishErasing(with: metrics)
+        let after = try await database.pool.read(MigrationTests.contents)
+        Self.checkErased(filled, after)
     }
 
     @Test(arguments: ["before", "after"])

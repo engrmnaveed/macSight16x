@@ -118,8 +118,18 @@ private extension MetricsStore {
         let empty = try DatabaseQueue()
         try StoreMigrations.migrator().migrate(empty)
         let expected = try empty.read { try Row.fetchAll($0, sql: StoreSQL.eraseSchema) }
-        guard try Row.fetchAll(connection, sql: StoreSQL.eraseSchema) == expected else {
+        guard try Row.fetchAll(connection, sql: StoreSQL.eraseSchema) == expected,
+              try schemaParts(connection) == empty.read(schemaParts)
+        else {
             throw RecordDeletionError.other
         }
+    }
+
+    static func schemaParts(_ connection: Database) throws -> [[Row]] {
+        try [
+            Row.fetchAll(connection, sql: StoreSQL.eraseColumns),
+            Row.fetchAll(connection, sql: StoreSQL.eraseIndexes),
+            Row.fetchAll(connection, sql: StoreSQL.eraseReferences),
+        ]
     }
 }
