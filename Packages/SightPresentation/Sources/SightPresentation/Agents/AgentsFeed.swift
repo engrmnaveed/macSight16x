@@ -39,11 +39,18 @@ public final class AgentsFeed {
     /// What the Agents section shows: `nil` before the first page, `.unavailable` with no source and after a read that
     /// did not answer.
     public private(set) var page: AgentsPage?
+    private(set) var visit: SessionVisit?
     @ObservationIgnored private var recording: RecordingNotice?
 
     public func recordingChanged(_ notice: RecordingNotice?) {
         guard !isClosed, recording != notice else { return }
         recording = notice
+        if let visit, notice?.keepsRuns != false {
+            visit.clear()
+            publish(nil)
+            refresh()
+            return
+        }
         guard source != nil else {
             publish(notice == nil ? .unavailable(AgentsUnavailable(.notVisibleYet)) : nil)
             return
@@ -57,13 +64,14 @@ public final class AgentsFeed {
     /// Whether the view asks for a newer page once a minute (`refresh()`): while Agents can be seen, where that is what
     /// makes it read, and never with no source, whose one page no read can change.
     public var isRefreshing: Bool {
-        isShown && source?.refresh == .everyMinute
+        isShown && (visit != nil || source?.refresh == .everyMinute)
     }
 
     /// What a feed reads: the words of its source, which of its reads counts, and what makes it read again.
     private struct Source {
         let wording: AgentsWording
         let reads: DayReads
+        let sessionReads: DayReads
         let soon: DaySoonAgain
         let refresh: DayRefresh
     }
@@ -130,6 +138,7 @@ public final class AgentsFeed {
                 Source(
                     wording: AgentsWording(source: source, context: context),
                     reads: DayReads(calendar: context.formatter.calendar, waitForLimit: waits.limit),
+                    sessionReads: DayReads(calendar: context.formatter.calendar, waitForLimit: waits.limit),
                     soon: DaySoonAgain(wait: waits.soon),
                     refresh: refresh
                 )
@@ -189,6 +198,9 @@ public extension AgentsFeed {
     /// sight reads. It may be called as often as there is new data. A read that is out is let finish, and one more
     /// follows it.
     func dayHasNewData() {
+        if visit != nil {
+            return
+        }
         if isShown, source?.reads.hasNewData() == true {
             read()
         }
@@ -207,6 +219,7 @@ public extension AgentsFeed {
     func close() {
         isClosed = true
         isShown = false
+        leaveSession()
         stop()
     }
 
@@ -221,6 +234,33 @@ public extension AgentsFeed {
     /// agent's) or that is not on the page.
     func session(of row: AgentRow.Identity) -> SessionID? {
         sessions[row]
+    }
+
+    func section(in window: MainWindowState) -> AgentsSectionView {
+        var actions = AgentsActions()
+        if source?.wording.source.session != nil {
+            actions.open = { [weak self] in self?.open($0, in: window) }
+        }
+        return AgentsSectionView(
+            page: visit?.unavailable ?? page, session: visit?.page, actions: actions,
+            onRefresh: isRefreshing ? { @MainActor [weak self] in self?.refresh() } : nil
+        )
+    }
+
+    func open(_ row: AgentRow.Identity, in window: MainWindowState) {
+        guard isShown, !isClosed, window.section == .agents, let source, let id = sessions[row],
+              let read = source.wording.source.session else { return }
+        leaveSession()
+        stop()
+        let visit = SessionVisit(row, id, window: window, reads: source.sessionReads, read: read)
+        self.visit = visit
+        window.showAgentSession(id) { [weak self, weak visit] in
+            guard let self, let visit, self.visit === visit else { return }
+            self.visit = nil
+            visit.clear()
+            refresh()
+        }
+        refresh()
     }
 }
 
@@ -263,13 +303,21 @@ private extension AgentsFeed {
     /// Makes whatever is being read stale and tells its source to stop. It never waits for it.
     func stop() {
         source?.reads.drop()
+        source?.sessionReads.drop()
         source?.soon.stop()
+    }
+
+    func leaveSession() {
+        let old = visit
+        visit = nil
+        old?.leave()
     }
 
     /// Goes over to another day: nothing asked for before is shown, and the page loads. The numbers of the rows go on,
     /// so none is given twice.
     func beginAgain() {
         guard let source else { return }
+        leaveSession()
         source.reads.beginAgain()
         source.soon.stop()
         hasGivenUp = false
@@ -284,6 +332,10 @@ private extension AgentsFeed {
         let moment = now()
         if source.reads.isAnotherDate(moment) {
             beginAgain()
+        }
+        if let visit {
+            visit.ask(now: now, recording: recording, context: source.wording.context)
+            return
         }
         let (wording, reads, connectivity, identities) = (source.wording, source.reads, connectivity, identities)
         reads.ask(at: moment) { [weak self] request in

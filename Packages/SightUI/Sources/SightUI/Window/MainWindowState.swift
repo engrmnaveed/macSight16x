@@ -26,7 +26,16 @@ public final class MainWindowState {
     /// Which page of Agents is shown: its list or one session's page (views.md §14.0). It is never kept: it goes back
     /// to the list when Agents is left, chosen again or opened again, so a session's page never outlives the visit,
     /// and nothing of it is stored.
-    public private(set) var agentsRoute: AgentsRoute = .list
+    public private(set) var agentsRoute: AgentsRoute = .list {
+        didSet {
+            guard oldValue != agentsRoute else { return }
+            let leave = leavingSession
+            leavingSession = nil
+            leave?()
+        }
+    }
+
+    @ObservationIgnored private var leavingSession: (@MainActor () -> Void)?
 
     /// The time every chart in System shows, shared by the overview and the CPU detail.
     public var systemRange: SystemRange = .hour
@@ -198,13 +207,14 @@ public final class MainWindowState {
 
     /// Shows one session's page (B7), from a row of the list or from outside the window. Nothing happens while Agents
     /// is not offered.
-    public func showAgentSession(_ session: SessionID) {
+    public func showAgentSession(_ session: SessionID, onLeave: (@MainActor () -> Void)? = nil) {
         guard sections.contains(.agents) else { return }
         if section != .agents {
             clearActivitySelection()
         }
         section = .agents
         agentsRoute = .session(session)
+        leavingSession = onLeave
     }
 
     /// Returns from a detail page to its section's first page; on a first page, nothing.

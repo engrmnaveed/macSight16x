@@ -1,0 +1,98 @@
+// SPDX-License-Identifier: Apache-2.0
+
+import Foundation
+import Observation
+import SightCore
+import SightExplain
+import SightUI
+
+/// One visit to B7. The timer starts before the shared reader is asked for its turn.
+@MainActor
+@Observable
+final class SessionVisit {
+    private let row: AgentRow.Identity
+    private let id: SessionID
+    private weak var window: MainWindowState?
+    let reads: DayReads
+    private let read: AgentsSource.Session
+    @ObservationIgnored private var last: AgentSessionPageMaker?
+    private(set) var page: AgentSessionPage?
+    private(set) var unavailable: AgentsPage?
+
+    init(
+        _ row: AgentRow.Identity, _ id: SessionID, window: MainWindowState, reads: DayReads,
+        read: @escaping AgentsSource.Session
+    ) {
+        self.row = row
+        self.id = id
+        self.window = window
+        self.reads = reads
+        self.read = read
+    }
+
+    func clear() {
+        reads.beginAgain()
+        last = nil
+        page = nil
+        unavailable = nil
+    }
+
+    func leave() {
+        clear()
+        if window?.agentsRoute == .session(id) {
+            window?.goBack()
+        }
+    }
+
+    func ask(now: @escaping @Sendable () -> Date, recording: RecordingNotice?, context: SentenceContext) {
+        let moment = now()
+        let start = ContinuousClock.now
+        let identities = last?.identities ?? NetworkIdentities()
+        reads.ask(at: moment) { [weak self, reads, read, id, row] request in
+            guard reads.begin(request) else { return }
+            let reading = await read(id, moment)
+            let maker = await Self.make(reading, at: moment, row: row, identities: identities, context: context)
+            guard let self, reads.finish(request) else { return }
+            if reads.isAnotherDate(now()) {
+                leave()
+            } else if ContinuousClock.now - start >= AgentsFeed.readLimit {
+                late(request, at: now(), recording)
+            } else if let maker, reading?.session.subject.session == id {
+                last = maker
+                show(maker.page(), recording)
+            } else {
+                leave()
+            }
+        } isLate: { [weak self] request in
+            self?.late(request, at: now(), recording)
+        }
+    }
+
+    @concurrent
+    private static func make(
+        _ reading: AgentSessionReading?, at moment: Date, row: AgentRow.Identity, identities: NetworkIdentities,
+        context: SentenceContext
+    ) async -> AgentSessionPageMaker? {
+        guard let reading, !Task.isCancelled else { return nil }
+        return AgentSessionPageMaker(reading, at: moment, id: row, identities: identities, context: context)
+    }
+
+    private func late(_ request: Int, at moment: Date, _ recording: RecordingNotice?) {
+        guard reads.giveUp(request) else { return }
+        if reads.isAnotherDate(moment) {
+            leave()
+        } else if let last {
+            show(last.page(standingAt: moment), recording)
+        } else {
+            let why = recording.map { AgentsUnavailable(title: $0.title, detail: $0.detail) }
+            unavailable = .unavailable(why ?? .notRead)
+        }
+    }
+
+    private func show(_ value: AgentSessionPage, _ recording: RecordingNotice?) {
+        unavailable = nil
+        page = recording.map {
+            AgentSessionPage(id: row, header: value.header, notReadAgain: value.notReadAgain, notice: $0.line)
+        } ?? value
+    }
+}

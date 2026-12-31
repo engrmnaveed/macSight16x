@@ -27,14 +27,19 @@ public struct AgentsSectionView: View {
     static let refreshInterval = Duration.seconds(60)
 
     private let page: AgentsPage?
+    private var session: AgentSessionPage?
     private let actions: AgentsActions
     private let start: Start
     private let onRefresh: (@MainActor () -> Void)?
 
     /// Makes the section's content from the feed's page, or `nil` before its first, what the window can do, and what
     /// to call once a minute while it is shown.
-    public init(page: AgentsPage?, actions: AgentsActions = .none, onRefresh: (@MainActor () -> Void)? = nil) {
+    public init(
+        page: AgentsPage?, session: AgentSessionPage? = nil, actions: AgentsActions = .none,
+        onRefresh: (@MainActor () -> Void)? = nil
+    ) {
         self.init(page: page, actions: actions, start: Start(), onRefresh: onRefresh)
+        self.session = session
     }
 
     init(page: AgentsPage?, actions: AgentsActions, start: Start, onRefresh: (@MainActor () -> Void)? = nil) {
@@ -44,24 +49,33 @@ public struct AgentsSectionView: View {
         self.onRefresh = onRefresh
     }
 
+    @ViewBuilder
+    private var list: some View {
+        switch (AgentsState.of(page).content, page) {
+        case (.loading, _):
+            AgentsSkeletonView(hasPause: actions.pause != nil)
+        case let (.unavailable, .unavailable(words)?):
+            AgentsUnavailableView(words: words, actions: actions)
+        case let (.empty, .list(list)?):
+            AgentsEmptyView(isOffline: list.isOffline, notice: list.notice)
+        case let (.empty, .crowd(crowd)?):
+            AgentsEmptyView(isOffline: crowd.isOffline, notice: crowd.notice)
+        case let (.list, .list(list)?):
+            AgentsListView(list: list, actions: actions, initiallyOpen: start.open)
+        case let (.crowd, .crowd(crowd)?), let (.noMatch, .crowd(crowd)?):
+            AgentsCrowdView(crowd: crowd, actions: actions, closed: start.closed, showsAll: start.showsAll)
+        default:
+            Color.clear
+                .accessibilityHidden(true)
+        }
+    }
+
     public var body: some View {
         Group {
-            switch (AgentsState.of(page).content, page) {
-            case (.loading, _):
-                AgentsSkeletonView(hasPause: actions.pause != nil)
-            case let (.unavailable, .unavailable(words)?):
-                AgentsUnavailableView(words: words, actions: actions)
-            case let (.empty, .list(list)?):
-                AgentsEmptyView(isOffline: list.isOffline, notice: list.notice)
-            case let (.empty, .crowd(crowd)?):
-                AgentsEmptyView(isOffline: crowd.isOffline, notice: crowd.notice)
-            case let (.list, .list(list)?):
-                AgentsListView(list: list, actions: actions, initiallyOpen: start.open)
-            case let (.crowd, .crowd(crowd)?), let (.noMatch, .crowd(crowd)?):
-                AgentsCrowdView(crowd: crowd, actions: actions, closed: start.closed, showsAll: start.showsAll)
-            default:
-                Color.clear
-                    .accessibilityHidden(true)
+            if let session {
+                AgentSessionView(page: session).id(session.id)
+            } else {
+                list
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
