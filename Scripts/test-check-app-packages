@@ -15,6 +15,7 @@ Exit status: 0 when every case passes, 1 when any fails.
 Uses only the Python 3 standard library, and git.
 """
 
+import hashlib
 import json
 import os
 import shutil
@@ -113,7 +114,10 @@ class Tree:
         return os.path.join(self.root, "Packages", package, "Package.resolved")
 
     def write_record(self, package, pins):
-        write(self.record(package), json.dumps({"originHash": "00", "pins": pins, "version": 3}))
+        manifest = "// swift-tools-version: 6.2\n"
+        write(os.path.join(self.root, "Packages", package, "Package.swift"), manifest)
+        origin = hashlib.sha256(manifest.encode()).hexdigest()
+        write(self.record(package), json.dumps({"originHash": origin, "pins": pins, "version": 3}))
 
     def artifact(self, reference):
         return {"packageRef": reference, "targetName": "Built", "path": "Built.xcframework",
@@ -340,6 +344,8 @@ def main():
          before=lambda t: (t.pin["state"].update(revision="main"), t.write_record("Store", [t.pin])))
 
     print("Where the check cannot run, it says so and does not pass:")
+    case("a manifest changed without updating originHash", 2, "originHash",
+         before=lambda t: write(os.path.join(t.root, "Packages", "Store", "Package.swift"), "changed"))
     case("no pins at all", 2, "hold none", before=lambda t: os.remove(t.record("Store")))
     case("a record that is not one", 2, "cannot read Packages/Store/Package.resolved",
          before=lambda t: write(t.record("Store"), "not a record"))

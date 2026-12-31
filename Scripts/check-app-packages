@@ -20,7 +20,7 @@ keeps the packages it resolved. It passes when
     there says that a build was made without that setting, and from more files than the others;
   - built code (a binary target) comes with a package under Packages/ of this repository alone, whose manifests
     Scripts/check-imports.swift reads, and a package that Xcode's record names as a folder is one of those;
-  - the build left every Package.resolved as it was.
+  - each originHash matches its Package.swift and the build left every Package.resolved as it was.
 
 It covers the packages that are fetched from a repository. Built code that one of our own packages names in its manifest
 comes with a SHA-256 there, which SwiftPM holds the fetched file to, and has no entry among the pins.
@@ -100,6 +100,9 @@ def committed_pins(root):
             raise CouldNotRun(shown + " does not have the shape SwiftPM gives it") from None
         if not all(isinstance(part, str) for pin in pins[name] for part in pin):
             raise CouldNotRun(shown + " does not have the shape SwiftPM gives it")
+        with open(os.path.join(packages, name, "Package.swift"), "rb") as manifest:
+            if document.get("originHash") != hashlib.sha256(manifest.read()).hexdigest():
+                raise CouldNotRun(shown + " has an originHash that does not match Package.swift")
     return pins
 
 

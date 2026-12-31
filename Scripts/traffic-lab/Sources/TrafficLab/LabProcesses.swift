@@ -15,12 +15,16 @@ import Synchronization
 /// A process that lost its parent is no longer any other's child. So every process found once is asked about until it
 /// is gone. One whose parent ended before anybody asked for its children is not found, where the system's list has it.
 final class LabProcesses: ProcessReader {
-    private let live = LiveProcessReader(personUserID: LiveProcessReader.currentUserID)
+    private let live: any ProcessReader
     private let known = Mutex<Set<ProcessKey>>([])
 
     /// Knows of the lab's own process alone.
-    init() {
-        add(getpid())
+    init(
+        live: any ProcessReader = LiveProcessReader(personUserID: LiveProcessReader.currentUserID),
+        root: Int32 = getpid()
+    ) {
+        self.live = live
+        add(root)
     }
 
     /// The key of a process of the lab's that runs, which is listed from now on; `nil` when it cannot be read.
@@ -34,8 +38,19 @@ final class LabProcesses: ProcessReader {
     func readProcessList() -> Result<ProcessList, ReadFailure> {
         var found: [ProcessKey: ProcessReading] = [:]
         var queue = Array(known.withLock(\.self))
+        // A missed child may already have lost its parent, so no later list of children will find it again.
+        var visited: Set<ProcessKey> = []
+        var retry: Set<ProcessKey> = []
         while let key = queue.popLast() {
-            guard found[key] == nil, let reading = reading(of: key) else { continue }
+            guard visited.insert(key).inserted else { continue }
+            let reading = live.readProcess(key.pid)
+            switch reading.facts {
+            case let .success(facts) where facts.key == key: break
+            case .success, .failure(.gone): continue
+            case .failure:
+                retry.insert(key)
+                continue
+            }
             found[key] = reading
             for child in (try? live.readChildren(of: key).get()) ?? [] {
                 if let facts = try? live.readProcess(child).facts.get(), isOwn(facts, child: key) {
@@ -43,8 +58,12 @@ final class LabProcesses: ProcessReader {
                 }
             }
         }
-        let keys = Set(found.keys)
-        known.withLock { $0 = keys }
+        // Keep any keys added by the fork watch during this look.
+        known.withLock {
+            $0.subtract(visited)
+            $0.formUnion(found.keys)
+            $0.formUnion(retry)
+        }
         return .success(ProcessList(
             processes: found.values.sorted { $0.pid > $1.pid },
             isComplete: true
@@ -74,13 +93,6 @@ final class LabProcesses: ProcessReader {
 
     func readChildren(of process: ProcessKey) -> Result<[Int32], ReadFailure> {
         live.readChildren(of: process)
-    }
-
-    /// What can be read of a process, or `nil` once it is gone: its number may be another process's by then.
-    private func reading(of key: ProcessKey) -> ProcessReading? {
-        let reading = live.readProcess(key.pid)
-        guard case let .success(facts) = reading.facts, facts.key == key else { return nil }
-        return reading
     }
 
     /// Whether what was read of a child is still that child. Its parent may have ended just now, and `launchd` have
