@@ -8,8 +8,8 @@ import SightVitals
 /// A dropdown's top users (A7a, A7b, A7d, A7e) from one pass of the per-process sampler (docs/engineering/views.md
 /// §6.7; decision #33: each list says whose processes it covers). The network dropdown has none.
 ///
-/// - **Rows.** The five apps and lone processes with the largest known figure, as the snapshot ranks them (ties by
-///   their first process), each app with its four largest processes and how many more it has; a lone process has none
+/// - **Rows.** The five groups with the largest known figure, as the snapshot ranks them (ties by
+///   their first process), apps and macOS with their four largest processes and how many more. A lone process has none
 ///   to show. An app whose figure is not known yet, as on a process's first pass, has no place and is counted in
 ///   `unranked`, never shown as zero.
 /// - **Figures.** CPU is a share of the whole Mac's, the cores used divided by the core count (as A7a and System's
@@ -64,13 +64,13 @@ enum DropdownProcessList {
         let processes = Dictionary(pass.processes.map { ($0.key, $0) }, uniquingKeysWith: { first, _ in first })
         let rows = ranking.entries.compactMap { group -> ProcessList.Row? in
             guard case let .known(value) = figure(group.value(of: measure)) else { return nil }
-            let members = group.app == nil ? [] : Self.members(of: group, processes, measure, figure)
+            let members = group.rowID.isGroup ? Self.members(of: group, processes, measure, figure) : []
             return ProcessList.Row(
-                id: id(of: group),
-                name: name(of: group, processes),
+                id: group.rowID,
+                name: group.rowName(in: processes),
                 figure: value,
-                members: Array(members.prefix(ProcessList.maximumMembers)),
-                moreMembers: max(members.count - ProcessList.maximumMembers, 0)
+                members: members,
+                moreMembers: 0
             )
         }
         return .known(ProcessList(
@@ -111,24 +111,6 @@ enum DropdownProcessList {
             default: (first.id.pid, first.id.startMicroseconds) < (second.id.pid, second.id.startMicroseconds)
             }
         }
-    }
-
-    private static func id(of group: ProcessGroup) -> ProcessList.RowID {
-        switch group.id {
-        case let .app(path): .app(path)
-        case let .process(key): .process(key)
-        }
-    }
-
-    /// An app's folder name, or a lone process's name; unknown when the process was not read.
-    private static func name(
-        of group: ProcessGroup,
-        _ processes: [ProcessKey: ProcessUsage]
-    ) -> Observed<ObservedString> {
-        if let app = group.app {
-            return .known(app.name)
-        }
-        return group.processes.first.flatMap { processes[$0]?.name } ?? .unknown(.notReported)
     }
 
     private static func known(_ figure: Observed<Double>) -> Double? {

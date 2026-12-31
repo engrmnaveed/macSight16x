@@ -2,10 +2,10 @@
 
 import SightCore
 
-/// The processes of one app bundle, or one process that is not inside any app bundle, with their figures added up.
+/// An app's processes, the macOS services or one lone process, with their figures added up.
 ///
 /// A rate is known only when every member's rate is known and no process that was in the group at the previous pass
-/// has gone: a member that ended took its last interval's use with it, so a total without it would be too low.
+/// has gone. A process moving into or out of macOS leaves both groups without rates for that interval.
 /// Memory is a level, so it is the sum of the members' footprints now. Footprints count memory shared between
 /// processes once in each, so the sum can be more than the app holds.
 public struct ProcessGroup: Sendable, Codable, Hashable {
@@ -47,14 +47,24 @@ public struct ProcessGroup: Sendable, Codable, Hashable {
         self.energy = energy
     }
 
+    /// Groups figures that already cover a whole interval, with no previous members missing.
+    public static func groups(forCompleteInterval processes: [ProcessUsage]) -> [ProcessGroup] {
+        let identified = processes.sorted { $0.key.precedes($1.key) }.lazy.map { process in
+            (process, ProcessGrouping.id(key: process.key, app: process.app, path: process.path))
+        }
+        return ProcessGrouping.groups(of: identified, earlier: [])
+    }
+
     /// The figure a list is ordered by.
     public func value(of measure: ProcessMeasure) -> Observed<Double> {
         measure.value(cpu: cpu, memory: memory, diskRead: diskRead, diskWrite: diskWrite, energy: energy)
     }
 }
 
-/// Names a group: an app bundle by its path, or a single process by its key.
+/// Names a row independently of its display name and the current members of a group.
 public enum ProcessGroupID: Sendable, Codable, Hashable {
+    /// Readable services in system locations outside any app.
+    case macOS
     /// Every process whose executable is inside the app bundle at this path.
     case app(ObservedString)
     /// One process that is not inside any app bundle.

@@ -170,13 +170,13 @@ import SightCore
                 cpu: SystemCPUPanel(
                     usage: line(quiet, .fraction, value: 0.04, range: range),
                     load: recent(.load, 0.62),
-                    users: .known(SystemUserList(measure: .cpu, rows: [user("macOS", 0.03)]))
+                    users: .known(SystemUserList(measure: .cpu, rows: [user("macOS", 0.03, id: .macOS)]))
                 ),
                 memory: SystemMemoryPanel(
                     usage: line(level, .fraction, value: 0.38, range: range),
                     installed: .known(Int64(16 * gigabyte)),
                     pressure: .normal,
-                    users: .known(SystemUserList(measure: .memory, rows: [user("macOS", 4.1 * gigabyte)]))
+                    users: .known(SystemUserList(measure: .memory, rows: [user("macOS", 4.1 * gigabyte, id: .macOS)]))
                 ),
                 network: SystemNetworkPanel(
                     received: line(idle, .bytesPerSecond, value: 12000, range: range),
@@ -187,11 +187,11 @@ import SightCore
                     total: .known(256_000_000_000),
                     read: line(idle, .bytesPerSecond, value: 40000, range: range),
                     write: line(idler, .bytesPerSecond, value: 20000, range: range),
-                    users: .known(SystemUserList(measure: .disk, rows: [user("macOS", 60000)]))
+                    users: .known(SystemUserList(measure: .disk, rows: [user("macOS", 60000, id: .macOS)]))
                 ),
                 battery: nil,
                 topUsers: .known(SystemTopUsers(
-                    rows: [row("macOS", processes: 212, cpu: 0.03, memory: 4.1 * gigabyte, power: 0.2)],
+                    rows: [row("macOS", id: .macOS, processes: 212, cpu: 0.03, memory: 4.1 * gigabyte, power: 0.2)],
                     moreApps: 0,
                     scope: .yourProcesses,
                     notReadable: 214

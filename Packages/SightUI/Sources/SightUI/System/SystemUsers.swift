@@ -3,13 +3,13 @@
 import Foundation
 import SightCore
 
-/// One app or lone process in a panel's list of the apps that use the most: its name and one figure, in the unit of
+/// One group in a panel's list of top users, with its name and one figure in the unit of
 /// the list's measure (CPU share, memory, disk rate or watts).
 public struct SystemPanelUser: Sendable, Codable, Hashable, Identifiable {
-    /// What the row is: an app by its bundle's path, or one process outside any app. Only an identity.
+    /// The identity of an app, macOS or a lone process.
     public let id: ProcessList.RowID
 
-    /// The app's folder name, or the process's name. Untrusted: shown only through `ObservedText`.
+    /// The group title. Untrusted, shown only through `ObservedText`.
     public let name: Observed<ObservedString>
 
     /// The figure the list is ranked by. Unknown before a process's first rate.
@@ -109,7 +109,7 @@ public struct SystemProcess: Sendable, Codable, Hashable, Identifiable {
     }
 }
 
-/// One app or lone process in the table of top users (B16, 4×): its figures, and its largest processes.
+/// One group in the table of top users (B16, 4×) with its figures and its largest processes.
 public struct SystemTableRow: Sendable, Codable, Hashable, Identifiable {
     /// The most processes shown under an open row; the rest are counted.
     public static let maximumMembers = ProcessList.maximumMembers
@@ -117,7 +117,7 @@ public struct SystemTableRow: Sendable, Codable, Hashable, Identifiable {
     /// What the row is. Only an identity.
     public let id: ProcessList.RowID
 
-    /// The app's folder name, or the process's name. Untrusted.
+    /// The group title. Untrusted.
     public let name: Observed<ObservedString>
 
     /// How many processes it has. A lone process is one; `nil` when that is not known.
@@ -190,7 +190,7 @@ public struct SystemTopUsers: Sendable, Codable, Hashable {
     /// last, rows that tie by their shown name and then by id. At most `maximumRows`.
     public let rows: [SystemTableRow]
 
-    /// How many more apps and lone processes there are than the table shows: plain text, not a link, until M2-15.
+    /// How many more groups there are than the table shows. Plain text until M2-15.
     public let moreApps: Int
 
     /// Whose processes the list could measure.

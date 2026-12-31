@@ -117,14 +117,9 @@ struct TopUsersSection: View, Equatable {
         let name = ProcessList.shownName(item.name)
         let figure = measure.readout(.known(item.figure), formatter: formatter)
         let bar = RowBar(figure: item.figure, whole: whole, unit: measure.unit)
-        let isApp = if case .app = item.id {
-            true
-        } else {
-            false
-        }
         return row {
             HStack(spacing: SightSpacing.space2) {
-                ProcessGlyph(isApp: isApp)
+                ProcessGlyph(isApp: item.id.isGroup)
                 Text(verbatim: name)
                     .sightType(.bodyStrong)
                     .foregroundStyle(SightColor.ink)

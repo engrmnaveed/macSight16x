@@ -19,6 +19,7 @@ enum SystemSnapshots {
         _ name: String,
         app: AppBundle?,
         cpu: Observed<Double>,
+        path: String? = nil,
         memory: Double = 100_000_000,
         disk: Double = 1000,
         energy: Observed<Double> = .known(0.5)
@@ -26,7 +27,7 @@ enum SystemSnapshots {
         ProcessUsage(
             key: key(pid),
             name: .known(ObservedString(name)),
-            path: .known(ObservedString(app
+            path: .known(ObservedString(path ?? app
                     .map { "\($0.path.untrusted)/Contents/MacOS/\(name)" } ?? "/usr/bin/\(name)")),
             app: app,
             cpu: cpu,
@@ -34,6 +35,18 @@ enum SystemSnapshots {
             diskRead: .known(disk),
             diskWrite: .known(disk),
             energy: energy
+        )
+    }
+
+    /// A complete interval with the same grouping as a live pass.
+    static func grouped(_ processes: [ProcessUsage]) -> ProcessSnapshot {
+        ProcessSnapshot(
+            time: History.base,
+            scope: .sameUser,
+            coverage: ProcessCoverage(read: processes.count, notReadable: 214, exited: 0),
+            processes: processes,
+            groups: ProcessGroup.groups(forCompleteInterval: processes),
+            unattributedCPU: .known(0.75)
         )
     }
 

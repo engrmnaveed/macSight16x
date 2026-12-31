@@ -136,10 +136,6 @@ struct SystemTableModel {
         let cpu = SystemFigure.cpu.readout(row.cpu, formatter: formatter)
         let memory = SystemFigure.memory.readout(row.memory, formatter: formatter)
         let power = SystemFigure.power.readout(row.power, formatter: formatter)
-        var isApp = false
-        if case .app = row.id {
-            isApp = true
-        }
         var bar: RowBar?
         if kind.showsBar, case let .known(figure) = row.cpu {
             bar = RowBar(figure: figure, whole: kind.cpuInUse, unit: .fraction)
@@ -147,7 +143,7 @@ struct SystemTableModel {
         return Row(
             id: row.id,
             name: name,
-            isApp: isApp,
+            isApp: row.id.isGroup,
             processCount: row.processCount.map { formatter.count($0) },
             cpu: cpu,
             memory: memory,

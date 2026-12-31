@@ -109,8 +109,8 @@ import SightCore
             .app(ObservedString("/Applications/\(text).app"))
         }
 
-        static func user(_ text: String, _ figure: Double) -> SystemPanelUser {
-            SystemPanelUser(id: app(text), name: name(text), figure: .known(figure))
+        static func user(_ text: String, _ figure: Double, id: ProcessList.RowID? = nil) -> SystemPanelUser {
+            SystemPanelUser(id: id ?? app(text), name: name(text), figure: .known(figure))
         }
 
         static let cpuUsers = SystemUserList(
@@ -146,6 +146,7 @@ import SightCore
 
         static func row(
             _ text: String,
+            id: ProcessList.RowID? = nil,
             processes: Int,
             cpu: Double,
             memory: Double,
@@ -154,7 +155,7 @@ import SightCore
             more: Int = 0
         ) -> SystemTableRow {
             SystemTableRow(
-                id: app(text),
+                id: id ?? app(text),
                 name: name(text),
                 processCount: processes,
                 cpu: .known(cpu),
@@ -182,7 +183,7 @@ import SightCore
                     process(760, "XCBBuildService", cpu: 0.002, memory: 157_286_400, power: 0.1),
                 ], more: 2),
                 row("Cursor", processes: 9, cpu: 0.04, memory: 1.2 * gigabyte, power: 1.1),
-                row("macOS", processes: 212, cpu: 0.03, memory: 2.1 * gigabyte, power: 0.7),
+                row("macOS", id: .macOS, processes: 212, cpu: 0.03, memory: 2.1 * gigabyte, power: 0.7),
                 row("Slack", processes: 5, cpu: 0.01, memory: 640_000_000, power: 0.3),
             ],
             moreApps: 33,

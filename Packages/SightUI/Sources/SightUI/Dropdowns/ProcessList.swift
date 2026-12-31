@@ -3,7 +3,7 @@
 import Foundation
 import SightCore
 
-/// The top users of a metric dropdown (A7): the apps and lone processes with the largest figures, each with its
+/// The top users of a metric dropdown (A7): the groups with the largest figures, each with its
 /// processes, and what the list covers (decision #33).
 ///
 /// The same shape as the per-process sampler's snapshot, which `SightUI` may not import: the app ranks the groups and
@@ -68,17 +68,31 @@ public struct ProcessList: Sendable, Codable, Hashable {
         case allProcesses
     }
 
-    /// What a row is: an app bundle, by its path, or one process outside any bundle.
+    /// What a row is, independently of its displayed name.
     public enum RowID: Sendable, Codable, Hashable {
+        /// The processes grouped under macOS.
+        case macOS
         /// The processes of the app bundle at this path. Untrusted text, used only as an identity and to keep a
         /// fixed order; never opened, matched or logged.
         case app(ObservedString)
         /// One process that is not inside any app bundle.
         case process(ProcessKey)
 
-        /// A fixed order for rows that tie on figure and name: apps by path, then lone processes by pid and start.
+        /// Apps and macOS use the same glyph and can show their member processes.
+        public var isGroup: Bool {
+            switch self {
+            case .app, .macOS: true
+            case .process: false
+            }
+        }
+
+        /// A fixed order for ties on figure and name. First macOS, then apps by path and processes by pid and start.
         func precedes(_ other: Self) -> Bool {
             switch (self, other) {
+            case (_, .macOS):
+                false
+            case (.macOS, _):
+                true
             case let (.app(first), .app(second)):
                 (first.untrusted, first.isTruncated ? 1 : 0) < (second.untrusted, second.isTruncated ? 1 : 0)
             case (.app, .process):
@@ -108,11 +122,11 @@ public struct ProcessList: Sendable, Codable, Hashable {
         }
     }
 
-    /// One app or lone process, with its figure and its largest processes.
+    /// An app, macOS or a lone process, with its figure and its largest processes.
     public struct Row: Sendable, Codable, Hashable, Identifiable {
         /// What the row is.
         public let id: RowID
-        /// The app's folder name, or the process's name. Untrusted.
+        /// The group title, including names read from the system. Untrusted.
         public let name: Observed<ObservedString>
         /// The figure the list is ranked by. A ranked row always has one; it may still be a value that cannot be
         /// right, which shows as "—".
@@ -145,7 +159,7 @@ public struct ProcessList: Sendable, Codable, Hashable {
     public let scope: Scope
     /// Processes the system would not let Sight measure. They are counted, never named.
     public let notReadable: Int
-    /// Apps and lone processes with no figure yet: they have no place in the order, and are not shown as zero.
+    /// Groups with no figure yet have no place in the order.
     public let unranked: Int
     /// For CPU only: the share of the whole Mac's CPU that no listed process accounts for. Unknown on the first pass
     /// and after a hole. Its owner is not named, since it holds the person's own short-lived processes too. Always

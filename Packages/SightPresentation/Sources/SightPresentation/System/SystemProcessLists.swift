@@ -8,7 +8,7 @@ import SightVitals
 /// System's lists of the apps that use the most (B16), from one pass of the per-process sampler: the top three of each
 /// panel and the table's top five by CPU (decision #33: each says whose processes it covers).
 ///
-/// Apps are the snapshot's groups: an app bundle's processes, or one process outside any bundle. CPU is a share of the
+/// Rows are the snapshot's groups of apps, macOS services and lone processes. CPU is a share of the
 /// whole Mac's, the cores a group used divided by the core count (as A7a), unknown while the core count is. Memory is
 /// the footprint in bytes, disk the bytes read and written per second, power the CPU's energy in watts. A group whose
 /// figure is not known yet, as on a process's first pass, is listed after those whose figure is, never as zero, so a
@@ -122,7 +122,11 @@ private struct SnapshotReading {
     /// A panel's list: the groups with the largest known figures, then those with none, up to the list's length.
     func list(_ measure: SystemUserList.Measure, by figure: ProcessMeasure) -> SystemUserList {
         let rows = top(SystemUserList.maximumRows, by: figure).map { group in
-            SystemPanelUser(id: id(of: group), name: name(of: group), figure: value(group.value(of: figure), figure))
+            SystemPanelUser(
+                id: group.rowID,
+                name: group.rowName(in: processes),
+                figure: value(group.value(of: figure), figure)
+            )
         }
         return SystemUserList(measure: measure, rows: rows)
     }
@@ -132,13 +136,13 @@ private struct SnapshotReading {
         let groups = top(SystemTopUsers.maximumRows, by: .cpu)
         let rows = groups.map { group in
             SystemTableRow(
-                id: id(of: group),
-                name: name(of: group),
+                id: group.rowID,
+                name: group.rowName(in: processes),
                 processCount: group.processes.count,
                 cpu: share(group.cpu),
                 memory: group.memory,
                 power: group.energy,
-                members: group.app == nil ? [] : members(of: group),
+                members: group.rowID.isGroup ? members(of: group) : [],
                 moreMembers: 0
             )
         }
@@ -183,21 +187,6 @@ private struct SnapshotReading {
                     power: process.energy
                 )
             }
-    }
-
-    private func id(of group: ProcessGroup) -> ProcessList.RowID {
-        switch group.id {
-        case let .app(path): .app(path)
-        case let .process(key): .process(key)
-        }
-    }
-
-    /// An app's folder name, or a lone process's name; unknown when the process was not read.
-    private func name(of group: ProcessGroup) -> Observed<ObservedString> {
-        if let app = group.app {
-            return .known(app.name)
-        }
-        return group.processes.first.flatMap { processes[$0]?.name } ?? .unknown(.notReported)
     }
 
     /// A figure as a list shows it: CPU as a share of the Mac's, the others as measured.

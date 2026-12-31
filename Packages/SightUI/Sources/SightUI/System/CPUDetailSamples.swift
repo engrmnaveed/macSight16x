@@ -229,6 +229,7 @@ import SightCore
                 topUsers: .known(SystemTopUsers(
                     rows: [SystemSamples.row(
                         "macOS",
+                        id: .macOS,
                         processes: 212,
                         cpu: 0.03,
                         memory: 4.1 * SystemSamples.gigabyte,
