@@ -205,7 +205,9 @@ private struct PlacedDay {
             days: days,
             told: ToldPage(days[0]),
             reader: AgentsReader(
-                source: days[1].source { ObserverState(.observing, since: nil, processesNotRead: .known(0)) },
+                source: days[1].source(browsers: BrowserSessions()) {
+                    ObserverState(.observing, since: nil, processesNotRead: .known(0))
+                },
                 running: RunningSessions(
                     SaidSessions(word: .running(sessions.map(\.session.root), at: Self.now)), personUserID: 501
                 )
