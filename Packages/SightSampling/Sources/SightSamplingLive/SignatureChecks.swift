@@ -44,7 +44,7 @@ final class SignatureChecks: Sendable {
     static let capacity = 3
 
     enum Program: Hashable, Sendable {
-        case process(ProcessKey, ObservedString)
+        case process(ObservedString)
         case app([UInt8])
     }
 
@@ -71,12 +71,17 @@ final class SignatureChecks: Sendable {
 
     private let clock: any SigningClock
     private let state = Mutex(State())
-    private let workers = DispatchQueue(
+    private static let workers = DispatchQueue(
         label: SightProduct.bundleIdentifierPrefix + ".sampling.signing", qos: .utility, attributes: .concurrent
     )
+    private let dispatch: @Sendable (@escaping @Sendable () -> Void) -> Void
 
-    init(clock: any SigningClock) {
+    init(
+        clock: any SigningClock,
+        dispatch: @escaping @Sendable (@escaping @Sendable () -> Void) -> Void = { workers.async(execute: $0) }
+    ) {
         self.clock = clock
+        self.dispatch = dispatch
     }
 
     var leftBehind: Set<Program> {
@@ -124,7 +129,7 @@ final class SignatureChecks: Sendable {
             refuse()
         }
         if let turn {
-            workers.async(execute: turn.start)
+            dispatch(turn.start)
         }
     }
 

@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import Dispatch
+import Foundation
 import SightActorsCore
 import SightCore
-import SightSampling
+@testable import SightSampling
 @testable import SightSamplingLive
 import Synchronization
 import Testing
@@ -17,6 +18,11 @@ final class SigningTestClock: SigningClock {
     }
 
     private let state = Mutex(State())
+    private let ringOnCancel: Bool
+
+    init(ringOnCancel: Bool = false) {
+        self.ringOnCancel = ringOnCancel
+    }
 
     var now: DispatchTime {
         state.withLock { $0.now }
@@ -28,6 +34,9 @@ final class SigningTestClock: SigningClock {
             $0.fire = fire
         }
         return { [self] in
+            if ringOnCancel {
+                fire()
+            }
             state.withLock {
                 if $0.deadline == deadline {
                     $0.fire = nil
@@ -53,8 +62,10 @@ extension SigningQueueTests {
         let held: [ProcessKey: GatedSigningReader]
         let clock = SigningTestClock()
         let checks: SignatureChecks
+        let replacement: SigningRequest?
 
-        init(_ pids: [Int32]) {
+        init(_ pids: [Int32], replacement: SigningRequest? = nil) {
+            self.replacement = replacement
             checks = SignatureChecks(clock: clock)
             held = Dictionary(uniqueKeysWithValues: pids.map { pid in
                 let request = SigningQueueTests.request(pid)
@@ -67,6 +78,9 @@ extension SigningQueueTests {
         }
 
         func readSigning(of process: ProcessKey) -> Result<SignatureReading, ReadFailure> {
+            if let replacement, replacement.key == process, held[process]?.askedAbout.isEmpty != true {
+                return .success(SignatureReading(identity: .ofNobody, path: replacement.path))
+            }
             if let reader = held[process] {
                 return reader.readSigning(of: process)
             }
@@ -123,7 +137,7 @@ extension SigningQueueTests {
         #expect(queue.counts.checked == 3 && queue.counts.signed == 1)
     }
 
-    @Test func `a retry costs no budget while still out and runs once the thread returns`() async {
+    @Test func `a retry while still out costs no budget and starts the next wait`() async {
         let script = Script([1])
         defer { script.release() }
         let queue = script.queue()
@@ -141,6 +155,10 @@ extension SigningQueueTests {
         #expect(script[1].askedAbout == [first.key])
         script[1].open()
         await Self.waitForReturns(1, queue)
+        #expect(queue.results().unreadable[first.key]?.failures == 2)
+        for _ in 1 ..< SigningBook.retryDelays[1] {
+            #expect(queue.plan([first], budget: budget).checks.isEmpty)
+        }
         #expect(queue.plan([first], budget: budget).checks == [first])
         #expect(await Self.isIdle(queue))
         #expect(script[1].askedAbout == [first.key, first.key])
@@ -175,12 +193,12 @@ extension SigningQueueTests {
 
     @Test(arguments: [true, false])
     func `forget before or after timeout keeps a late team off a reused process number`(before: Bool) async {
-        let script = Script([1])
+        let old = Self.request(1)
+        var new = Self.request(9)
+        new.key = ProcessKey(pid: old.key.pid, startMicroseconds: old.key.startMicroseconds + 1)
+        let script = Script([1], replacement: new)
         defer { script.release() }
         let queue = script.queue()
-        let old = Self.request(1)
-        var new = old
-        new.key = ProcessKey(pid: old.key.pid, startMicroseconds: old.key.startMicroseconds + 1)
         queue.plan([old], budget: Self.unlimited)
         #expect(await script[1].isAsked())
         if before {
@@ -190,13 +208,78 @@ extension SigningQueueTests {
         if !before {
             queue.forget([old.key])
         }
-        #expect(queue.plan([old, new], budget: Self.unlimited).checks == [new])
+        #expect(queue.plan([new], budget: Self.unlimited).checks == [new])
         #expect(await Self.isIdle(queue))
         script[1].open()
         await Self.waitForReturns(1, queue)
         #expect(queue.results().unreadable.isEmpty)
         #expect(queue.results().signatures == [new.key: SignatureReading(identity: .ofNobody, path: new.path)])
         #expect(queue.counts.timedOut == 1 && queue.counts.signed == 1)
+    }
+
+    @Test func `a changed path is checked while the old path of that very process is still out`() async {
+        let old = Self.request(1)
+        var new = old
+        new.path = Self.request(9).path
+        let script = Script([1], replacement: new)
+        defer { script.release() }
+        let queue = script.queue()
+        queue.plan([old], budget: Self.unlimited)
+        #expect(await script[1].isAsked())
+        script.clock.advance(.seconds(10))
+        #expect(queue.plan([new], budget: Self.unlimited).checks == [new])
+        #expect(await Self.isIdle(queue))
+        let found = queue.results()
+        #expect(found.signatures[new.key] == SignatureReading(identity: .ofNobody, path: new.path))
+        #expect(found.unreadable.isEmpty && script.checks.leftBehind.count == 1)
+        script.release()
+        await Self.waitForReturns(1, queue)
+        #expect(queue.results() == found)
+    }
+
+    @Test func `three processes at one hanging path leave room for a healthy program and end the first pass`() async {
+        let script = Script([1])
+        defer { script.release() }
+        let queue = script.queue()
+        let path = Self.request(1).path
+        let copies = (1 ... 3).map { SigningRequest(key: Self.key($0), path: path, priority: .rest) }
+        let healthy = Self.request(4)
+        let requests = copies + [healthy]
+        let readings = requests.map { request in
+            ProcessReading(pid: request.key.pid, facts: .success(ProcessFacts(
+                key: request.key, parent: .unknown(.notReported), ownerUserID: .known(501),
+                executablePath: .known(request.path), name: .unknown(.notReported),
+                workingDirectory: .unknown(.notReported)
+            )))
+        }
+        var state = SamplingState(configuration: SamplingConfiguration(personUserID: 501, connectionIDBase: UUID()))
+        var pass = FirstPass()
+        func ended(at second: TimeInterval) -> Bool {
+            let results = queue.results()
+            let found = LookFindings(
+                processes: .success(ProcessList(processes: readings, isComplete: true)),
+                signing: results.signatures, sockets: [:]
+            )
+            _ = state.look(at: Date(timeIntervalSince1970: second), causes: [], found: found)
+            return pass.endsWithLook(state, unreadable: results.unreadable)
+        }
+        #expect(!ended(at: 1))
+        queue.plan(requests, budget: Self.unlimited)
+        #expect(await script[1].isAsked())
+        script.clock.advance(.seconds(10))
+        #expect(await Self.isIdle(queue))
+        #expect(script.checks.leftBehind.count == 1 && !queue.results().isPaused)
+        #expect(queue.counts.timedOut == 3 && queue.counts.checked == 4)
+        #expect(queue.results().signatures[healthy.key]?.path == healthy.path)
+        #expect(copies.allSatisfy { queue.results().unreadable[$0.key]?.failure == .timedOut })
+        #expect(ended(at: 2))
+        // Another process first seen after the timeout gets its own answer immediately, even with no budget.
+        let later = SigningRequest(key: Self.key(5), path: path, priority: .rest)
+        #expect(queue.plan([later], budget: SigningBudget(rest: 0, holders: 0, total: 0)).deferred == 0)
+        #expect(queue.results().unreadable[later.key]?.failure == .timedOut)
+        script.release()
+        await Self.waitForReturns(1, queue)
+        #expect(queue.counts.timedOut == 4 && queue.counts.signed == 1)
     }
 
     @Test(arguments: [9999, 10000])

@@ -56,6 +56,22 @@ public final class SigningQueue: SigningPlanner {
         var goneInARow: [ProcessKey: Int] = [:]
         var counts = Counts()
 
+        /// One path can hold only one thread, however many processes run it. Give each its own failure and wait.
+        mutating func timeOut(_ request: SigningRequest) {
+            _ = count(.failure(.timedOut), of: request.key)
+            book.record(request, .failure(.timedOut))
+        }
+
+        /// These were planned before the alarm rang. Answer them even if the alarm took the last free place.
+        mutating func timeOutPending(at path: ObservedString) {
+            let remaining = pending[next...]
+            for request in remaining where request.path == path {
+                timeOut(request)
+            }
+            pending = remaining.filter { $0.path != path }
+            next = 0
+        }
+
         /// Notes that a plan was made, and returns the check under way if it has not come back by now, once.
         mutating func stuckNow() -> SigningRequest? {
             guard let running else { return nil }
@@ -112,10 +128,20 @@ public final class SigningQueue: SigningPlanner {
         noteStuckCheck()
         let (plan, start) = state.withLock { state -> (SigningPlan, Bool) in
             let out = checks.leftBehind
-            var plan = state.book.plan(requests, budget: budget) {
-                !out.isEmpty && out.contains(.process($0.key, $0.path))
+            let running = state.running
+            var blocked: [SigningRequest] = []
+            var plan = state.book.plan(requests, budget: budget) { request in
+                guard !out.isEmpty, out.contains(.process(request.path)) else { return false }
+                // The alarm may still be giving the running check its own answer.
+                if running?.key != request.key || running?.path != request.path {
+                    blocked.append(request)
+                }
+                return true
             }
-            if let running = state.running {
+            for request in blocked {
+                state.timeOut(request)
+            }
+            if let running {
                 plan.checks.removeAll { $0.key == running.key && $0.path == running.path }
             }
             state.pending = plan.checks
@@ -183,7 +209,7 @@ public final class SigningQueue: SigningPlanner {
         checks.schedule { [weak self] () -> SignatureChecks.Read<Result<SignatureReading, ReadFailure>>? in
             guard let self, let request = takeNext() else { return nil }
             return SignatureChecks.Read(
-                program: .process(request.key, request.path),
+                program: .process(request.path),
                 work: { [reader] in reader.readSigning(of: request.key) },
                 answer: { [weak self] in self?.finish(request, $0 ?? .failure(.timedOut)) },
                 returnedLate: { [weak self] in self?.state.withLock { $0.counts.returnedLate += 1 } }
@@ -201,6 +227,9 @@ public final class SigningQueue: SigningPlanner {
                 state.goneInARow[request.key] = nil
             } else {
                 state.book.record(request, result)
+            }
+            if result == .failure(.timedOut), checks.leftBehind.contains(.process(request.path)) {
+                state.timeOutPending(at: request.path)
             }
             state.isDraining = state.next < state.pending.count
             if !state.isDraining {
