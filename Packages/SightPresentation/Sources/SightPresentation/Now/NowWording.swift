@@ -46,14 +46,14 @@ struct NowWording: Sendable {
     /// The day at a moment, or `nil` where who runs could not be read.
     @concurrent
     func read(
-        at moment: Date, _ given: Given, answered: @Sendable (AgentsReading) -> Void = { _ in }
+        at moment: Date, _ given: Given, answered: @MainActor @Sendable (AgentsReading) -> Void = { _ in }
     ) async -> Read? {
         // The agents first: a line has no place of a session that their day treats as a browser's.
         guard let day = await source.agents.reading(moment) else { return nil }
         if recording != nil {
             return words(of: day.runsOnly, nil, at: moment, given)
         }
-        answered(day)
+        await answered(day)
         let activity = await source.activity.newestLines(
             through: moment, lastLook: given.lastLook, agents: day.ledger, since: source.sinceLook,
             budget: given.budget
