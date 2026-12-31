@@ -40,26 +40,35 @@ struct UninstallServicesTests {
         }
     }
 
-    @Test(arguments: LoginItemStatus.allCases, LoginItemStatus.allCases)
-    func `even a disabled item is removed and only an enabled one is owed back`(
-        before: LoginItemStatus, after: LoginItemStatus
-    ) async {
-        let service = Service(before, after: after)
-        let item = UninstallLogin(service: service)
-        let expected: UninstallLoginItem = if after == .opensAtLogin {
-            .stillOn
-        } else {
-            before == .opensAtLogin ? .turnedOff : .wasOff
+    @Test func `even a disabled item is removed and only an enabled one is owed back`() async {
+        let readings: [LoginItemStatus] = [.opensAtLogin, .off, .offInSystemSettings, .unknown]
+        #expect(readings == LoginItemStatus.allCases)
+        // Each row starts with the first reading. The columns follow the order of readings above.
+        let table: [(LoginItemStatus, [UninstallLoginItem])] = [
+            (.opensAtLogin, [.stillOn, .turnedOff, .turnedOff, .stillOn]),
+            (.off, [.stillOn, .wasOff, .wasOff, .stillOn]),
+            (.offInSystemSettings, [.stillOn, .wasOff, .wasOff, .stillOn]),
+            (.unknown, [.stillOn, .wasUnknown, .wasUnknown, .stillOn]),
+        ]
+        #expect(table.map(\.0) == readings)
+        for (before, answers) in table {
+            #expect(answers.count == readings.count)
+            for (after, expected) in zip(readings, answers) {
+                let service = Service(before, after: after)
+                let item = UninstallLogin(service: service)
+                #expect(await item.turnOff() == expected, "\(before) then \(after)")
+                #expect(await service.calls == ["read", "off", "read"])
+            }
         }
-        #expect(await item.turnOff() == expected)
-        #expect(await service.calls == ["read", "off", "read"])
     }
 
-    @Test(arguments: LoginItemStatus.allCases)
-    func `restoring the item succeeds only when it opens again`(after: LoginItemStatus) async {
+    @Test(arguments: [
+        (LoginItemStatus.opensAtLogin, true), (.off, false), (.offInSystemSettings, false), (.unknown, false),
+    ])
+    func `restoring the item succeeds only when it opens again`(after: LoginItemStatus, restored: Bool) async {
         let service = Service(.off, after: after)
         let item = UninstallLogin(service: service)
-        #expect(await item.turnOn() == (after == .opensAtLogin))
+        #expect(await item.turnOn() == restored)
         #expect(await service.calls == ["on", "read"])
     }
 

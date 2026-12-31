@@ -76,14 +76,14 @@ struct SettingsWindowSourceTests {
 
     // MARK: The row for opening at login, and the appearance
 
-    /// An item that waits for the person's yes in System Settings is off, and so is what a later macOS may add.
+    /// The switch shows off for an unfamiliar status. Preserve that reading for the uninstall.
     @Test func `the login item is on only when macOS says that it is enabled`() throws {
         #expect(try Self.holds([
             "switch status {",
             "case .enabled: .opensAtLogin",
             "case .requiresApproval: .offInSystemSettings",
             "case .notRegistered, .notFound: .off",
-            "@unknown default: .off",
+            "@unknown default: .unknown",
             "}",
         ], in: "LoginItem.swift"))
         #expect(try Self.holds(["return values?.volumeIsReadOnly != true"], in: "AppPlace.swift"))

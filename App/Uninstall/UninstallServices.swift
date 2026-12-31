@@ -7,12 +7,17 @@ struct UninstallLogin: Sendable {
     let service: any LoginItemService
 
     func turnOff() async -> UninstallLoginItem {
-        let wasOn = await service.read().status == .opensAtLogin
+        let before = await service.read().status
         await service.turnOff()
-        if await service.read().status == .opensAtLogin {
-            return .stillOn
+        switch await service.read().status {
+        case .opensAtLogin, .unknown: return .stillOn
+        case .off, .offInSystemSettings: break
         }
-        return wasOn ? .turnedOff : .wasOff
+        return switch before {
+        case .opensAtLogin: .turnedOff
+        case .off, .offInSystemSettings: .wasOff
+        case .unknown: .wasUnknown
+        }
     }
 
     func turnOn() async -> Bool {

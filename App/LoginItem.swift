@@ -53,7 +53,7 @@ struct LoginItem: LoginItemService {
         case .enabled: .opensAtLogin
         case .requiresApproval: .offInSystemSettings
         case .notRegistered, .notFound: .off
-        @unknown default: .off
+        @unknown default: .unknown
         }
     }
 

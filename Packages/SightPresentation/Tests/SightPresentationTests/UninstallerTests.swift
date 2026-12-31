@@ -122,6 +122,17 @@ struct UninstallerTests {
         #expect(uninstaller.allowsWindows == !ending.hasStopped)
     }
 
+    @Test func `an unknown first reading followed by off owes no restoration if the stop fails`() async {
+        let parts = ScriptedUninstall()
+        parts.firstLoginReadingUnknown = true
+        parts.failing = [.stopEverything]
+        let result = await Self.run(parts, .keepData)
+        #expect(Self.ending(result) == .didNotStop(loginItemLeftOff: false))
+        #expect(parts.steps.last == .stopEverything)
+        #expect(!parts.steps.contains(.turnOnLoginItem))
+        #expect(!parts.mac.isMissingSomething)
+    }
+
     /// What can end an uninstall once Sight has begun to stop, with nothing removed.
     enum Stop: Sendable, CaseIterable {
         case fails, leavesSomethingOwed, letsAnotherCopyOpen
