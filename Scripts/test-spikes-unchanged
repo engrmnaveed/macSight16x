@@ -15,8 +15,9 @@ Four parts:
      workflow, to Scripts/check or to Scripts/spikes-unchanged that left a spike step out of a build of main, or of a
      pull request that changes a file the step reads, fails here. So does one that stopped telling Scripts/package-files
      what a pull request is compared with, or told it so on main, and one that took a package off the list of those
-     that are tested: every package of this repository is on it or in SET_APART. This test runs in every build,
-     whatever that build leaves out;
+     that are tested: every package of this repository is on it or in SET_APART. Compare both halves with that one
+     run, including the actual files and packages selected in the made-up repositories. Run the closing step with
+     made-up job results. This test runs in every build, whatever that build leaves out;
   4. what the two steps read: no file they run or read names a folder that the rule lets change.
 
 What it cannot tell: that a step opens a file whose path is put together from parts, and that an edit to this test
@@ -27,6 +28,7 @@ Exit status: 0 when every case passes, 1 when any fails.
 Uses only git, bash and the Python 3 standard library.
 """
 
+from collections import Counter
 import importlib.machinery
 import importlib.util
 import json
@@ -123,12 +125,12 @@ TOOLS = {
     "xcodegen": "",
     # The app that the step for unsigned builds looks for.
     "xcodebuild": 'case "$*" in *-scheme*) mkdir -p .build/DerivedData/Build/Products/Debug/Made-up.app ;; esac\n',
-    # The script that decides is the real one.
-    "python3": 'case "$*" in "-I Scripts/spikes-unchanged "*) exec "$STUB_PYTHON" "$@" ;; esac\n',
+    # Both decisions are real. Only the program that builds from the lists is a stand-in.
+    "python3": 'case "$*" in "-I Scripts/spikes-unchanged "*|"-I Scripts/package-files "*) exec "$STUB_PYTHON" "$@" ;; esac\n',
 }
 # The scripts that are the real ones in the throwaway repositories. git-settings.sh is one that Scripts/check reads and
 # does not call: a stand-in for it would write down the arguments of Scripts/check.
-REAL = ["check", "git-settings.sh", "spikes-unchanged"]
+REAL = ["check", "git-settings.sh", "spikes-unchanged", "package-files"]
 
 GIT_SETTINGS = """[user]
     name = Test
@@ -195,7 +197,52 @@ def workflow_step(lines, name):
     return {name: "\n".join(text) for name, text in keys.items()}
 
 
-def workflow_problems(lines):
+HALVES = ("app", "spikes")
+MATRIX = """  halves:
+    name: Check ${{ matrix.half }}
+    strategy:
+      fail-fast: false
+      matrix:
+        half: [app, spikes]
+    outputs:
+      app: ${{ steps.checked.outputs.app }}
+      spikes: ${{ steps.checked.outputs.spikes }}"""
+GATE = """  check:
+    name: Build, lint and test
+    needs: halves
+    if: always()
+    runs-on: ubuntu-latest
+    env:
+      RESULT: ${{ needs.halves.result }}
+      APP: ${{ needs.halves.outputs.app }}
+      SPIKES: ${{ needs.halves.outputs.spikes }}
+    steps:
+      - name: Require both halves
+        shell: bash
+        run: |"""
+
+
+def gate_cases(lines):
+    """Run the actual final command. Even a successful matrix result needs two distinct completion records."""
+    command = workflow_step(lines, "Require both halves")["run"]
+    good = {"RESULT": "success", "APP": "passed", "SPIKES": "passed"}
+
+    def answers(name, given, passes):
+        result = subprocess.run(["/bin/bash", "--noprofile", "--norc", "-eo", "pipefail", "-c", command],
+                                env=given, capture_output=True, timeout=30)
+        expect("closing job: " + name, (result.returncode == 0) == passes, "exit {}".format(result.returncode))
+
+    answers("both passed", good, True)
+    for result in ("failure", "cancelled", "skipped", "timed_out", "", "unknown"):
+        answers("matrix result " + repr(result), dict(good, RESULT=result), False)
+    for half in ("APP", "SPIKES"):
+        for result in ("failure", "cancelled", "skipped", "timed_out", ""):
+            answers(half + " " + repr(result), dict(good, **{half: result}), False)
+        answers(half + " had no runner", {key: value for key, value in good.items() if key != half}, False)
+    answers("no runner took either job", {}, False)
+
+
+def workflow_problems(lines, split):
     """Lines for every way the workflow, as `lines`, is not the plain one this test can speak for: it builds every pull
     request and every push to main, and runs Scripts/check in one step that no condition holds back."""
     code = [line for line in lines if not line.lstrip().startswith("#")]
@@ -203,11 +250,23 @@ def workflow_problems(lines):
     problems = []
     if "\non:\n  pull_request:\n  push:\n    branches: [main]\n\npermissions:" not in text:
         problems.append("it is not started by every pull request and every push to main, and nothing else")
-    if sorted(workflow_step(lines, "Run Scripts/check")) != ["run"]:
-        problems.append("the step Run Scripts/check has more than its text")
+    step = workflow_step(lines, "Run Scripts/check")
+    if step != ({"id": "checked", "run": step["run"]} if split else {"run": step["run"]}):
+        problems.append("unexpected settings on Run Scripts/check")
+    if split:
+        if ("jobs:\n" + MATRIX + "\n" not in text or text.count("      CHECK_HALF: ${{ matrix.half }}") != 1 or
+                "          name: check-logs-${{ matrix.half }}\n" not in text):
+            problems.append("the matrix, its outputs or the half given to Scripts/check and its logs changed")
+        before, start, tail = text.partition(GATE + "\n")
+        if (not start or any(line.strip() and not line.startswith("          ") for line in tail.splitlines()) or
+                re.findall(r"(?m)^  (\S+):$", before.split("\njobs:\n")[-1]) != ["halves"] or
+                before.count("    strategy:") != 1 or before.count("    outputs:") != 1):
+            problems.append("the required job must always decide from the result and both outputs of the two halves")
+    elif "jobs:\n  check:\n    name: Build, lint and test\n" not in text:
+        problems.append("the single job must itself be the required check")
     conditions = [line.strip() for line in code if re.match(r"\s*-?\s*(if|continue-on-error)\s*:", line)]
-    if conditions != ["if: failure()"]:
-        problems.append("its conditions are {}, not the one for keeping logs".format(conditions))
+    if conditions != ["if: failure()"] + (["if: always()"] if split else []):
+        problems.append("unexpected conditions: {}".format(conditions))
     elsewhere = text.replace(workflow_step(lines, "Run Scripts/check")["run"].replace("\n", "\n          "), "")
     if elsewhere.count("Scripts/check") != 1:
         problems.append("another step names Scripts/check")
@@ -237,7 +296,8 @@ class Sandbox:
             elif os.path.isfile(os.path.join(HERE, name)):
                 write(self.origin, "Scripts/" + name, RECORD.format("$0"), program=True)
         write(self.origin, ".gitignore", ".build/\nIgnored/\n")
-        for path in [PACKAGE, "App/Made.swift", "docs/made.md", "Resources/made.json", "README.md", "project.yml",
+        for path in [PACKAGE, "Packages/SightUpdates/Sources/Leaf.swift", "App/Made.swift", "docs/made.md",
+                     "Resources/made.json", "README.md", "project.yml",
                      "Config/Signing.xcconfig", "Scripts/spikes/s1-filter/Filter/Made.swift",
                      "Scripts/spikes/s6-es/Client/Core/Made.swift", "Scripts/fixtures/watch-only/Made.swift"]:
             write(self.origin, path, "made up: {}\n".format(path))
@@ -246,7 +306,9 @@ class Sandbox:
                          "*/Package.swift").split("\0")
         self.packages = {os.path.dirname(path) for path in found if path and os.path.exists(os.path.join(ROOT, path))}
         for package in self.packages:
-            write(self.origin, package + "/Package.swift", "made up\n")
+            dependency = "" if package == "Packages/SightCore" else '.package(path: "{}")'.format(
+                os.path.relpath("Packages/SightCore", package))
+            write(self.origin, package + "/Package.swift", dependency + "\n")
         self.git(self.origin, "init", "--quiet")
         self.commit(self.origin, "the first commit")
 
@@ -438,7 +500,62 @@ def changes_on_github(sandbox, depth):
     answer("a checkout with no commit before it", False, depth=1)
 
 
-def whole_cases(sandbox, step, depth):
+# Only setup and the management of each job's packages may repeat. Split the two package commands into a call
+# per folder so that the same comparison catches a folder dropped, doubled or passed to only one of the scripts.
+SHARED = {"xcodebuild -version", "swift --version", "xcodegen --version", "swiftformat --version", "swiftlint version",
+          "==> Tools", "==> Changes since HEAD^1", "==> Files each package may read (Scripts/package-files)",
+          "==> Package tests (Packages/, the probe tool and spike S3's tools, side by side)"}
+
+
+def work(folder, result, scratch):
+    _, output, calls = result
+    found = Counter(line for line in output.splitlines() if line.startswith("==> ") or line == LEFT_OUT)
+    listing = json.loads(read(os.path.join(folder, ".build/check-logs/package-files.json")))
+    for call in calls:
+        if call.startswith("python3 -I Scripts/package-files "):
+            head, _, names = call.partition(" <top>/.build/check-logs/package-files.json ")
+        elif call.startswith("Scripts/check-packages "):
+            head, _, names = call.partition(" --scratch-dir " + scratch + "/check-packages ")
+        else:
+            found[call] += 1
+            continue
+        folders = [name.rstrip("/") for name in names.split()]
+        expect("the command names exactly the packages in its file list", sorted(folders) == sorted(listing["files"]),
+               call)
+        found.update((head, name) for name in folders)
+        found[head] += 1
+    found.update(("files", name, tuple(paths)) for name, paths in listing["files"].items())
+    found.update(("left out", name) for name in listing["left_out"])
+    return found
+
+
+def halves(sandbox, ci, folder, variables, whole, name):
+    variables = dict(variables, RUNNER_TEMP="/made-up")
+    expected = work(folder, whole, "<top>/.build")
+    for key in list(expected):
+        if key in SHARED or isinstance(key, str) and key.startswith(("Scripts/check-packages ", "python3 -I Scripts/package-files")):
+            expected[key] *= 2
+    both = Counter()
+    for half in HALVES:
+        marker = os.path.join(sandbox.folder, "output")
+        write(sandbox.folder, "output", "")
+        given = dict(variables, CHECK_HALF=half, GITHUB_OUTPUT=marker)
+        if ci:
+            result = sandbox.run(ci, folder, given)
+            expect(name + ": only the finished half reports success", read(marker) == half + "=passed\n", half)
+        else:
+            args = ["--changed-since", "HEAD^1"] if given["GITHUB_EVENT_NAME"] == "pull_request" else []
+            result = sandbox.run(["Scripts/check", "--half", half, *args], folder, given)
+        status, output, _ = result
+        expect(name + ": the " + half + " half passed", status == 0 and
+               output.splitlines()[-1].startswith("Checks passed in the " + half + " half") and
+               "In the " + ("spikes" if half == "app" else "app") + " half:" in output, output[-300:])
+        both.update(work(folder, result, "/made-up"))
+    expect(name + ": both halves together equal the whole", both == expected,
+           "missing {}, extra {}".format(str(expected - both)[:300], str(both - expected)[:300]))
+
+
+def whole_cases(sandbox, step, depth, split):
     """What the real Scripts/check runs, by hand and as the workflow runs it."""
     text = os.path.join(sandbox.folder, "step.sh")
     write(sandbox.folder, "step.sh", step)
@@ -449,6 +566,11 @@ def whole_cases(sandbox, step, depth):
            "status {}, not called: {}; {}".format(status, missing, output[-300:]))
     for test in TESTS:
         expect("by hand, no option: {} runs too".format(test), test in everything)
+    scripts = {word for call in everything for word in call.split() if word.startswith("Scripts/")}
+    due = {"Scripts/" + name for name in os.listdir(HERE) if name.startswith(("test-", "check-"))
+           and os.path.isfile(os.path.join(HERE, name)) and name != "check-license-headers"}
+    expect("every check and test script has a step, except the separate license job", not due - scripts,
+           str(sorted(due - scripts)))
     listing = [LISTING.fullmatch(call) for call in everything if "Scripts/package-files" in call]
     packages = [call for call in everything if call.startswith("Scripts/check-packages ")]
     expect("the files of each package are listed once, and the packages tested with that list",
@@ -488,13 +610,30 @@ def whole_cases(sandbox, step, depth):
                "status {}, differs in {}, said under {}, ends with {}".format(
                    status, sorted(set(calls) ^ set(due)), said, lines[-1:]))
 
-    def workflow(change, depth=depth, command=ci, **build):
+    def workflow(change, depth=depth, command=None, **build):
         folder, variables = sandbox.build(depth, change, **build)
-        return sandbox.run(command, folder, variables)
+        if command:
+            return sandbox.run(command, folder, variables)
+        args = ["--changed-since", "HEAD^1"] if variables["GITHUB_EVENT_NAME"] == "pull_request" else []
+        result = sandbox.run(["Scripts/check", *args] if split else ci, folder, variables)
+        listing = json.loads(read(os.path.join(folder, ".build/check-logs/package-files.json")))
+        tested = set(listing["files"]) - set(listing["left_out"])
+        if change == ["Packages/SightUpdates/Sources/Leaf.swift"]:
+            expect("the narrow change reaches just one package", tested == {"Packages/SightUpdates"}, str(tested))
+        elif change == ["Packages/SightNew/Package.swift"]:
+            expect("the new manifest reaches every package including its own",
+                   tested == given | {"Packages/SightNew"}, str(tested))
+        else:
+            expect("the wide change reaches every package", tested == given, str(tested))
+        halves(sandbox, ci if split else None, folder, variables, result, str(change))
+        return result
 
     asked = ["Scripts/check", "--changed-since"]
     judge("the workflow, a push to main that changes a package", "everything", workflow([PACKAGE], event="push"))
     judge("the workflow, a pull request that changes a package", "the rest", workflow([PACKAGE]), since="HEAD^1")
+    judge("the workflow, a leaf package", "the rest", workflow(["Packages/SightUpdates/Sources/Leaf.swift"]),
+          since="HEAD^1")
+    workflow(["Packages/SightNew/Package.swift"])
     for path in ["Scripts/spikes/s1-filter/Filter/Made.swift", "Scripts/spikes/s6-es/Client/Core/Made.swift",
                  "Scripts/fixtures/watch-only/Made.swift", "Config/Signing.xcconfig", "Scripts/check", "New/made"]:
         judge("the workflow, a pull request that also changes " + path, "everything", workflow([PACKAGE, path]),
@@ -507,7 +646,8 @@ def whole_cases(sandbox, step, depth):
 
     # On GitHub the packages are tested outside the checkout, in the runner's temporary folder.
     folder, variables = sandbox.build(depth, [PACKAGE])
-    _, _, calls = sandbox.run(ci, folder, dict(variables, RUNNER_TEMP="/made-up"))
+    _, _, calls = sandbox.run(ci, folder, dict(variables, RUNNER_TEMP="/made-up", CHECK_HALF="app",
+                                             GITHUB_OUTPUT=os.devnull))
     expect("the workflow: the packages are tested in the runner's temporary folder",
            [" --scratch-dir /made-up/check-packages " in call for call in calls
             if call.startswith("Scripts/check-packages ")] == [True], str(calls))
@@ -522,11 +662,26 @@ def whole_cases(sandbox, step, depth):
         ("python3 -I Scripts/check-notify-only", [PACKAGE], "push"),
         ("python3 -I Scripts/package-files --changed-since HEAD^1 " + listed, [PACKAGE], "pull_request"),
         ("python3 -I Scripts/package-files " + listed, [PACKAGE], "push"),
+        ("Scripts/check-packages", [PACKAGE], "push"),
+        ("Scripts/check-packages", [PACKAGE], "pull_request"),
     ]:
         folder, variables = sandbox.build(depth, change, event=event)
-        status, output, _ = sandbox.run(ci, folder, dict(variables, STUB_FAILS=fails.replace("<top>", folder)))
+        half = "spikes" if fails in SPIKE_CALLS else "app"
+        if fails == "Scripts/check-packages" or (split and "Scripts/package-files " in fails):
+            # Fail the actual command of this half, with no failure list or other diagnostic.
+            runner = fails == "Scripts/check-packages"
+            if runner and event == "push":
+                half = "spikes"
+            _, _, calls = sandbox.run(ci, folder, dict(variables, CHECK_HALF=half, GITHUB_OUTPUT=os.devnull))
+            prefix = "Scripts/check-packages " if runner else "python3 -I Scripts/package-files "
+            fails, = [call for call in calls if call.startswith(prefix)]
+        marker = os.path.join(sandbox.folder, "output")
+        write(sandbox.folder, "output", "")
+        status, output, _ = sandbox.run(ci, folder, dict(variables, CHECK_HALF=half, GITHUB_OUTPUT=marker,
+                                                        STUB_FAILS=fails.replace("<top>", folder)))
         expect("the workflow, a {} in which {} fails: the build fails".format(event, fails.strip()),
-               status != 0 and "\nChecks failed:" in output, "status {}: {}".format(status, output[-200:]))
+               status != 0 and not read(marker) and "\nChecks failed:" in output,
+               "status {}: {}".format(status, output[-200:]))
 
     folder = sandbox.clone()
     write(folder, PACKAGE, "changed\n")
@@ -536,7 +691,8 @@ def whole_cases(sandbox, step, depth):
     judge("by hand, no option and a package changed", "everything", sandbox.run(["Scripts/check"], folder))
     judge("by hand, no option and the answer set as a variable", "everything",
           sandbox.run(["Scripts/check"], folder, {"leave_out_spikes": "yes"}))
-    for arguments in (["--changed-since"], ["--fast"], ["--changed-since", "origin/main", "more"], [""]):
+    for arguments in (["--changed-since"], ["--fast"], ["--changed-since", "origin/main", "more"], [""],
+                      ["--half"], ["--half", "other"], ["--half", "app", "--half", "spikes"]):
         status, output, calls = sandbox.run(["Scripts/check"] + arguments, folder)
         expect("by hand, asked with {}: refused".format(arguments), status == 2 and not calls and "usage" in output,
                "status {}, {} calls".format(status, len(calls)))
@@ -581,8 +737,11 @@ def main(arguments):
     rule_cases(decider)
     reading_cases([os.fsdecode(folder).rstrip("/") for folder in decider.UNREAD])
     lines = read(WORKFLOW).splitlines()
-    problems = workflow_problems(lines)
+    split = "  halves:" in lines
+    problems = workflow_problems(lines, split)
     expect("the workflow builds every pull request and every push to main", not problems, "; ".join(problems))
+    if split:
+        gate_cases(lines)
     step = workflow_step(lines, "Run Scripts/check")["run"]
     depth = re.search(r"(?m)^          fetch-depth: (\d+)$", "\n".join(lines))
     depth = int(depth.group(1)) if depth else 1
@@ -590,7 +749,7 @@ def main(arguments):
         sandbox = Sandbox(os.path.realpath(folder))
         changes_by_hand(sandbox)
         changes_on_github(sandbox, depth)
-        whole_cases(sandbox, step, depth)
+        whole_cases(sandbox, step, depth, split)
     print()
     if failures:
         print("{} of {} cases failed: {}".format(len(failures), count, "; ".join(failures)))

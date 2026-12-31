@@ -75,6 +75,13 @@ RESET = "shell: /usr/bin/env -i /bin/bash {0}"
 case("a step shell", READ, READ + "\n        " + RESET, 8, "Remove")
 case("the default shell", "    steps:", "    defaults:\n      run:\n        " + RESET + "\n    steps:", 8, "Remove")
 case("a second Mac job", MAC, MAC + MAC.split("\n", 1)[1].replace("build:", "second:"))
+matrix = CI.replace("    runs-on:", "    strategy:\n      matrix:\n        half: [app, spikes]\n    runs-on:")
+gate = "  check:\n    needs: halves\n    if: always()\n    runs-on: ubuntu-latest\n"
+case("both halves inherit the Mac job's pin and the closing job needs none", CI, matrix + gate, file="ci.yml")
+case("a pin only in the closing job", CI, matrix.replace(PIN, "") + gate + "    env:\n" + PIN,
+     2, "Set DEVELOPER_DIR", "ci.yml")
+case("no Xcode in the closing job", CI, matrix + gate + "    env:\n" + PIN,
+     17, "Remove DEVELOPER_DIR", "ci.yml")
 for image in ("ubuntu-latest", "windows-2025"):
     case(image, MAC, f"jobs:\n  check:\n    runs-on: {image}\n    steps:\n      - run: echo ok\n")
 
