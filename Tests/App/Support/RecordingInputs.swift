@@ -61,6 +61,8 @@ final class RecordingApps: InstalledApps {
         var readings = 0
         var wait: RecordingWait?
         var question: RecordingWait?
+        /// What happens once, as the two bundled files are read next.
+        var asFilesAreRead: (@Sendable () -> Void)?
         var catalog = true
         var registry = true
     }
