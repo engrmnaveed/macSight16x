@@ -4543,7 +4543,8 @@ extension NetworkRequestCheck {
         "NSUbiquitous", "NSURLConnection", "NSURLDownload", "NSURLProtocol", "NSURLRequest", "NSURLSession", "nw_",
         "NWBrowser", "NWConnection", "NWEndpoint", "NWEthernetChannel", "NWListener", "NWMulticastGroup",
         "NWParameters", "NWPath", "NWProtocol", "registerForRemoteNotifications", "SCNetworkConnection",
-        "SCNetworkReachability", "SocketPort", "URLProtocol", "URLRequest", "URLSession", "WKWebView",
+        "SCNetworkReachability", "SecTrustEvaluate", "SocketPort", "URLProtocol", "URLRequest", "URLSession",
+        "WKWebView",
     ]
 
     /// The system's calls that reach another computer, by hand.

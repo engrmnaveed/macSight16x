@@ -1,11 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
-// Deliberate mistakes for the rule that Sight asks the network for nothing but what is named by its file and its reason
-// (`NetworkRequestCheck` in Scripts/check-imports.swift). Each marked line says after `expect:` what the rule must find
-// there, and after `but in` the only files that hold an exception where the line may stand, by name or by folder. The
-// check reads this file as each file that holds an exception, and as others of the app, the filter, the helper and the
-// packages, and fails unless it refuses exactly the lines that may not stand in the file it is read as.
-// This file is never built or run: no target or package includes Scripts/. Unmarked lines must pass everywhere.
+// NetworkRequestCheck reads this fixture as many files. Only lines marked `expect:` must fail, except in the files
+// or folders named after `but in`. Unmarked lines must pass everywhere. This file is never built or run.
 
 import AppKit
 import AuthenticationServices // expect: module
@@ -23,6 +19,7 @@ import MultipeerConnectivity // expect: module
 import Network // expect: module, but in NetworkPathWatcher.swift, NetworkPathState.swift
 import NetworkExtension // expect: module
 import SafariServices // expect: module
+import Security
 import SightCore
 @_exported import SightNet // expect: handed on
 import Sparkle // expect: module, but in SightUpdates
@@ -50,7 +47,7 @@ final class Asker: NSObject, URLSessionDataDelegate { // expect: request
     let kept = URLCache(memoryCapacity: 0, diskCapacity: 0)
     let cookies = HTTPCookieStorage.shared
 
-    func ask(_ url: URL) async throws {
+    func askForSecTrustEvaluateResult(_ url: URL, _ trust: SecTrust, _ result: inout SecTrustResultType) async throws {
         _ = try await URLSession.shared.data(from: url) // expect: request
         _ = try await Foundation.URLSession.shared.data(from: url) // expect: request
         let request = URLRequest(url: url) // expect: request
@@ -63,6 +60,9 @@ final class Asker: NSObject, URLSessionDataDelegate { // expect: request
         AsyncImage(url: url) // expect: request
         NSApp.registerForRemoteNotifications() // expect: request
         _ = NSUbiquitousKeyValueStore.default // expect: request
+        _ = SecTrustEvaluateWithError(trust, nil) // expect: request
+        _ = SecTrustEvaluateAsyncWithError(trust, .main) { _, _, _ in } // expect: request
+        _ = SecTrustEvaluate(trust, &result) // expect: request
     }
 
     func askInC(_ url: URL, _ request: CFHTTPMessage) { // expect: request
