@@ -151,11 +151,22 @@ They are in `App/Info.plist`, the same in every build.
 
 ### 3.4 Where the update key is kept
 
-**The owner keeps the private update key in his login keychain.** He decided this on 1 January 2027. He creates the key once with Sparkle’s `generate_keys --account ALIAS` from the pinned archive, with login as his default keychain. He chooses the account name and gives the same name to `Scripts/make-version-list`. Only the public half goes in `project.yml` (§3.1).
+**Open for the owner to decide.** The update key is separate from the Developer ID certificate used to sign the app.
 
-The owner considered a separate keychain file that could stay locked between releases because programs running as him can reach the key in his login keychain while he is logged in.
+| Where | What it protects against | What it costs |
+|---|---|---|
+| Login keychain | The keychain protects the key while locked. Requiring approval for every read can guard against unapproved use while logged in (**Verify**). | No extra password to manage, but the keychain is usually unlocked throughout the session. The owner must remove automatic access and check each request. |
+| Separate keychain file | Keeping it locked between releases blocks access even by programs running as the owner while he is logged in (**Verify**). | The owner manages another password, makes the file searchable and unlocks it for signing, then locks it and restores the search list even after interruption. Access still matters while it is open. |
 
-The writer checks the archive against the SHA-256 pinned in the tagged SightUpdates manifest and checks the unpacked files again at each use. It calls `sign_update --account ALIAS -p FILE` once for the disk image and once for the exact bytes above the list’s signature. Only Sparkle’s signer gets the owner’s home folder. The writer opens, locks and changes no keychain. It never sees the private key or password. If macOS asks, allow each expected use individually.
+In Sparkle 2.10.1 (`generate_keys/main.swift` and `sign_update/main.swift`), `generate_keys` stores the key as a generic password for service `https://sparkle-project.org` under the account given by `--account` (default `ed25519`) and sets no access list. Its `-p` prints the public key, `-f` imports a key and `-x FILE` writes the private key in plain text without asking for confirmation itself. `sign_update` can read the same item or take a key from a file or standard input.
+
+**Verify** what macOS allows by default. It may let the program that created the item read it again without asking. If so, another program running as the owner could invoke that same `generate_keys` with `-x` to copy the private key silently while the keychain is unlocked. This has not been tried.
+
+For either choice the owner creates the key once with the pinned `generate_keys --account ALIAS` and gives the same account name to `Scripts/make-version-list`. Only the public half goes in `project.yml` (§3.1). [Releasing §6.1](releasing.md#61-what-is-set-up-once) gives the checksum command and precautions for a backup.
+
+Immediately remove `generate_keys` from the item’s always-allowed apps and require confirmation for each use (**Verify**). Choose **Allow** for each expected request, never **Always Allow**, including for `sign_update`.
+
+The writer checks the archive against the SHA-256 pinned in the tagged SightUpdates manifest and checks the unpacked files again at each use. It calls `sign_update --account ALIAS -p FILE` once for the disk image and once for the list. `FILE` holds the bytes to sign. The signer gets the key only from the keychain by account name, with no key file and empty standard input. Only the signer gets the owner’s home folder. The writer opens, locks and changes no keychain and never sees the private key or password.
 
 ## 4. How the app uses the library
 

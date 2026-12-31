@@ -277,7 +277,7 @@ The versions of Xcode and XcodeGen, and XcodeGen's SHA-256, stand in `.github/wo
 
 Only the maintainer can do this, on their own Mac and at its terminal. A release carries the maintainer's name ([decisions](../decisions.md) #179). The owner signs and notarizes it on that Mac (#172).
 
-`Scripts/make-release` uses the Developer ID certificate and notary credentials already in the owner’s login keychain. The update key used after publication is a different key in that same keychain.
+`Scripts/make-release` uses the Developer ID certificate and notary credentials already in the owner’s login keychain. The owner has yet to decide where to keep the separate key that signs updates after publication.
 
 **None of this has been done yet.** What is marked **Verify** is what Apple's documents and the tools' own manuals say, or what we expect, and not what we have seen.
 
@@ -299,7 +299,30 @@ Whoever signs and notarizes other apps of the same team on this Mac has the firs
 
    The tool asks for what it needs, one after the other: the path of a key for App Store Connect, which is left empty here; the address of the Apple Account; the app-specific password; and the Team ID. Give it nothing more on the command line, since that stays in the shell's history. The script takes a name of plain letters, digits, dots, hyphens and underscores that does not begin with a hyphen, and refuses any other.
 4. **The team,** in `Config/Signing.local.xcconfig` of the clone that the script is run from ([CONTRIBUTING.md](../../CONTRIBUTING.md), "Signing"). Git ignores that file. The script looks for the certificate of this team, and holds every signature to it. A second worktree has no copy of the file.
-5. **The update key.** On 1 January 2027 the owner chose his login keychain. With login as the default, he makes the key once with the pinned Sparkle tool, `generate_keys --account ALIAS`. He chooses the name and uses it again in §6.4 step 6. `Scripts/make-version-list` opens, locks and changes no keychain and never sees the private key. [Updates](updates.md) §§3.3–3.4 describe the public key and its check.
+5. **The update key. The choice is open.** [Updates](updates.md) §§3.3–3.4 describe the public key and its check.
+
+   | Where | What it protects against | What it costs |
+   |---|---|---|
+   | Login keychain | Locking it protects the key. Per-use prompts can guard against other programs using it while it is open (**Verify**). | One password to manage, but the keychain is normally unlocked while the owner is logged in. Remove automatic access and check every prompt. |
+   | Separate keychain file | Keeping the file locked between releases blocks the owner’s other programs from using the key then (**Verify**). | Keep another password, make the file searchable and unlock it for signing. Limit access while open. Lock it again and restore the search list even after an interrupted run. |
+
+   Sparkle 2.10.1’s `generate_keys` stores the key as a generic password for `https://sparkle-project.org` under the account given by `--account` (default `ed25519`) and sets no access list. Its `-p` prints the public key, `-f` imports a key and `-x FILE` writes the private key to a plain file without any confirmation of its own. `sign_update` can read that item or take a key from a file or standard input.
+
+   **Verify** whether macOS lets the creating tool read the key without a prompt by default. Another program running as the owner could then use that same tool to export the key silently while the keychain is unlocked. This has not been tested.
+
+   Take the ZIP from the Sparkle `url` in the reviewed `Packages/SightUpdates/Package.swift`. In the folder holding the download, run
+
+   ```sh
+   shasum -a 256 Sparkle-for-Swift-Package-Manager.zip
+   ```
+
+   Stop unless all 64 characters of the result before the filename match `checksum` in that manifest. Unpack the checked ZIP in a fresh folder and use its `bin` tools. With the chosen keychain as the default, the owner makes the key once with `./bin/generate_keys --account ALIAS`. He chooses the name and uses it again in §6.4 step 6. Restore the previous default if it changed.
+
+   Immediately remove `generate_keys` from the item’s always-allowed apps in Keychain Access and require a prompt for each use (**Verify**). Choose **Allow** only for expected requests and never **Always Allow**, including for `sign_update`.
+
+   If you make a backup with `-x`, the file is the private key in plain text. Keep the copy on disconnected media, never in a synced folder or the repository. Delete the export from the disk where you wrote it.
+
+   `Scripts/make-version-list` uses only the chosen keychain account. It gives `sign_update` the file to sign, no key file and empty standard input. It opens, locks and changes no keychain and never sees the private key.
 
 **When signing with Developer ID.** While you are logged in, programs running as you can reach the key in your login keychain. That includes the code of the commit and its packages during a build (§1). When macOS asks whether `codesign` may use the key, follow these two rules.
 
