@@ -287,6 +287,24 @@ struct Pixels {
         }
     }
 
+    /// The columns of a row whose pixels are not the same bytes, in any channel, in an image of the same size.
+    func columns(inRow row: Int, notAsIn other: Pixels) -> [Int] {
+        bytes.withUnsafeBytes { bytes in
+            other.bytes.withUnsafeBytes { others in
+                let (pixels, otherPixels) = (bytes.bindMemory(to: UInt32.self), others.bindMemory(to: UInt32.self))
+                var columns: [Int] = []
+                var column = 0
+                while column < width {
+                    if pixels[row * width + column] != otherPixels[row * width + column] {
+                        columns.append(column)
+                    }
+                    column += 1
+                }
+                return columns
+            }
+        }
+    }
+
     /// Whether every pixel has one color, as when nothing was drawn.
     var isUniform: Bool {
         stride(from: 4, to: bytes.count, by: 4).allSatisfy { bytes[$0 ..< $0 + 4].elementsEqual(bytes[0 ..< 4]) }
@@ -314,9 +332,11 @@ struct Pixels {
 /// Two images compared pixel by pixel: every channel of every pixel within `ReferenceImages.channelTolerance`.
 ///
 /// A row whose bytes are all the same in both images is passed over whole: it holds no pixel that differs, so it adds
-/// nothing to the count, the largest difference or the difference image. Only the rows that are left are read pixel by
-/// pixel. In a debug build, which is how tests run, reading every pixel of the references took minutes of processor
-/// time a run, and nearly every row is the same.
+/// nothing to the count, the largest difference or the difference image. In the rows that are left, so is every pixel
+/// whose bytes are the same. Only the others are read channel by channel. In a debug build, which is how tests run,
+/// reading every pixel of the references took minutes of processor time a run, and nearly every row is the same. How
+/// many are not depends on how busy the machine is: the GPU's first drawings differ from its later ones by 1 of 255 at
+/// the edges of text (`ReferenceImages.Drawing.gpu`), and so in most rows of a page.
 struct Comparison {
     let width: Int
     let height: Int
@@ -339,7 +359,8 @@ struct Comparison {
         var count = 0
         var largest = 0
         for row in 0 ..< height where !expected.hasSameBytes(as: actual, inRow: row) {
-            for pixel in stride(from: row * width * 4, to: (row + 1) * width * 4, by: 4) {
+            for column in expected.columns(inRow: row, notAsIn: actual) {
+                let pixel = (row * width + column) * 4
                 var difference = 0
                 for channel in pixel ..< pixel + 4 {
                     difference = max(difference, abs(Int(expected.bytes[channel]) - Int(actual.bytes[channel])))

@@ -59,6 +59,42 @@ func expectFill(
     #expect(close, "\(what) at \(point) is \(actual), the token is \(expected)", sourceLocation: sourceLocation)
 }
 
+extension Pixels {
+    /// How many pixels of a rectangle (in points, at 2×) are a color, within a tolerance on red, green and blue. What
+    /// of the rectangle is past the image's edge is not counted.
+    ///
+    /// Equal pixels are counted first, and then each color that is there is judged once. The tests ask this of whole
+    /// pages, for one color after another, and in a debug build, which is how tests run, judging every pixel by itself
+    /// took a third of the time of all of this package's tests.
+    func count(in rect: CGRect, of color: [Int], tolerance: Int = 2) -> Int {
+        let rows = max(0, Int(rect.minY * 2)) ..< min(height, Int(rect.maxY * 2))
+        let columns = max(0, Int(rect.minX * 2)) ..< min(width, Int(rect.maxX * 2))
+        var counts: [UInt32: Int] = [:]
+        bytes.withUnsafeBytes { bytes in
+            let pixels = bytes.bindMemory(to: UInt32.self)
+            for row in rows {
+                var start = row * width + columns.lowerBound
+                let end = row * width + columns.upperBound
+                while start < end {
+                    let pixel = pixels[start]
+                    var next = start + 1
+                    while next < end, pixels[next] == pixel {
+                        next += 1
+                    }
+                    counts[pixel, default: 0] += next - start
+                    start = next
+                }
+            }
+        }
+        return counts.reduce(0) { sum, found in
+            let isColor = withUnsafeBytes(of: found.key) { channels in
+                (0 ..< 3).allSatisfy { abs(Int(channels[$0]) - color[$0]) <= tolerance }
+            }
+            return isColor ? sum + found.value : sum
+        }
+    }
+}
+
 /// The pixel in a rectangle (in points) farthest from a background color, at 2×.
 func mostInked(_ pixels: Pixels, in rect: CGRect, background: [Int]) -> (column: Int, row: Int) {
     let distance = { (column: Int, row: Int) -> Int in
