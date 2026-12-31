@@ -50,6 +50,8 @@ jobs:
     # Xcode 26 only. Contents: https://github.com/actions/runner-images/blob/main/images/macos/xcode-27-arm64-Readme.md
     runs-on: xcode-27
     # Leave time for the package runner to name a hung test on a slow machine.
+    # “What the limits give” in Scripts/check-packages uses this limit.
+    # Update the calculation and this limit together.
     timeout-minutes: 120
     env:
       CHECK_HALF: ${{ matrix.half }}
@@ -174,6 +176,7 @@ jobs:
     needs: halves
     if: always()
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     env:
       RESULT: ${{ needs.halves.result }}
       APP: ${{ needs.halves.outputs.app }}
