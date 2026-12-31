@@ -53,6 +53,39 @@ struct UnsignedIntelProgram {
     }
 }
 
+/// A copy of `/bin/sleep`, or of its half for Intel processors alone, that `codesign` signed ad hoc, and what its file
+/// holds with that signature and without any.
+struct SignedProgram {
+    let url: URL
+    let whole, unsigned: Data
+    private let folder: URL
+
+    /// `nil` where a copy cannot be made or signed here.
+    init?(isForIntel: Bool) throws {
+        if isForIntel {
+            guard let half = try UnsignedIntelProgram() else { return nil }
+            (folder, url) = (half.folder, half.url)
+        } else {
+            guard let copy = AdHocCopy(of: "/bin/sleep", identifier: "com.example.sleep") else { return nil }
+            (folder, url) = (copy.folder, URL(filePath: copy.path))
+            guard try ChildProcess(AdHocCopy.signer, ["--remove-signature", copy.path]).exitStatus() == 0 else {
+                copy.remove()
+                return nil
+            }
+        }
+        unsigned = try Data(contentsOf: url)
+        guard AdHocCopy.sign(url.path, identifier: "com.example.sleep") else {
+            try? FileManager.default.removeItem(at: folder)
+            return nil
+        }
+        whole = try Data(contentsOf: url)
+    }
+
+    func remove() {
+        try? FileManager.default.removeItem(at: folder)
+    }
+}
+
 /// A file that names nobody: whether that says that nobody signed the program that runs, or only that the file is not
 /// whole (docs/engineering/store.md §15.9). Nothing here is signed by hand. What stands in place of a running program's
 /// file is read and never started.
@@ -92,10 +125,45 @@ struct SignedByNobodyTests {
         #expect(answer == .success(read) && !isAsked)
     }
 
+    /// Words of the kernel on running code. The valid bit is taken away once the code is changed while it runs, as when
+    /// a browser's file is written over, and what is left still says that there was a signature.
+    static let words: [(status: UInt32?, mayBeSigned: Bool)] = [
+        (0, false),
+        // It gives none.
+        (nil, true),
+        // What was seen on macOS 27.2 of a copy that `codesign` signed, for each kind of processor.
+        (0x2200_0201, true), (0x2200_0001, true),
+        // The valid bit alone, and the one that says no more than that there is a signature.
+        (0x0000_0001, true), (0x2000_0000, true),
+        // No longer valid: ad hoc and hard, and hard with nothing else.
+        (0x2000_0102, true), (0x0000_0100, true),
+        // Any other flag, which nobody here can name.
+        (0x8000_0000, true),
+    ]
+
+    @Test(arguments: words)
+    func `only a word of the kernel's that is 0 says that there is no signature`(
+        status: UInt32?, mayBeSigned: Bool
+    ) {
+        #expect(AppleAnchorCheck.mayHoldSignature(status: status.map(SecCodeStatus.init)) == mayBeSigned)
+    }
+
     /// The Mac's own processor runs nothing without a signature, so the kernel holds one for the test process. Were its
     /// word always no, a browser would be nobody's while its file is being written.
     @Test func `the kernel holds a signature for the test process`() throws {
         #expect(try AppleAnchorCheck.mayHoldSignature(AppleAnchorCheck.guest(pid: getpid()).get()))
+    }
+
+    /// The whole check of the test process, as if its file named nobody. By the kernel's own word it was signed.
+    @Test func `the check of a process whose file names nobody asks the kernel`() {
+        let nobodys = Self.signature(nil)
+        #expect(AppleAnchorCheck.check(
+            pid: getpid(), checkValidity: { _, _, _ in errSecCSUnsigned }, reading: { _, _ in .success(nobodys) }
+        ) == .failure(.fileNamesNobody))
+        #expect(AppleAnchorCheck.check(
+            pid: getpid(), checkValidity: { _, _, _ in errSecCSUnsigned }, reading: { _, _ in .success(nobodys) },
+            mayHoldSignature: { _ in false }
+        ) == .success(nobodys))
     }
 
     @Test(
@@ -135,43 +203,55 @@ struct SignedByNobodyTests {
         }
     }
 
+    /// Which program runs, and how its file is changed.
+    enum Update: CaseIterable {
+        /// A new file under the old name, as most updates write it.
+        case newFile, newFileForIntel
+        /// The file itself is written over. That can take the kernel's valid bit away, or end the program.
+        case inPlace, inPlaceForIntel
+
+        var isForIntel: Bool {
+            self == .newFileForIntel || self == .inPlaceForIntel
+        }
+
+        var isInPlace: Bool {
+            self == .inPlace || self == .inPlaceForIntel
+        }
+    }
+
     /// Taken for nobody's, the person's browser would be somebody else's while it is being updated, and where they
     /// browse would be stored until the browser is opened again.
     @Test(
         .tags(.live), .timeLimit(.minutes(10)),
         .enabled(if: HandSignedRuns.areAskedFor, "changes the file of what it starts: SIGHT_START_HAND_SIGNED=1"),
         .enabled(if: FileManager.default.isExecutableFile(atPath: AdHocCopy.signer), "needs codesign to sign a copy"),
-        arguments: Unfinished.allCases
+        arguments: Unfinished.allCases, Update.allCases
     )
     func `a signed program that runs is not nobody's while its file is being written`(
-        unfinished: Unfinished
+        unfinished: Unfinished, update: Update
     ) async throws {
-        guard let copy = AdHocCopy(of: "/bin/sleep", identifier: "com.example.sleep"),
-              let bare = AdHocCopy(of: "/bin/sleep", identifier: "com.example.sleep")
-        else {
+        guard !update.isForIntel || UnsignedIntelProgram.canRun else {
+            try Test.cancel("Needs Rosetta to run a program for Intel processors")
+        }
+        guard let program = try SignedProgram(isForIntel: update.isForIntel) else {
             try Test.cancel("A copy could not be signed ad hoc here")
         }
-        defer {
-            copy.remove()
-            bare.remove()
-        }
-        guard try ChildProcess(AdHocCopy.signer, ["--remove-signature", bare.path]).exitStatus() == 0 else {
-            try Test.cancel("A signature could not be taken off here")
-        }
-        let child = try ChildProcess(copy.path, [ChildProcess.outlastingTheTest])
+        defer { program.remove() }
+        let child = try ChildProcess(program.url.path, [ChildProcess.outlastingTheTest])
         defer { child.stop() }
         try await child.waitUntilRead("the child runs the copy") { $0.name == .known(ObservedString("sleep")) }
         let facts = try #require(LiveSigningReaderTests.facts(child.pid))
-        let path = URL(filePath: copy.path)
-        let content = try unfinished.content(
-            of: Data(contentsOf: path), unsigned: Data(contentsOf: URL(filePath: bare.path))
-        )
-        // A new file under the old name, as an update writes it.
-        try content.write(to: path, options: .atomic)
+        let content = unfinished.content(of: program.whole, unsigned: program.unsigned)
+        try content.write(to: program.url, options: update.isInPlace ? [] : .atomic)
+        let read = LiveSigningReaderTests.reader.readSigning(of: facts.key)
+        if update.isInPlace {
+            expectQuietly(read == .failure(.notSupported) || read == .failure(.gone), "not read, or macOS ended it")
+            return
+        }
+        expectQuietly(read == .failure(.notSupported), "not read")
         if unfinished == .unsigned {
             let said = AppleAnchorCheck.check(pid: child.pid)
             expectQuietly(said == .failure(.fileNamesNobody), "only the kernel's word tells it from nobody's")
         }
-        expectQuietly(LiveSigningReaderTests.reader.readSigning(of: facts.key) == .failure(.notSupported), "not read")
     }
 }
