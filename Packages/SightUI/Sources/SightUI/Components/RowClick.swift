@@ -29,6 +29,7 @@ struct RowClick: ViewModifier {
                 .contentShape(shape)
                 .onTapGesture(perform: press)
                 .onHover { isHovered = $0 }
+                .onDisappear { isHovered = false }
                 .frameProbe("\(name).click")
         } else {
             content
