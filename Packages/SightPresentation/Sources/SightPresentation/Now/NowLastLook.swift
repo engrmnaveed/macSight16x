@@ -51,7 +51,7 @@ public final class NowLastLook {
         seen = min(through, moment)
     }
 
-    /// The page went out of sight, or its window closed.
+    /// The day was reset, even if there is no window.
     public func forget() {
         seen = nil
         if !stays {
@@ -60,10 +60,11 @@ public final class NowLastLook {
         budget = LookBudget()
     }
 
+    /// A later attempt can exhaust the same look after an earlier read was shown.
     func ended() {
         guard let seen else { return }
         self.seen = nil
-        if !stays, moment != seen {
+        if !stays, !budget.exhausted, moment != seen {
             moment = seen
             budget = LookBudget()
         }

@@ -82,15 +82,9 @@ enum OpeningKey: WordsKey {
     func resource(_: String, _: String, _: String, _: String) -> LocalizedStringResource {
         switch self {
         case .opening:
-            LocalizedStringResource(
-                "Sight is opening its record.",
-                comment: "Recording notice on the day pages."
-            )
+            LocalizedStringResource("Sight is opening its record.", comment: "Day page notice.")
         case .copy:
-            LocalizedStringResource(
-                "This copy of Sight isn't recording.",
-                comment: "Recording notice on the day pages."
-            )
+            LocalizedStringResource("This copy of Sight isn't recording.", comment: "Day page notice.")
         case .anotherCopy:
             LocalizedStringResource(
                 "Another copy was already open, so this one only shows live vitals.",
@@ -102,20 +96,11 @@ enum OpeningKey: WordsKey {
                 comment: "Recording notice on the day pages."
             )
         case .newer:
-            LocalizedStringResource(
-                "A newer version of Sight saved this record.",
-                comment: "Recording notice on the day pages."
-            )
+            LocalizedStringResource("A newer version of Sight saved this record.", comment: "Day page notice.")
         case .damage:
-            LocalizedStringResource(
-                "The record may be damaged.",
-                comment: "Recording notice on the day pages."
-            )
+            LocalizedStringResource("The record may be damaged.", comment: "Day page notice.")
         case .diskFull:
-            LocalizedStringResource(
-                "The disk needs more free space.",
-                comment: "Recording notice on the day pages."
-            )
+            LocalizedStringResource("The disk needs more free space.", comment: "Day page notice.")
         }
     }
 }
@@ -137,20 +122,14 @@ enum RecordingKey: WordsKey {
     func resource(_: String, _: String, _: String, _: String) -> LocalizedStringResource {
         switch self {
         case .paused:
-            LocalizedStringResource(
-                "Sight isn't recording new connections.",
-                comment: "Recording notice on the day pages."
-            )
+            LocalizedStringResource("Sight isn't recording new connections.", comment: "Day page notice.")
         case .lists:
             LocalizedStringResource(
                 "It couldn't read the lists it needs to recognize agents and browsers.",
                 comment: "Recording notice on the day pages."
             )
         case .held:
-            LocalizedStringResource(
-                "It can't use the new list of browsers yet.",
-                comment: "Recording notice on the day pages."
-            )
+            LocalizedStringResource("It can't use the new list of browsers yet.", comment: "Day page notice.")
         case .heldLong:
             LocalizedStringResource(
                 "It still can't use the new list of browsers. Recording may not resume on its own.",
@@ -162,10 +141,7 @@ enum RecordingKey: WordsKey {
                 comment: "Recording notice on the day pages."
             )
         case .tooMuchActivity:
-            LocalizedStringResource(
-                "Sight saw too much activity to sum up here.",
-                comment: "Recording notice on the day pages."
-            )
+            LocalizedStringResource("Sight saw too much activity to sum up here.", comment: "Day page notice.")
         }
     }
 }
