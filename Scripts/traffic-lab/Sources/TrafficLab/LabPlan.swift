@@ -8,6 +8,8 @@ struct PlannedConnection: Sendable, Hashable {
         case lasting
         /// By a `curl` that a shell starts for it, so many of them at once.
         case child(atOnce: Int)
+        /// By a `curl` that a shell runs which its agent keeps for many of them (`LabPace`).
+        case command
         /// As `lasting`, while the lab keeps the sampler from looking.
         case drill
     }

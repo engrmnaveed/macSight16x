@@ -42,7 +42,7 @@ struct LabWordsTests {
 
     @Test(arguments: [
         .open(target, after: 0), .shell(target, count: 8, after: 600_000), .start(.agentTwo), .quit,
-        .tell(0, .tell(63, .open(target, after: 5))),
+        .tell(0, .tell(63, .open(target, after: 5))), .keepShell, .run(target, after: 480),
     ] as [StandInOrder])
     func `an order is read as it was written`(order: StandInOrder) {
         #expect(StandInOrder(line: order.line) == order)
@@ -60,7 +60,8 @@ struct LabWordsTests {
         "open 50000 7 12 300 -1",
         "open 50000 7 12 300 600001", "open 70000 7 12 300 0", "shell 50000 7 12 300 0 0", "shell 50000 7 12 300 65 0",
         "shell 50000 7 999999999 300 2 0", "start sh", "start /bin/sh", "start ../lab-worker", "tell 0", "tell 64 quit",
-        "tell 0 rm", "quit now", "Quit", "open  50000 7 12 300 0",
+        "tell 0 rm", "quit now", "Quit", "open  50000 7 12 300 0", "keep-shell now", "run", "run 50000 7 12 300",
+        "run 80 7 12 300 0", "run 50000 7 12 300 0 0", "run 50000 7 12 300 600001", "run 50000 7 12 300 0;",
     ])
     func `anything else is no order`(line: String) {
         #expect(StandInOrder(line: line) == nil)

@@ -84,16 +84,10 @@ struct LabCheck: Sendable {
         }
         let planned = orders.flatMap(\.connections).count
         try await run.clock.sleep(until: begin + (orders.map(\.due).max() ?? .zero))
-        // One that was not made is counted and no reason to wait for ever.
-        _ = try await run.wait(atMost: .seconds(40)) { run.server.answered >= planned }
-        try await run.waitForLooks(3)
-        // The pipeline writes every fifteen seconds. What has no end by then is found below.
-        _ = try await run.wait(atMost: .seconds(40)) { await run.chain.sink.open == 0 }
+        try await run.waitForTheLast(of: planned)
         let loads = [loadAtTheStart, load()]
         let evictions = await run.chain.sessions.snapshot().counts.memoryEvictions
-        // It hands over what it still holds as it stops.
-        await run.chain.pipeline.stop(rebuilding: false)
-        await run.settle(before: .seconds(1_000_000))
+        await run.settleAll()
         let findings = run.ledger.findings
         var (broken, leftSharesUnjudged) = judge(findings, loads: loads, cores: LabReport.cores)
         if run.server.answered < planned {

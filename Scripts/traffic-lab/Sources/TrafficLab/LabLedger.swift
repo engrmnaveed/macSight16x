@@ -203,7 +203,8 @@ struct LabLedger {
             children.made += 1
             children.seen += isSeen ? 1 : 0
             findings.children[kind] = children
-        case .drill:
+        case .command, .drill:
+            // They have no share of their own: `made` and `seen` say all of the first, and a gap tells of the second.
             break
         }
     }

@@ -129,6 +129,36 @@ struct LiveLabTests {
         _ = try await Self.waitForList(of: processes) { $0.count == 1 }
     }
 
+    // MARK: The shell that is kept
+
+    /// Were they left among its children, the fork watch would read each again after every look, and ten minutes of
+    /// `pace` would cost more and more.
+    @Test(.timeLimit(.minutes(5)))
+    func `a kept shell runs each command it is given, and none that has ended stays among its children`() async throws {
+        let server = try LabServer(for: [.first], clock: LabClock())
+        defer { server.stop() }
+        let processes = LabProcesses()
+        var shell = try LabChild(StandIn.shell, ["-c", StandIn.keptScript], hasInput: true, output: .nothing)
+        defer {
+            shell.closeInput()
+            var status: Int32 = 0
+            waitpid(shell.pid, &status, 0)
+        }
+        let port = try #require(server.ports[.first])
+        for number in 1 ... 3 {
+            let request = try #require(LabRequest(token: server.token, number: number, hold: 20))
+            shell.send(LabTarget(port: port, request: request).address)
+        }
+        let clock = LabClock()
+        var children: [Int32] = []
+        repeat {
+            try await Task.sleep(for: .milliseconds(5))
+            children = try processes.readChildren(of: #require(processes.add(shell.pid))).get()
+        } while (server.answered < 3 || !children.isEmpty) && clock.now < .seconds(120)
+        #expect(server.answered == 3)
+        #expect(children.isEmpty)
+    }
+
     // MARK: All of it
 
     /// A short run of the whole lab, held to what does not depend on how fast the Mac is. It says little of the
@@ -159,6 +189,20 @@ struct LiveLabTests {
         #expect(outcome.findings.serverEnds > 0)
         #expect(outcome.findings.spansWithoutALook >= 2)
         #expect(outcome.memoryEvictions == 0)
+    }
+
+    /// Four seconds of `pace`. They cannot spend the budget's burst, so no Mac brings the watch to its limit in them.
+    /// How much is seen depends on how busy the Mac is, and is not judged.
+    @Test(.timeLimit(.minutes(10)))
+    func `a short run at the ordinary pace makes every command, and stays within the budget`() async throws {
+        let pace = LabPace(interval: .seconds(1), seconds: 4)
+        let outcome = try await pace.run(program: Self.program())
+        let found = outcome.figures
+        #expect(found.made == 8)
+        #expect(found.seen > 0)
+        #expect(found.limited == nil && found.pollsPutOff == 0 && found.noticesHeldBack == 0)
+        // At the least the rounds that found each command.
+        #expect(found.spent >= UInt64(found.made * outcome.budget.perRound))
     }
 
     // MARK: What the command runs, as tests that run only when asked for

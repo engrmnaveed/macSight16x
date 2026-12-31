@@ -19,23 +19,26 @@ LAB="$(swift build --package-path Scripts/traffic-lab -c release --show-bin-path
 "$LAB" check                   # seven minutes: a look every second, then one every five
 "$LAB" soak                    # an hour with 50 process starts a second
 "$LAB" soak --minutes 10
+"$LAB" pace                    # 22 minutes: an agent's ordinary work against the fork watch's budget
+"$LAB" pace --eight-a-second   # as long: work that has to go over it
+"$LAB" pace --seconds 20       # a trial of either
 ```
 
 How many of the shortest children are seen depends on what else runs. So each of the two parts of `check` judges shares only where the load, how many threads ran or waited for a core over the last minute, is no higher than the number of cores, at its start and at its end. On a busier Mac it tells them, says that it did not judge them, and judges the rest; `check` then ends with a status of its own, and not like a pass.
 
-The two can also be asked for as tests, as the sampler's own measurements are: `SIGHT_MEASURE=traffic-lab`, or `SIGHT_MEASURE=traffic-lab-soak` with `SIGHT_MEASURE_MINUTES`, in front of `swift test -c release -Xswiftc -enable-testing --package-path Scripts/traffic-lab --filter LiveLabTests`.
+`check` and `soak` can also be asked for as tests, as the sampler's own measurements are: `SIGHT_MEASURE=traffic-lab`, or `SIGHT_MEASURE=traffic-lab-soak` with `SIGHT_MEASURE_MINUTES`, in front of `swift test -c release -Xswiftc -enable-testing --package-path Scripts/traffic-lab --filter LiveLabTests`.
 
 If Xcode is installed but is not the selected developer directory, put `DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer` in front of the `swift` commands. Do not run `xcode-select`.
 
 | Exit status | What it says |
 |---|---|
-| 0 | Everything holds, and all of it was judged. The only pass. |
+| 0 | Everything holds, and all of it was judged. The only pass. A short `pace`, or one on a busy Mac, ends so too, and its last line then says that it was a trial. |
 | 1 | Something does not hold, and the lines under "DOES NOT HOLD" say what. That Sight did not come to know an agent's session, or did not look, is among it. |
 | 2 | It was not asked properly. |
 | 3 | The lab itself could not run. |
 | 4 | `check` alone: every other rule held, and the shares were not judged in one of its two parts or in both. The last line says with which loads. Nothing is wrong in Sight by it, and nothing is shown of the shares: run it again on a quiet Mac. |
 
-As a test, `check` passes for 0 alone, and records "NOT JUDGED" for 4. The lab's other tests run with `Scripts/check`, and with them one short run of the whole.
+As a test, `check` passes for 0 alone, and records "NOT JUDGED" for 4. The lab's other tests run with `Scripts/check`, and with them one short run of the whole and four seconds of `pace`.
 
 ## What it makes
 
@@ -74,7 +77,30 @@ The chain of the app, from `SightSampling`, `SightActors` and `SightFlows`: the 
 7. Nothing is stored twice, or that nobody made, or stays open after its end; and nothing says where the browser went. Of the browser's connections no port is kept, so the lab tells them apart by their times.
 8. In the soak, the bytes held stay level from the third minute on, and the memory of sessions lets nothing go for want of room.
 
-4 and 5 are judged in `check` alone, and only on a Mac that is not busy.
+4 and 5 are judged in `check` alone, and only on a Mac that is not busy. `pace` holds other things, and none of these.
+
+## What `pace` shows
+
+The fork watch follows the programs that an agent starts, within a budget, and Sight's status says when it was at its limit ([connections/sampling.md](../../docs/engineering/connections/sampling.md) §5). That says something only if ordinary work never brings it there. `pace` tries it on a real Mac: one agent with one shell, which runs a `curl` every half second for ten minutes, while Sight looks every second, and then the same with a look every five. The server holds each connection for 180 ms, so a command takes about a fifth of a second. It ends with these figures, each beside its bound, and with status 0 only if all of them hold in both parts:
+
+| What | Bound |
+|---|---|
+| The watch at its limit | never |
+| Polls put off, times that notices were held back, new programs left to the looks | 0 of each |
+| Connections seen | at least 99 in 100 of those planned |
+| Reads a command, each round counted as the budget counts it | at most 400 |
+
+`--eight-a-second` is the other half of it: four such shells of the one agent run eight commands a second together, which cost more than the budget gains. There the watch has to come to its limit, status 0 means that it did in both parts, and the other figures are told and not judged. Without it, "never" could mean that the sign is broken.
+
+The measurement is ten minutes for each part, on a quiet Mac, on power, with a load under 4 at the start and at the end of each. `--seconds N` makes each part shorter, and the number of commands goes with it. At eight a second the budget first spends what it had saved, about ten seconds' worth, so a run of less than twenty may show no sign with nothing wrong.
+
+The commands come a little closer together than half a second, by 0.4 ms in a run of ten minutes. So they begin at every moment between two looks, and not always at the same one.
+
+What it does not show:
+
+- An agent that runs each command in a shell of its own, which costs about a quarter more (architecture §16.9), one that runs longer commands or several at once, or several agents at work. All of them share the one budget.
+- What the watch costs in processor time. The load 8 of `SIGHT_MEASURE=forkwatch-load` measures it for the same work ([connections/sampling.md](../../docs/engineering/connections/sampling.md) §7).
+- Whether a connection is put under the right session: that is `check`'s.
 
 ## What it does not show
 
@@ -105,7 +131,7 @@ In all four runs of `check`, at both rates, no connection was under a wrong sess
 | 5 s | | | 0, 0, 0, 0% | 0% |
 | 7 s | | | 0, 0, 0, 0% | 0% |
 
-**What the fork watch sees.** It looks at a watched session's children as they start, and spends no more than 800 reads a second and 9,000 at once on it. By the counts of these runs a shell and its `curl` cost it 640 to 730, about 70 in 100 of that for the rounds themselves and not for what they read. So what it sees depends on how many shells the sessions start, all of them together, and on how long each runs. All of these were over within a third of a second. The load is the one at the start of the whole run, and in the fourth run that at the start of each part:
+**What the fork watch sees.** It looks at a watched session's children as they start, and in these runs it spent no more than 800 reads a second and 9,000 at once on it. **They were made while it still read a new program every 2 ms for its first 100 ms and then every 10; since M2-42 it reads it every 10 ms and then every 20,** and they have not been made again. By their counts a shell and its `curl` cost it 640 to 730 reads, about 70 in 100 of that for the rounds themselves and not for what they read. The same two cost about 350 now, on a made-up clock and for a command of a fifth of a second (architecture §16.9). What it sees depends on how many shells the sessions start, all of them together, and on how long each runs. All of these were over within a third of a second. The load is the one at the start of the whole run, and in the fourth run that at the start of each part:
 
 | A look every | Shells a second | Load at the start | Polls put off | 20 ms | 100 ms | 300 ms | 8 at once | 32 at once |
 |---|---|---|---|---|---|---|---|---|
@@ -119,9 +145,9 @@ In all four runs of `check`, at both rates, no connection was under a wrong sess
 | 5 s | 0.6 | 31 | 0 | 100% | 100% | 100% | 100% | 96.9% |
 | 5 s | 0.6 | 29 | 0 | 100% | 100% | 100% | 100% | 96.9% |
 
-The third row has the shells of the second one, with nothing changed but the budget, which points to the budget as the reason that bursts were missed there. One shell a second is about where it runs out: an independent review of the lab saw all of eight at once at that pace the same day, in a run of 90 s. In runs as long it found two more things that lose them:
+The third row has the shells of the second one, with nothing changed but the budget, which points to the budget as the reason that bursts were missed there. One shell a second was about where it ran out; at 350 reads a shell it is a little over two. An independent review of the lab saw all of eight at once at that pace the same day, in a run of 90 s. In runs as long it found two more things that lose them:
 
-- **Commands that take longer.** One of a second or more costs about 2,450 reads, so one every three seconds spends the budget: at 0.66 shells a second with commands of 1.5 s, 67.5% of eight at once were seen.
+- **Commands that take longer.** One of a second or more cost about 2,450 reads, so one every three seconds spent the budget: at 0.66 shells a second with commands of 1.5 s, 67.5% of eight at once were seen. Worked out and not measured, it is about 1,000 now: a program is read 56 times in its first second, where it was read about 140 times.
 - **A busy Mac,** with budget left and no poll put off: with a load of 110 at the end, 72.2% of those that lived 20 ms and 67.5% of eight at once were seen.
 
 Children that are not watched, those of a program in no session or of one whose agent has quit, are seen by the looks alone, in about the share the rule gives.
@@ -131,5 +157,7 @@ Children that are not watched, those of a program in no session or of one whose 
 **The soak, ten minutes of it.** 50 process starts a second for ten minutes, a load of 85 at the start and 8 at the end. Of 15,708 connections none was under a wrong session or under none though in one, and all of the 2,607 that were open across a whole look were reported. The lab's allocations held 7.5 MB in every minute from the second on, and its processor time was 3.1 to 3.7% of a core, the server and the comparing included. No look was late, so there was no gap to tell of, and the memory of sessions let nothing go. (The row of the first minute says "Broken 1": nothing is old enough to be compared yet.) The hour has not been run.
 
 The watched sessions started twenty shells a second here, far past the budget: 23% of their `curl`s' connections were seen, 5.1% of those that lived 20 ms, 25.7% at 100 ms and 39.0% at 300 ms. That is about what the looks see alone (0.2, 18.8 and 38.9% for the shells of the program in no session).
+
+**The pace of ordinary work.** The measurement of `pace`, on a quiet Mac, is still to be made. In a trial of twenty seconds for each part, on 31 December 2026 with a load between 8 and 17, everything held: all of 40 connections were seen in each, and a command cost 268 reads with a look every second and 269 with one every five.
 
 **Until an agent is known.** Between an agent's start and the moment Sight knew of its session, 0.9 to 25.0 s passed. For the first agent of a run it was 1.0 to 2.0 s in three runs with a look every second and 16.0 s in one, and 4.6, 25.0 and 25.0 s with a look every five. Its signature has to be read first. The lab starts some forty programs within seconds, whose signatures are read by the same queue, which is a likely reason for the long ones and was not tested. Until an agent is known, the fork watch does not look at its children.

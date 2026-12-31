@@ -13,8 +13,21 @@ final class LabStage {
     /// How many stand-ins are in the chain at whose end `LabOwner.deep` is. One walk of the resolver goes up 32.
     static let depth = 36
 
-    /// How many of them are agents.
-    static let agents = 4
+    /// Who is on a stage.
+    enum Cast: Sendable {
+        /// Every owner there is.
+        case everyone
+        /// The agent of `LabOwner.first` alone, with so many shells that it keeps.
+        case oneAgent(shells: Int)
+
+        /// How many of them are agents.
+        var agents: Int {
+            switch self {
+            case .everyone: 4
+            case .oneAgent: 1
+            }
+        }
+    }
 
     /// Where an order goes: one of the lab's own children, and from there on which child of each.
     private struct Route {
@@ -54,10 +67,16 @@ final class LabStage {
     // MARK: - Starting
 
     /// Starts them all, one after another.
-    func start() async throws {
+    func start(_ cast: Cast) async throws {
         let first = try await startRoot(.agentOne)
         sessions[.first] = first.session
         shells[.first] = first.route
+        if case let .oneAgent(shells) = cast {
+            for _ in 0 ..< shells {
+                send(.keepShell, to: first.route)
+            }
+            return
+        }
         openers[.first] = try await startChild(.worker, of: first.route, 0).route
 
         let inside = try await startChild(.agentTwo, of: first.route, 1)
@@ -165,6 +184,8 @@ final class LabStage {
             openers[planned.owner].map { send(.open(target, after: after), to: $0) }
         case let .child(atOnce):
             shells[planned.owner].map { send(.shell(target, count: atOnce, after: after), to: $0) }
+        case .command:
+            shells[planned.owner].map { send(.run(target, after: after), to: $0) }
         }
     }
 
