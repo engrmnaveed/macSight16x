@@ -63,7 +63,7 @@ The reader sits behind a seam (`ProcessUsageReader`, internal for now) so that t
 1. The machine's CPU ticks, every core (`host_processor_info`, the same call and the same `TickDelta` arithmetic as the `cpu` source), and the time on two clocks: `mach_absolute_time`, the clock a process's start time is on, and `CLOCK_MONOTONIC`, which counts time asleep. Rates divide each change by the difference between two passes' times, taken here in the pass, so a pass that runs late under load does not skew them. Whether anything came between two passes is still the sampler's to say (§6).
 2. Two lists: every pid (`proc_listpids`, `PROC_ALL_PIDS`) and the pids whose effective user is Sight's (`PROC_UID_ONLY`). On the measured Mac the second was exactly the set `proc_pid_rusage` would answer for (669 of 941). The others are counted as not readable and asked nothing. A list that fills its buffer is asked again with more room, since a full buffer may mean pids were left out. A pid listed twice is read once. A process that starts between the lists is in the second and is read. One of the person's own that ends between the first list and the second would look like another account's, so a third list of every pid is taken: a pid in the first and in neither of the later lists had ended, and is counted as exited. The lists themselves (`ProcessIDList`) are sized with room for 64 more pids than asked, and read again with twice the room when they fill it.
 3. For each of the person's own pids, its counters (`proc_pid_rusage`, `RUSAGE_INFO_V6`). They carry the moment the process started (`ri_proc_start_abstime`), whether it has ended (`ri_proc_exit_abstime`), and the UUID of its executable (`ri_uuid`).
-4. When the pid is held with the same start and the same executable, that is all: its key, name, path and app come from what is held (`ProcessIdentityCache`). Otherwise (a new process, a pid given to a new process, or a process that started another program) three more calls:
+4. Reuse a held identity only for the same pid, start time and executable UUID. Leave missing paths and candidates for the macOS row (§3.5) out of `ProcessIdentityCache`. For these and other cache misses make three more calls.
    - who it is (`proc_pidinfo`, `PROC_PIDTBSDINFO`): the start time that makes the `ProcessKey`, and the name;
    - its path (`proc_pidpath`);
    - its counters again. They are kept only when both reads found the same start, so a process that ended and whose pid was given to a new process during the read never mixes the two.
@@ -72,11 +72,11 @@ The reader sits behind a seam (`ProcessUsageReader`, internal for now) so that t
 |---|---|
 | `EPERM`, or any error other than `ESRCH` | not readable |
 | `ESRCH`, a process that has ended (an exit time, or a zombie), or a different start at the second read | exited |
-| A path the system did not give, or that is not UTF-8 | read, with the path unknown, and asked again at the next pass |
+| A path the system did not give, that fills the buffer up to its terminator, or that is not UTF-8 | read, with the path unknown, and asked again at the next pass |
 
 Every call is in a public header (`<libproc.h>`, `<sys/proc_info.h>`, `<sys/resource.h>`, `<mach/mach_host.h>`). A pass runs on a serial queue of its own, off Swift's shared pool (`OffPoolReader`, `../architecture.md` §6.1), so it never holds a thread other tasks wait for, and a pass that never returned would hold one thread and nothing more.
 
-**Why one call per known process.** The first version read who every process was, before and after its counters, for all 940 or so processes. Back to back that cost 1.3 ms a pass, but a pass every 2 seconds cost 9.6 ms of CPU, at every queue priority tried (utility, user-initiated, background). A lone pass costs several times the CPU time of one in a tight loop, presumably because it runs cold (caches, and a core at a low clock); the cause was not isolated. Spread out like that, the calls for who every process was took 2.7 ms and 0.9 ms, and the counters 5.3 ms. Asking only the person's own processes, and asking who a process is only once, leaves the counters (§5).
+**Why one call per known process.** The first version read who every process was, before and after its counters, for all 940 or so processes. Back to back that cost 1.3 ms a pass, but a pass every 2 seconds cost 9.6 ms of CPU, at every queue priority tried (utility, user-initiated, background). A lone pass costs several times the CPU time of one in a tight loop, presumably because it runs cold (caches, and a core at a low clock); the cause was not isolated. Spread out like that, the calls for who every process was took 2.7 ms and 0.9 ms, and the counters 5.3 ms. Limiting identity reads to cache misses saves those calls for most programs (§5).
 
 ### 3.2 CPU time is in Mach time units
 
@@ -144,7 +144,7 @@ An executable inside a folder whose name ends in `.app` belongs to the outermost
 - **A group's rate is known only when the whole group is**: every member's rate is known and no process that was in it at the previous pass has ended or moved to another group by starting another program. A member that ended took its last interval's use with it, so the sum would be too low. Memory is the sum of the members' footprints now; memory they share is counted in each.
 - **Limits.** Helpers that work for an app from outside its bundle (system services, XPC services in frameworks) are not counted with it: linking them needs the responsible process, which only an undocumented call gives (S7 §4.9, decision #15). An app shipped inside another app's bundle counts as part of the outer one. A path cut at 4,096 bytes is in no bundle. An app's totals leave out members that cannot be read, such as a daemon running as root from inside the app's own bundle: the group does not say that any are missing.
 
-Paths are held with the rest of a process's identity and asked again only when the process starts another program, which changes its executable's UUID (`ri_uuid`). A pid keeps its start time across `exec`, so the start alone would keep the old name and path.
+The two counter reads around an identity and path must agree on start and executable UUID (§3.1). A different UUID with the same start leaves the counters usable and the name, path and app unknown until another pass. A copy can keep the UUID. Check every candidate afresh so a copy elsewhere cannot inherit a cached place in macOS. A move into the set with an unchanged UUID can go unnoticed in a cached outsider. Neither read rules out all concurrent program changes.
 
 ### 3.6 Top N
 
@@ -279,6 +279,8 @@ Package idle wakeups were 0.00 a second in every run. The two runs differ by mor
 ## 9. Verify
 
 - The access table of §2, on each macOS release.
+- **Verify M1-29 on macOS 26 and 27 as an ordinary user, then on each release.** Check the included trees against the authenticated system volume, firmlinks, writable overlays, mounts and platform signatures. Compare a service in a framework, Finder, Dock, a nested helper, Safari, a shell and a data-volume copy. Check the target spelling returned by `proc_pidpath` for symlinks, alternate case, aliases, long paths and removed files. Stop on any foreign inclusion or unverified protection.
+- **Verify changes and coverage** with a controlled child running a different executable and a same-UUID copy. Compare readable membership with My Processes, check denied accounts only affect coverage and the CPU remainder, look for missing rates during churn, and repeat §5 at both intervals. Record counts and outcomes alone.
 - That Activity Monitor's My Processes view orders the same five, by the steps in §4.2.
 - That `ri_phys_footprint` is Activity Monitor's Memory column, beyond `top`'s MEM.
 - What `ri_energy_nj` leaves out: GPU work in particular.

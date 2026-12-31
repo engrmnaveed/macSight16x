@@ -7,11 +7,9 @@ import SightCore
 /// One pass over the process list: lists every process, then reads each one it may.
 ///
 /// With a user, only that user's processes are asked anything (`processIDs(ofUser:)`); every other listed process is
-/// counted as not readable without a call, since the system would refuse it. A process already known costs one call,
-/// its counters. A process not known yet (new, a pid given to a new process, or one that started another program)
-/// costs four: its counters, who it is, its path, and its counters again. Those are kept only when both reads of the
-/// counters found the same start time, so a pid that ended and was given to a new process during the read never mixes
-/// the two. A process that ends during its read counts as exited; one the system refuses, as not readable.
+/// counted as not readable without a call, since the system would refuse it. A cache hit costs one call for counters.
+/// For the rest, including macOS candidates, read the identity and path between two counter reads. A changed start
+/// means the process ended. A changed executable leaves the counters readable but the program unknown for this pass.
 enum ProcessPassReader {
     /// What became of one listed process.
     enum Outcome: Equatable {
@@ -70,11 +68,7 @@ enum ProcessPassReader {
         case .found, .gone: return .exited
         case .refused, .failed: return .notReadable
         }
-        if var held = cache.entry(for: pid, started: usage.started, executable: usage.executable) {
-            if !held.path.isKnown {
-                (held.path, held.app) = path(of: pid, from: system)
-                cache.store(held, for: pid)
-            }
+        if let held = cache.entry(for: pid, started: usage.started, executable: usage.executable) {
             return .read(counters(held, usage))
         }
         return identify(pid, usage: usage, from: system, cache: &cache)
@@ -100,13 +94,14 @@ enum ProcessPassReader {
         case .found, .gone: return .exited
         case .refused, .failed: return .notReadable
         }
+        let stable = confirmed.executable == usage.executable
         let entry = ProcessIdentityCache.Entry(
             started: confirmed.started,
             executable: confirmed.executable,
             key: identity.key,
-            name: identity.name.map(ObservedString.init),
-            path: path,
-            app: app
+            name: stable ? identity.name.map(ObservedString.init) : .unknown(.notReported),
+            path: stable ? path : .unknown(.notReported),
+            app: stable ? app : nil
         )
         cache.store(entry, for: pid)
         return .read(counters(entry, confirmed))

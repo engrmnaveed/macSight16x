@@ -113,6 +113,44 @@ struct ProcessPassReaderTests {
         #expect(system.calls(to: 10) == System.Calls(identity: 1, usage: 4, path: 1))
     }
 
+    @Test func `a fresh service path keeps a copy with the same UUID out`() throws {
+        let system = System()
+        var cache = ProcessIdentityCache()
+        let service = "/System/Library/Frameworks/Example.framework/XPCServices/worker"
+        system.add(10, path: .found(service))
+        system.add(11, path: .found("/System/Library/CoreServices/Finder.app/Contents/MacOS/Finder"))
+        system.add(12, path: .found("/usr/libexec/cups/tool"))
+        _ = try pass(system, cache: &cache)
+        // A copy can have the same executable UUID.
+        let copyIdentity = System.identity(10, name: "copy")
+        system.add(10, identities: [.found(copyIdentity)], path: .found(ProcessFixtures.Paths.tool))
+        let copy = try #require(pass(system, cache: &cache).processes.first)
+        #expect(copy.path == .known(ObservedString(ProcessFixtures.Paths.tool)))
+        #expect(copy.name == .known(ObservedString("copy")))
+        #expect(system.calls(to: 10) == System.Calls(identity: 1, usage: 2, path: 1))
+        for pid: Int32 in [11, 12] {
+            #expect(system.calls(to: pid) == System.Calls(identity: 1, usage: 3, path: 1))
+        }
+    }
+
+    @Test func `a failed path and exec during recovery both lose the service identity`() throws {
+        let system = System()
+        var cache = ProcessIdentityCache()
+        let service = "/usr/libexec/worker"
+        system.add(10, path: .found(service))
+        _ = try pass(system, cache: &cache)
+        system.add(10, path: .failed)
+        #expect(try pass(system, cache: &cache).processes.first?.path == .unknown(.notReported))
+        let changed = System.usage(executable: 2)
+        system.add(10, usages: [.found(System.usage()), .found(changed)], path: .found(service))
+        let crossed = try pass(system, cache: &cache)
+        #expect(crossed.coverage == ProcessCoverage(read: 1, notReadable: 0, exited: 0))
+        #expect(crossed.processes.first?.path == .unknown(.notReported))
+        #expect(crossed.processes.first?.name == .unknown(.notReported))
+        system.add(10, usages: [.found(changed)], path: .found(ProcessFixtures.Paths.app))
+        #expect(try pass(system, cache: &cache).processes.first?.app?.name.untrusted == "Example")
+    }
+
     @Test func `a process that starts another program is asked again who it is`() throws {
         let system = System()
         system.add(10)

@@ -60,6 +60,6 @@ struct ProcessResourceUsage: Sendable, Hashable {
     let started: UInt64
     /// Whether the process has ended and is waiting for its parent to collect it.
     let hasExited: Bool
-    /// The UUID of the executable the process is running, which changes when it starts another program.
+    /// The UUID of the executable. Two copies of a program can share it.
     let executable: UUID
 }
