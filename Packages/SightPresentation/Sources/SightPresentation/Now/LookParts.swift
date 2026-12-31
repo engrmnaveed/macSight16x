@@ -10,14 +10,20 @@ actor LookParts {
     private var ended: Task<Void, Never>?
     private var pending: [UUID: () -> Void] = [:]
 
-    func end(_ stored: StoredDays?, budget: LookBudget) async {
+    private let forget: @Sendable (UUID) async -> Void
+
+    init(forget: @escaping @Sendable (UUID) async -> Void) {
+        self.forget = forget
+    }
+
+    func end(budget: LookBudget) async {
         if ended == nil {
             for cancel in pending.values {
                 cancel()
             }
             pending = [:]
             ended = Task {
-                await stored?.forget(positionsOf: id)
+                await forget(id)
                 budget.release(self)
             }
         }
