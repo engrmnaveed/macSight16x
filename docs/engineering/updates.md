@@ -151,18 +151,11 @@ They are in `App/Info.plist`, the same in every build.
 
 ### 3.4 Where the update key is kept
 
-**Open for the owner to decide.** The private half can be kept in either of two places, subject to the trial below.
+**The owner keeps the private update key in his login keychain.** He decided this on 1 January 2027. He creates the key once with Sparkle’s `generate_keys --account ALIAS` from the pinned archive, with login as his default keychain. He chooses the account name and gives the same name to `Scripts/make-version-list`. Only the public half goes in `project.yml` (§3.1).
 
-| Place | What the owner does | When the key is available |
-|---|---|---|
-| Login keychain | Use the login keychain for the release account. Allow each use individually. | While that keychain is unlocked, normally throughout the login session. |
-| A keychain file of its own | Give it its own password. Make it searchable and unlock it for signing. Allow each use individually. Lock it again and restore the search list even on interruption. | While that file is searchable and unlocked. **Verify** with the disposable trial below. |
+The owner considered a separate keychain file that could stay locked between releases because programs running as him can reach the key in his login keychain while he is logged in.
 
-In both cases `Scripts/make-version-list` takes only the account name. Sparkle has no option for a keychain path. The call is `sign_update --account ALIAS -p FILE` for both the disk image and the exact bytes above the list’s signature. The writer checks the archive against the SHA-256 pinned by the tagged SightUpdates manifest and checks the unpacked files again at each use. Only the signer gets the account’s home folder. The command changes no keychain settings, handles no private key or password and prints no tool output.
-
-`.github/workflows/try-update-keychain.yml` finds out, on one of GitHub's machines, with a key that is made in the run and is good for nothing. A maintainer starts it by hand. It runs on no pull request and on no push, has no secret, and its token can only read. `Scripts/try-update-keychain` asks the questions and prints each with a yes or a no: whether the key lands in that file and in no other, whether a copy of the file opens elsewhere with the same key, whether a signature made with it fits, and whether the key is of no use while the file is locked or before somebody allows it. The script starts nothing on any other machine, because it changes which keychain is the default one. It knows GitHub's machine by two variables and by the account's home as the system gives it, which no variable can change; its first lines say what it would change on a person's Mac.
-
-It has not been run yet. Its answers are written here once it has, and it is run again when the pin moves.
+The writer checks the archive against the SHA-256 pinned in the tagged SightUpdates manifest and checks the unpacked files again at each use. It calls `sign_update --account ALIAS -p FILE` once for the disk image and once for the exact bytes above the list’s signature. Only Sparkle’s signer gets the owner’s home folder. The writer opens, locks and changes no keychain. It never sees the private key or password. If macOS asks, allow each expected use individually.
 
 ## 4. How the app uses the library
 
@@ -254,7 +247,9 @@ Where one newer release can be taken and one that is newer still can't, the firs
 
 **A release on a channel (`sparkle:channel`) is not counted.** It is for people who joined that channel, and Sight has none to join.
 
-**The writer checks the same rules.** `Scripts/make-version-list` refuses `sparkle:minimumUpdateVersion`, `sparkle:phasedRolloutInterval`, `sparkle:channel` and `sparkle:informationalUpdate` as elements or attributes under any prefix. It accepts only its own whole-image format, with one enclosure per final. A candidate has no separate display version or opt-in channel, so it never goes on the list. [Releasing](releasing.md) §6.4 describes the retained history and recovery after a loss.
+**The highest build must match the published release exactly.** Before signing the new list, `Scripts/make-version-list` reads the build number from the app in the newest final’s published disk image. It refuses a list whose highest build is lower, which would leave that release out, or higher, which could make Sight refuse the true list later. It requires every earlier public final in order, preserves its entry byte for byte and adds just the new release. Build numbers must rise at every step.
+
+The writer refuses `sparkle:minimumUpdateVersion`, `sparkle:phasedRolloutInterval`, `sparkle:channel` and `sparkle:informationalUpdate` as elements or attributes under any prefix. It accepts only its own whole-image format, with one enclosure per final. A candidate has no separate display version or opt-in channel, so it never goes on the list. [Releasing](releasing.md) §6.4 describes how to recover a lost list.
 
 The writer verifies the trailing `sparkle-signatures` block against the unsigned byte count and the app’s public key before reading the XML. Immediately before signing it reads its own output back and compares the old entries and the one addition. After signing, `LoopbackTests.published` serves those exact bytes on the loopback interface to the app’s own updater, with the same public key. Sight must report a signed list naming the expected newest release. From the preceding build it must offer that release with the expected plain-text notes. For the first list, from its own build, it must find nothing newer. The test accepts no offer and installs nothing. The writer requires the digest of the bytes the test read.
 
