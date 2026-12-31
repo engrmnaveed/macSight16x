@@ -19,11 +19,19 @@ public actor FlowPipeline {
 
     private let sources: [FlowSource]
     private let feed: FlowSessionFeed
-    private let sink: any FlowSink
+    let sink: any FlowSink
+    var pending: FlowHold?
+    var clearance: FlowClearance?
+    var logWrite: @Sendable (Int) -> Void = { count in
+        FlowPipeline.log.notice("Consecutive write failures: \(count, privacy: .public)")
+    }
+
+    public internal(set) var consecutiveFailures = 0
+    public internal(set) var recoveries = 0
     let clock: FlowClock
 
     /// What it knows and decides. Tests read it.
-    private(set) var core: FlowCore
+    var core: FlowCore
 
     /// The tasks that read the streams.
     private var readers: [Task<Void, Never>] = []
@@ -39,7 +47,7 @@ public actor FlowPipeline {
     private var isClosed = false
     private var waitingForTurn: [CheckedContinuation<Void, Never>] = []
     /// The latest change of the browsers and the agents that was asked for. The next one waits for it. Tests read it.
-    private(set) var latestChange: Task<Void, Never>?
+    var latestChange: Task<Void, Never>?
     private var isStarted = false
     private var isStopped = false
 
@@ -99,39 +107,6 @@ public actor FlowPipeline {
         await Task { await writeAndClose(rebuilding: rebuilding) }.value
     }
 
-    /// Changes the browsers and the agents, as when the registry is refreshed, the person adds a browser or another app
-    /// becomes their default one. What was stored of where a new browser connected is cleared, and nothing more is
-    /// written until it is.
-    ///
-    /// `recognizing` is to change what recognizes the agents. A program may leave one list for the other, and until it
-    /// is recognized by the new registry it must not be taken for neither. So while `recognizing` runs, the old list
-    /// and the new one are in use together. It always runs, once, and may do nothing when the registry stays.
-    ///
-    /// Changes are made one at a time, in the order in which they were asked for, and to their end though the caller is
-    /// cancelled. So `recognizing` must not ask for another: that one would wait for it.
-    public func change(
-        to browsers: BrowserList,
-        agents: FlowAgents,
-        recognizing: @escaping @Sendable () async -> Void
-    ) async {
-        let before = latestChange
-        let turn = Task {
-            await before?.value
-            use(core.browsers.union(browsers))
-            // Before the sessions: one of a new agent is then stored with its name.
-            core.use(agents)
-            await recognizing()
-            use(browsers)
-        }
-        latestChange = turn
-        await turn.value
-    }
-
-    private func use(_ browsers: BrowserList) {
-        core.use(browsers)
-        pump()
-    }
-
     /// Erases what the store has by the work given, and everything held here with it. Nothing from before comes back:
     /// the providers are read again from then on, under a new run, and a connection first seen earlier is passed over.
     /// If the work throws, nothing here is forgotten, and reading goes on as after a stream that ended.
@@ -152,7 +127,8 @@ public actor FlowPipeline {
     /// is held in memory only.
     public func recentFarEnd(of connection: ConnectionID) -> RecentFarEnd? {
         core.settleTail(at: clock.moment)
-        return core.tail.farEnd(of: connection)
+        let recent = core.tail.farEnd(of: connection)
+        return sink.givesFarEnds ? recent : nil
     }
 
     // MARK: - Turns
@@ -174,8 +150,12 @@ public actor FlowPipeline {
         guard !isStopped else { return await sink.compaction }
         isStopped = true
         timer?.cancel()
-        core.quit(at: clock.moment)
+        let cutoff = clock.moment
+        core.quit(at: cutoff)
         await takeSteps()
+        if sink.hold != nil {
+            await saveLosses(core.discarded(at: cutoff))
+        }
         core.countUnsettled()
         logCounts()
         return rebuilding ? await sink.compactIfOwed() : await sink.compaction
@@ -235,6 +215,11 @@ private extension FlowPipeline {
             guard !Task.isCancelled else { return }
             core.subscribed(to: source.id, capabilities, streamTime: source.streamTime(), at: clock.moment)
             for await event in source.provider.events() {
+                if case let .gap(gap) = event, sink.hold != nil,
+                   let loss = core.loss(gap, from: source.id, stream: .connections)
+                {
+                    await saveLosses([loss])
+                }
                 await waitForRoom { $0.canRead(source.id) || $0.isGivenUp(source.id) }
                 guard !Task.isCancelled, !core.isGivenUp(source.id) else { return }
                 core.take(event, from: source.id, at: clock.moment)
@@ -252,6 +237,11 @@ private extension FlowPipeline {
             guard !Task.isCancelled else { return }
             core.subscribedToSessions(streamTime: feed.streamTime(), at: clock.moment)
             for await event in feed.sessions.events() {
+                if case let .gap(gap) = event, sink.hold != nil,
+                   let loss = core.loss(gap, from: feed.id, stream: .processes)
+                {
+                    await saveLosses([loss])
+                }
                 await waitForRoom { $0.canReadSessions }
                 guard !Task.isCancelled else { return }
                 core.take(event, at: clock.moment)
@@ -281,10 +271,14 @@ private extension FlowPipeline {
 
 // MARK: - Asking, polling, writing and waiting
 
-private extension FlowPipeline {
+extension FlowPipeline {
     /// Does what is due and starts what has work. Called after every change.
     func pump() {
         guard isRunning else { return }
+        // A held answer may arrive just after the hold ended.
+        if core.isBatchHeld, sink.hold == nil {
+            core.isBatchHeld = false
+        }
         core.settle(at: clock.moment)
         if asker == nil, let process = core.takeAsk(at: clock.moment) {
             asker = Task { await self.ask(process) }
@@ -299,7 +293,9 @@ private extension FlowPipeline {
         resumeReaders()
         setTimer()
     }
+}
 
+private extension FlowPipeline {
     /// Asks the session seam about a process, and then about every other that is due.
     func ask(_ first: ProcessKey) async {
         var next: ProcessKey? = first
@@ -346,9 +342,10 @@ private extension FlowPipeline {
         while isRunning || core.isQuitting, let step = core.nextStep(at: clock.moment) {
             let result = await take(step)
             core.finish(step, result, at: clock.moment)
-            if case let .failed(error) = result {
-                Self.log.error("The store did not take a step (\(error == .refused, privacy: .public) if refused)")
+            if case let .scrub(list) = step, case .done = result, !core.owesScrub, let pending {
+                clearance = FlowClearance(hold: pending, browsers: list)
             }
+            note(step, result)
             resumeReaders()
         }
     }
@@ -363,7 +360,7 @@ private extension FlowPipeline {
             case let .openRun(_, run):
                 return try await .opened(sink.openRun(run))
             case let .write(batch):
-                try await sink.write(batch)
+                guard try await sink.submit(batch) else { return .held }
             }
             return .done
         } catch {

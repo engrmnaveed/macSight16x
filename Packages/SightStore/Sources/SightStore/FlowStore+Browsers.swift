@@ -28,14 +28,17 @@ public extension FlowStore {
     @discardableResult
     func scrubFarEnds(of browsers: BrowserList) async throws(FlowSinkError) -> FlowScrubResult {
         // Before the work, so that both hold though the work may fail and must be asked for again.
-        let turn = farEnds.withLock { $0.close(for: .list) }
-        memory.withLock { $0.browsers = browsers }
+        let turn = database.farEnds.withLock { gate in
+            gate.memory.browsers = browsers.canRecord ? browsers : nil
+            return gate.close(for: .list)
+        }
+        guard browsers.canRecord else { throw .browsersNotNamed }
         return try await clearByTheList(turn)
     }
 
     /// Why nothing that says where anything connected can be read now, or `nil` when it can.
     nonisolated var clearing: FlowClearing? {
-        farEnds.withLock(\.clearing)
+        database.farEnds.withLock(\.clearing)
     }
 
     /// How many connections were stored without where they went, or had it cleared again, since the store was made,
@@ -46,7 +49,7 @@ public extension FlowStore {
     /// stored. Neither the session nor the program need be a browser's, so a screen that says why a place is missing
     /// cannot tell it from those alone.
     nonisolated var farEndsLeftOut: Int {
-        memory.withLock(\.farEndsLeftOut)
+        database.farEnds.withLock(\.memory.farEndsLeftOut)
     }
 }
 
@@ -103,7 +106,7 @@ extension FlowStore {
             try await cleared.add(clear(turn, sought.job) { try sought.clear(&$0, $1) })
         }
         // A read need not wait for the files: what it reads is in the tables.
-        farEnds.withLock { $0.cleared(turn) }
+        database.farEnds.withLock { $0.cleared(turn) }
         if cleared.isAnything {
             let outcome = await compact()
             // One that a revision had asked for may have come first, and cleared what this scrub left too.
@@ -123,31 +126,31 @@ extension FlowStore {
     ///
     /// While the list that was named last is still to be cleared by, it does nothing: that clears these too.
     func clearPrograms(within transactions: inout Int) async throws(FlowSinkError) -> Cleared? {
-        guard farEnds.withLock({ !$0.isListOwed }) else { return nil }
+        guard database.farEnds.withLock({ !$0.isListOwed && $0.hold == nil }) else { return nil }
         // Beside the daily work, a record that is to be kept asks for this too.
-        let before = farEnds.withLock { $0.turn(of: .programs) }
+        let before = database.farEnds.withLock { $0.turn(of: .programs) }
         var cleared = Cleared()
         var turn: FarEndGate.Turn?
         for sought in Sought.allCases {
             guard try await isAnyLeft(sought, turn) else { continue }
-            let closed = turn ?? farEnds.withLock { $0.close(for: .programs) }
+            let closed = turn ?? database.farEnds.withLock { $0.close(for: .programs) }
             turn = closed
             try await cleared.add(clear(closed, sought.job) { try sought.clear(&$0, $1) })
             transactions -= 1
         }
         guard let turn else {
             if let before {
-                farEnds.withLock { $0.cleared(before) }
+                database.farEnds.withLock { $0.cleared(before) }
             }
             return nil
         }
-        farEnds.withLock { $0.cleared(turn) }
+        database.farEnds.withLock { $0.cleared(turn) }
         return cleared
     }
 
     /// Whether `clearPrograms(within:)` would find anything now. It writes nothing, and the writer is free meanwhile.
     func isAnythingFound() async throws(FlowSinkError) -> Bool {
-        guard let browsers = memory.withLock({ $0.browsers }) else { return true }
+        guard let browsers = database.farEnds.withLock(\.memory.browsers) else { return true }
         return try await look("look for what a browser left") { connection in
             try Sought.allCases.contains { try $0.isAnyLeft(by: browsers, in: connection) }
         }
@@ -156,14 +159,14 @@ extension FlowStore {
     /// Whether there is any of what is sought. The search is made while the writer is free. When it fails after the
     /// gate was closed, the gate says so, and the log gives up what was cleared before it.
     private func isAnyLeft(_ sought: Sought, _ turn: FarEndGate.Turn?) async throws(FlowSinkError) -> Bool {
-        guard let browsers = memory.withLock({ $0.browsers }) else { return false }
+        guard let browsers = database.farEnds.withLock(\.memory.browsers) else { return false }
         do {
-            return try await look("look for what a browser left") { connection in
+            return try await look(turn == nil ? "look for what a browser left" : nil) { connection in
                 try sought.isAnyLeft(by: browsers, in: connection)
             }
         } catch {
             if let turn {
-                farEnds.withLock { $0.failed(turn, .databaseFailed) }
+                database.farEnds.withLock { $0.failed(turn, .databaseFailed) }
                 await database.emptyLog()
             }
             throw error
@@ -178,10 +181,10 @@ extension FlowStore {
         _ work: @escaping @Sendable (inout FlowScrub, BrowserList) throws -> Int
     ) async throws(FlowSinkError) -> Cleared {
         do {
-            return try await transaction(job, failing: { [self] error in
-                farEnds.withLock { $0.failed(turn, FlowClearingFailure(error)) }
+            return try await transaction(turn.isList ? nil : job, failing: { [self] error in
+                database.farEnds.withLock { $0.failed(turn, FlowClearingFailure(error)) }
             }, { [self] connection in
-                guard let browsers = memory.withLock({ $0.browsers }) else { return Cleared() }
+                guard let browsers = database.farEnds.withLock(\.memory.browsers) else { return Cleared() }
                 var scrub = try FlowScrub(connection, classifier: classifier, room: room)
                 let connections = try work(&scrub, browsers)
                 if scrub.hasCleared {

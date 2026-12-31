@@ -25,13 +25,13 @@ public extension FlowStore {
                 try connection.execute(sql: StoreSQL.eraseMarks, arguments: ["time": time.stored])
                 try SightDatabase.oweCompaction(connection, for: .cleared)
                 database.debt.withLock { $0.owe(.cleared) }
-                memory.withLock { $0.history = ContactHistory() }
+                database.farEnds.withLock { $0.memory.history = ContactHistory() }
             }
         } catch {
             throw Self.sinkError(error, "erase the connection history")
         }
         jobs.erased()
-        farEnds.withLock { $0.foundNoPrograms() }
+        database.farEnds.withLock { $0.foundNoPrograms() }
         danglingReferences = 0
         // One that a revision had asked for may have come first, and cleared what this left too.
         let outcome = await compact()

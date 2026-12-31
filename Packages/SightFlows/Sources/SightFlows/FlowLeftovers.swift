@@ -32,11 +32,17 @@ public struct FlowLeftovers: Sendable, Hashable {
     /// The sessions with no end.
     public let sessions: [FlowSession]
 
+    /// Losses already recorded past the progress of an unfinished run.
+    public let losses: [FlowGapRecord]
+
     /// Makes what was left.
-    public init(runs: [FlowRunRecord], connections: [Connection], sessions: [FlowSession]) {
+    public init(
+        runs: [FlowRunRecord], connections: [Connection], sessions: [FlowSession], losses: [FlowGapRecord] = []
+    ) {
         self.runs = runs
         self.connections = connections
         self.sessions = sessions
+        self.losses = losses
     }
 }
 

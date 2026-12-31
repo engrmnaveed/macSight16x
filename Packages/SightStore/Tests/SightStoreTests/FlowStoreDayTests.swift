@@ -47,7 +47,7 @@ struct FlowStoreDayTests {
     @Test func `an empty store has an empty day`() async throws {
         let flows = try await FlowsDatabase.make(withGraph: false)
         let store = FlowStore(database: flows.database)
-        try await store.scrubFarEnds(of: [])
+        try await store.scrubFarEnds(of: Made.unrelated)
         let part = try await store.day(from: Self.start, after: nil, limit: 100)
         #expect(part.page.records.isEmpty && !part.hasMore)
         #expect(part.position == .changed(revision: 0))

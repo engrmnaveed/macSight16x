@@ -68,7 +68,9 @@ struct FlowStoreScrubTests {
         let nothing = FlowScrubResult(connections: 0, compaction: .notOwed)
         let before = try await browsed.fixture.contents()
         #expect(try await browsed.fixture.store.scrubFarEnds(of: [unmet]) == nothing)
-        #expect(try await browsed.fixture.store.scrubFarEnds(of: []) == nothing)
+        await #expect(throws: FlowSinkError.browsersNotNamed) {
+            try await browsed.fixture.store.scrubFarEnds(of: [])
+        }
         #expect(try await browsed.fixture.contents() == before)
         try await browsed.fixture.store.scrubFarEnds(of: [browsed.browser])
         let once = try await browsed.fixture.contents()
@@ -166,7 +168,7 @@ struct FlowStoreScrubTests {
         try await fixture.write(agent.opened(fixture.looks))
         #expect(try await fixture.record(agent).destination.isKnown, "an agent's session is no browser")
 
-        try await fixture.store.scrubFarEnds(of: [])
+        try await fixture.store.scrubFarEnds(of: Made.unrelated)
         try await fixture.write(MadeFlow.seen(7, at: 102, to: 9, browser).opened(fixture.looks))
     }
 }

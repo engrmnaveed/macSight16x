@@ -96,7 +96,7 @@ extension StoreLife {
     }
 
     /// A gap that began under an earlier run keeps its beginning, and never ends before it.
-    private func stored(_ gap: ObservationGap) -> ObservationGap {
+    func stored(_ gap: ObservationGap) -> ObservationGap {
         let from = stored(gap.from)
         return ObservationGap(from: from, to: max(stored(gap.to), from), reason: gap.reason) ?? gap
     }
@@ -133,7 +133,13 @@ extension StoreLife {
                 )
             },
             connections: left.connections,
-            sessions: left.sessions.map { session throws(FlowValueRefusal) in try session.moved(by: given) }
+            sessions: left.sessions.map { session throws(FlowValueRefusal) in try session.moved(by: given) },
+            losses: left.losses.map { gap throws(FlowValueRefusal) in
+                let from = given(gap.from)
+                return try FlowGapRecord(
+                    source: gap.source, stream: gap.stream, from: from, to: max(from, given(gap.to)), reason: gap.reason
+                )
+            }
         )
     }
 }

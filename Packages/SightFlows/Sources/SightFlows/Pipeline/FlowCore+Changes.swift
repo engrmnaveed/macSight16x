@@ -11,8 +11,8 @@ extension FlowCore {
     /// Takes a new list of browsers. Every connection decided from now on is decided by it. What was handed over by the
     /// list before is put right, in the store and then in memory, before anything more is written. The store is told at
     /// once, whatever failed before: from then on it gives none of these browsers' far ends either.
-    mutating func use(_ browsers: BrowserList) {
-        guard browsers != self.browsers else { return }
+    mutating func use(_ browsers: BrowserList, again: Bool = false) {
+        guard again || browsers != self.browsers else { return }
         joiner.browsers = browsers
         owesScrub = true
         scrubsFailed = 0

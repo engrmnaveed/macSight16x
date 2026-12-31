@@ -213,7 +213,7 @@ struct FlowCompactionRoomTests {
         #expect(try await Self.mark(database) == .cleared)
         let clock = HandClock()
         let store = FlowStore(database: database, clock: clock, rebuild: rebuilds.run, room: disk.room)
-        try await store.scrubFarEnds(of: [])
+        try await store.scrubFarEnds(of: Made.unrelated)
         #expect(await eventually { clock.waiting == [Self.interval] })
         clock.advance(by: Self.interval)
         #expect(await eventually { clock.waiting == [Self.interval * 2] }, "the start was the first that failed")

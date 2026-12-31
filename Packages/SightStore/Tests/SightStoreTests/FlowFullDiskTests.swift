@@ -23,7 +23,7 @@ struct FlowFullDiskTests {
     private static func stored(at url: URL) async throws -> SightDatabase {
         let database = try await SightDatabase.open(at: url)
         let store = FlowStore(database: database)
-        try await store.scrubFarEnds(of: [])
+        try await store.scrubFarEnds(of: Made.unrelated)
         let run = try await store.openRun(FlowStoreFixture.looksRun)
         let app = try Made.app("/Applications/Browser.app", process: Made.process(4242))
         for start in stride(from: 0, to: connections, by: 5000) {

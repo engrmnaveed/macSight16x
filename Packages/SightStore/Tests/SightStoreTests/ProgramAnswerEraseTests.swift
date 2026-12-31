@@ -110,7 +110,7 @@ struct ProgramAnswerEraseTests {
     @Test func `clearing a browser, a compaction and erasing the vitals leave every answer`() async throws {
         let fixture = try await AnswerFixture.make()
         let flows = FlowStore(database: fixture.flows.database, clock: HandClock())
-        try await flows.scrubFarEnds(of: [])
+        try await flows.scrubFarEnds(of: Made.unrelated)
         let run = try await flows.openRun(FlowStoreFixture.exactRun)
         let browser = try Made.app("/Applications/Browser.app", process: Made.process(4242))
         try await flows.write(FlowBatch(changes: [MadeFlow.exact(1, browser).opened(run)]))

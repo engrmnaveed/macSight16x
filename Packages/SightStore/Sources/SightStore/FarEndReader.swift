@@ -99,9 +99,9 @@ extension FlowStore {
         _ work: @escaping @Sendable (FarEndReader) throws -> Value
     ) async throws(FlowReadError) -> Value {
         guard !database.isClosed else { throw .unavailable }
-        let begun = try farEnds.withLock { gate throws(FlowReadError) in try gate.begin() }
+        let begun = try database.farEnds.withLock { gate throws(FlowReadError) in try gate.begin() }
         let value = try await read { try work(FarEndReader($0.connection)) }
-        try farEnds.withLock { gate throws(FlowReadError) in try gate.end(begun) }
+        try database.farEnds.withLock { gate throws(FlowReadError) in try gate.end(begun) }
         return value
     }
 }

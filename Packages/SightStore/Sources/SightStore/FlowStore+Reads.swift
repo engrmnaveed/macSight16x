@@ -119,7 +119,7 @@ public extension FlowStore {
                 return try database.time.life?.given(left) ?? left
             }
         } catch {
-            throw Self.sinkError(error, "read what was left open")
+            throw Self.sinkError(error, nil)
         }
     }
 

@@ -102,7 +102,7 @@ struct PipelineOverStoreTests {
         let (flows, store) = try await Self.store()
         var bench = StoreBench(
             store, [Self.app, Self.browser], sources: [.contentFilter(watchOnly: true)],
-            browsers: BrowserList(bundlePaths: [], signatures: [])
+            browsers: Made.unrelated
         )
         await bench.subscribe()
         let kept = PipelineFlow(1, Self.app, host: "www.example.com")

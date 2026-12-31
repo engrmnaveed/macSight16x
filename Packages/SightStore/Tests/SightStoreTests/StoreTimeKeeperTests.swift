@@ -210,7 +210,7 @@ struct StoreTimeKeeperTests {
         let clock = ManualStoreClock(wall: Made.time(0), monotonic: TimedStore.started)
         let metrics = MetricsStore(database: flows.database, clock: clock)
         let store = FlowStore(database: flows.database, clock: HandClock())
-        try await store.scrubFarEnds(of: [])
+        try await store.scrubFarEnds(of: Made.unrelated)
         let pipeline = try await metrics.flowClock(appStarted: .zero, elapsed: { .zero }, sleep: { _ in })
         let time = TimedStore(flows: flows, clock: clock, metrics: metrics, store: store, pipeline: pipeline)
         var bench = await time.bench(1)

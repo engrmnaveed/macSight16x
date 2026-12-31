@@ -220,6 +220,7 @@ struct FlowJobTests {
             reached.insert(through)
             #expect(counted == through && whole == ["ok"], "part \(part)")
             let store = FlowStore(database: database)
+            try await store.scrubFarEnds(of: Made.unrelated)
             try await store.runJobs(at: Made.time(0))
             for (sql, rows) in zip(Self.rollUps, expected) {
                 #expect(try await FlowStoreFixture.rows(sql, in: database) == rows, "part \(part)")

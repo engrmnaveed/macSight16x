@@ -15,9 +15,33 @@ final class WatchedStore: FlowSink {
 
     private let store: any FlowSink
     private let steps = Mutex(Steps())
+    let failBatches = Mutex(false)
 
     init(_ store: any FlowSink) {
         self.store = store
+    }
+
+    var hold: FlowHold? {
+        store.hold
+    }
+
+    var givesFarEnds: Bool {
+        store.givesFarEnds
+    }
+
+    func resume(_ clearance: FlowClearance) -> Bool {
+        store.resume(clearance)
+    }
+
+    func submit(_ batch: FlowBatch) async throws(FlowSinkError) -> Bool {
+        if failBatches.withLock({ $0 }), hold == nil {
+            throw .writeFailed
+        }
+        return try await note("write a batch") { () async throws(FlowSinkError) in try await store.submit(batch) }
+    }
+
+    func writeLosses(_ gaps: [FlowGap]) async throws(FlowSinkError) {
+        try await store.writeLosses(gaps)
     }
 
     /// Whether a step has failed.

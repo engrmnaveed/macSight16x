@@ -73,7 +73,7 @@ struct FlowPipelineOverStoreTests {
         let stage = PipelineStage(over: held, in: flows, limits: FlowLimits(ended: 3))
         stage.set(.renamed(20))
         try await stage.start()
-        await held.hold()
+        await held.holdBatch()
         let first = PipelineFlow(1, .renamed(20), at: stage.now, host: PipelineFlow.browsersHost)
         stage.send(.appeared(first.record()))
         try await stage.pass(40, until: "Its first record is being written") {

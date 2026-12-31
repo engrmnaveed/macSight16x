@@ -259,7 +259,8 @@ extension FlowLeftovers {
         // Store time may have moved back since the last run. A gap of no length then says that something was missed,
         // and it is told of only where no other one says so.
         let asleep = left.map(\.progress.readThrough).filter { $0 < started || start <= started }
-        var gaps = asleep.map { ObservationGap(from: $0, to: started, reason: .notRunning) }
+        // Repeated stops can leave several runs of one provider open. Their restart spans have the same end.
+        var gaps = asleep.min().map { [ObservationGap(from: $0, to: started, reason: .notRunning)] } ?? []
         if started < start {
             gaps.append(ObservationGap(from: started, to: start, reason: .notLooking))
         }
@@ -267,7 +268,8 @@ extension FlowLeftovers {
         let items = gaps.compactMap(\.self).flatMap { gap in
             streams.compactMap { try? FlowGap(source: source, stream: $0, gap: gap) }
         }
-        return items.map { .item(.gap($0)) } + left.flatMap { ending($0, at: start) }
+        let remaining = items.flatMap { $0.subtracting(losses) }
+        return remaining.map { .item(.gap($0)) } + left.flatMap { ending($0, at: start) }
     }
 
     /// What was open in a run ended at some moment of the whole time, whichever the gap.

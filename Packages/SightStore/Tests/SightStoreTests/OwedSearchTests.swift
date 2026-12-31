@@ -121,7 +121,7 @@ struct OwedSearchTests {
         try await world.database.pool.read { connection in
             connection.trace { event in
                 guard case let .statement(begun) = event, begun.sql.hasPrefix("SELECT DISTINCT path") else { return }
-                store.farEnds.withLock { _ = $0.close(for: .programs) }
+                store.database.farEnds.withLock { _ = $0.close(for: .programs) }
             }
         }
         #expect(try await store.clearPrograms() == nil)

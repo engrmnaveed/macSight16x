@@ -123,7 +123,7 @@ struct FlowCompactionHoldTests {
         #expect(await store.compaction == .owed)
         #expect(rebuilds.runs == 0)
         #expect(clock.waiting.isEmpty)
-        try await store.scrubFarEnds(of: [])
+        try await store.scrubFarEnds(of: Made.unrelated)
         #expect(await eventually { clock.waiting == [Self.interval] })
         #expect(rebuilds.runs == 0)
         clock.advance(by: Self.interval)

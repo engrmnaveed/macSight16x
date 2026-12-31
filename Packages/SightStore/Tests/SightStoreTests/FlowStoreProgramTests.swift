@@ -156,8 +156,8 @@ struct FlowStoreProgramTests {
         let (fixture, _) = try await Self.each()
         let reopened = FlowStore(database: fixture.flows.database)
         try await reopened.runJobs(at: Made.time(60))
-        #expect(await reopened.jobs.retention == nil, "the rest of the day was done")
-        #expect(try await Self.cleared(fixture).isEmpty)
+        #expect(await reopened.jobs.lastRetained == nil)
+        #expect(try await fixture.number("SELECT count(*) FROM flow WHERE destination = 1") == 0)
         #expect(try await reopened.scrubFarEnds(of: MadeProgram.browsers).connections == 4)
     }
 

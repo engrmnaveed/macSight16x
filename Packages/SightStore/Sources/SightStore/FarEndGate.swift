@@ -22,6 +22,10 @@ struct FarEndGate {
     struct Turn: Equatable {
         fileprivate let clearing: Clearing
         fileprivate let number: Int
+
+        var isList: Bool {
+            clearing == .list
+        }
     }
 
     /// What holds the gate closed, and how each stands.
@@ -32,9 +36,42 @@ struct FarEndGate {
     /// How often it was closed.
     private var closings = 0
 
+    var memory = FlowMemory()
+    private(set) var hasCleared = false
+    private(set) var hold: FlowHold?
+    private(set) var attempts = 0
+
+    /// Start a new writer closed, even when reusing the same database. A pending hold survives it.
+    mutating func start() {
+        memory = FlowMemory()
+        hasCleared = false
+        _ = close(for: .list)
+    }
+
+    mutating func holdWriting() -> FlowHold {
+        closings += 1
+        let next = FlowHold()
+        hold = next
+        return next
+    }
+
+    mutating func failedAttempt(_ change: FlowHold) -> Bool {
+        guard hold === change else { return false }
+        attempts += 1
+        return attempts == 10
+    }
+
+    mutating func resume(_ proof: FlowClearance) -> Bool {
+        guard hold === proof.hold, !isListOwed, memory.browsers == proof.browsers else { return false }
+        hold = nil
+        attempts = 0
+        hasCleared = true
+        return true
+    }
+
     /// Why nothing may be read, or `nil` when it may.
     var clearing: FlowClearing? {
-        (closed[.list] ?? closed[.programs])?.state
+        (closed[.list] ?? closed[.programs])?.state ?? (hold == nil ? nil : .underWay)
     }
 
     /// Whether the list that was named last is still to be cleared by.
@@ -71,6 +108,7 @@ struct FarEndGate {
         guard closed[turn.clearing]?.turn == turn else { return }
         closed[turn.clearing] = nil
         if turn.clearing == .list {
+            hasCleared = true
             closed[.programs] = nil
         }
     }

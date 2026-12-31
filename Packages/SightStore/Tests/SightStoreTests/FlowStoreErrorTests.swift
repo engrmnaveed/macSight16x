@@ -88,9 +88,7 @@ struct FlowStoreErrorTests {
         try await reopened.write(batches[2])
     }
 
-    /// The clearing may fail, as on a full disk, and is then asked for again. Meanwhile the list stands: nothing more
-    /// of where a listed browser goes is written.
-    @Test func `the list stands though the scrub that brought it failed`() async throws {
+    @Test func `a failed clearing blocks even a run and an opening with no far end`() async throws {
         let fixture = try await FlowStoreFixture.make()
         let browser = Made.appKey("/Applications/Browser.app")
         let flows = try (1 ... 2).map {
@@ -104,11 +102,18 @@ struct FlowStoreErrorTests {
         }
         await #expect(throws: FlowSinkError.self) { try await fixture.store.scrubFarEnds(of: [browser]) }
         #expect(try await fixture.number("SELECT count(*) FROM flow WHERE destination > 1") == 1, "nothing was cleared")
-        await #expect(throws: FlowSinkError.refused) { try await fixture.write(flows[1].opened(fixture.looks)) }
-        try await fixture.write(flows[1].opened(fixture.looks, farEndNotKept: true))
+        await #expect(throws: FlowSinkError.browsersNotNamed) { try await fixture.write(flows[1].opened(fixture.looks))
+        }
+        await #expect(throws: FlowSinkError.browsersNotNamed) {
+            try await fixture.write(flows[1].opened(fixture.looks, farEndNotKept: true))
+        }
+        await #expect(throws: FlowSinkError.browsersNotNamed) {
+            try await fixture.store.openRun(FlowStoreFixture.looksRun)
+        }
 
         try await fixture.flows.pool.write { try $0.execute(sql: "DROP TRIGGER made_up") }
         #expect(try await fixture.store.scrubFarEnds(of: [browser]).connections == 1)
+        try await fixture.write(flows[1].opened(fixture.looks, farEndNotKept: true))
         #expect(try await fixture.record(flows[0]).facts == flows[0].facts().farEndNotKept())
     }
 

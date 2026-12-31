@@ -86,6 +86,9 @@ struct FlowLane: Sendable {
     /// How far the stream was applied, in store time.
     var reached: Date?
 
+    /// The read-through of the last batch the store took.
+    var committed: Date?
+
     /// The latest look taken, in store time.
     var latestLook: Date?
 

@@ -143,7 +143,7 @@ struct FlowStoreRestartTests {
         let store = FlowStore(database: database, clock: clock, rebuild: rebuilds.run)
         #expect(await store.compaction == .failed(.noRoom))
         #expect(try await Self.isMarked(database))
-        try await store.scrubFarEnds(of: [])
+        try await store.scrubFarEnds(of: Made.unrelated)
         _ = try await store.openRun(FlowStoreFixture.looksRun)
         #expect(await eventually { clock.waiting == [FlowStore.compactionInterval] })
         rebuilds.fail(nil)

@@ -10,8 +10,7 @@ public enum FlowSinkError: Error, Sendable, Hashable {
     /// The store refused a change its tables cannot hold, such as an update of a connection it has no open row for, or
     /// a browser's far end. Nothing of the batch was written, and the same batch is refused again.
     case refused
-    /// The store was not yet told which browsers there are (`FlowSink.scrubFarEnds`), so it takes nothing: it could not
-    /// tell a browser's far end from another's. Nothing was written, and the same write is taken once it knows them.
+    /// The store has yet to clear by a valid list. The pipeline names it again before retrying the write.
     case browsersNotNamed
 }
 
@@ -22,6 +21,19 @@ public enum FlowSinkError: Error, Sendable, Hashable {
 /// host then not reported until its facts come. One that is not to be kept (`FlowBatch.sessionsNotKept`) leaves nothing
 /// but what a connection made in it says of it.
 public protocol FlowSink: Sendable {
+    /// The current change, if batches are held, and whether recent places may be given.
+    var hold: FlowHold? { get }
+    var givesFarEnds: Bool { get }
+
+    /// Reopens only for the current change and the list that cleared both the store and the queue.
+    func resume(_ clearance: FlowClearance) -> Bool
+
+    /// Like `write`, distinguishing a held batch (false) from a failure of the write itself.
+    func submit(_ batch: FlowBatch) async throws(FlowSinkError) -> Bool
+
+    /// Records only evidence of loss, with no progress or other rows.
+    func writeLosses(_ gaps: [FlowGap]) async throws(FlowSinkError)
+
     /// What the store holds with no end, for a start to end.
     func leftOpen() async throws(FlowSinkError) -> FlowLeftovers
 
@@ -32,9 +44,8 @@ public protocol FlowSink: Sendable {
     func write(_ batch: FlowBatch) async throws(FlowSinkError)
 
     /// Names every browser whose far ends are not kept, and clears what was stored of where each connected, under its
-    /// own actor or, by its program, under another's. From then on a new far end of a listed actor is refused, even if
-    /// the clearing failed. Each call gives the whole list, and may be made again. Before the first one a store takes
-    /// no run and no batch (`FlowSinkError.browsersNotNamed`).
+    /// own actor or, by its program, under another's. Each call gives the whole list, and may be made again. Until it
+    /// succeeds the store takes no run and no batch (`FlowSinkError.browsersNotNamed`).
     ///
     /// The store may clear more of them later, as signatures become known. A later record of a connection it cleared
     /// may still carry the far end: the store takes the rest of it and leaves the far end out.
@@ -55,4 +66,39 @@ public protocol FlowSink: Sendable {
     /// rows were deleted waits for the next time Sight runs, and the answer is then `.owed`.
     @discardableResult
     func compactIfOwed() async -> FlowCompaction
+}
+
+/// A sink that only models writes in memory, as in the traffic lab, has no hold.
+public extension FlowSink {
+    var hold: FlowHold? {
+        nil
+    }
+
+    var givesFarEnds: Bool {
+        true
+    }
+
+    func resume(_: FlowClearance) -> Bool {
+        false
+    }
+
+    func submit(_ batch: FlowBatch) async throws(FlowSinkError) -> Bool {
+        try await write(batch)
+        return true
+    }
+
+    func writeLosses(_: [FlowGap]) async throws(FlowSinkError) {
+        throw .refused
+    }
+}
+
+/// One change of the lists, distinct even from another that names the very same browsers.
+public final class FlowHold: Sendable {
+    public init() {}
+}
+
+/// Only the pipeline can give this, after it has rewritten what waited.
+public struct FlowClearance: Sendable {
+    public let hold: FlowHold
+    public let browsers: BrowserList
 }

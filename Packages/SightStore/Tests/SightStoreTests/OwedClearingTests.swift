@@ -105,7 +105,7 @@ struct OwedClearingTests {
         let store = FlowStore(database: flows.database, clock: HandClock())
         #expect(await store.isClearingOwed())
         #expect(await !store.finishClearing())
-        try await store.scrubFarEnds(of: [])
+        try await store.scrubFarEnds(of: Made.unrelated)
         #expect(await !store.isClearingOwed())
         #expect(await store.finishClearing())
     }
@@ -207,11 +207,11 @@ struct OwedClearingTests {
     @Test func `where it fails beside one that succeeds, the reads are open all the same`() async throws {
         let world = try await OwedWorld()
         try await world.owe(.list)
-        let pipelines = world.store.farEnds.withLock { $0.close(for: .list) }
+        let pipelines = world.store.database.farEnds.withLock { $0.close(for: .list) }
         world.disk.free(0)
         #expect(await !world.store.finishClearing())
         #expect(world.store.clearing != nil)
-        world.store.farEnds.withLock { $0.cleared(pipelines) }
+        world.store.database.farEnds.withLock { $0.cleared(pipelines) }
         #expect(world.store.clearing == nil)
     }
 

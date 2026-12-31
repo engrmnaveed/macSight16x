@@ -61,7 +61,7 @@ struct VisitedMac {
         try await store.pull(from: sampler)
         let connections = FlowStore(database: store.database)
         // It stores nothing before it was told which programs are browsers.
-        try await connections.scrubFarEnds(of: [])
+        try await connections.scrubFarEnds(of: Made.unrelated)
         let run = try FlowRun(capabilities: .sampling, started: began, streamOffset: 0, offsetSettled: true)
         let id = try await connections.openRun(run)
         fixture.clock.advance(by: ClockGuard.followWindow)

@@ -145,7 +145,7 @@ private extension FlowStoreFixture {
     func start(at shown: Double, minutes: Double = 16) async throws -> FlowRunID {
         try await endRuns()
         let next = FlowStore(database: flows.database)
-        try await next.scrubFarEnds(of: [])
+        try await next.scrubFarEnds(of: Made.unrelated)
         let run = try FlowRun(
             capabilities: .contentFilter(watchOnly: true),
             started: Made.time(shown * Self.day),
