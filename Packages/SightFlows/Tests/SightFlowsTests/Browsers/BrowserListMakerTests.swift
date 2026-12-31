@@ -111,8 +111,8 @@ struct BrowserListMakerTests {
         #expect(made.earlierOwnList == nil, "before the first there was none to compare with")
     }
 
-    /// The store clears by a list as soon as it has one, for good, so a later list of Sight's own is shown first. One
-    /// that was only made was shown to nobody yet: Sight can quit, or the next one be made for another reason.
+    /// The number of a later list of Sight's own is noted once the store has cleared by it. Nothing was cleared yet by
+    /// one that was only made: Sight can quit, or the next one be made for another reason.
     @Test func `a later list of Sight's own says so until somebody says that it is used`() async throws {
         let mac = try Mac()
         let own = mac.shipped.browsers.sequence
@@ -126,7 +126,7 @@ struct BrowserListMakerTests {
         #expect(try await mac.make().earlierOwnList == nil)
     }
 
-    /// Were the higher number kept, the browsers that the later list adds would join it again with nobody told.
+    /// Were the higher number kept, the later list would look used when it is back, though this Sight went without it.
     @Test func `an older Sight notes its own number, so that the later one says so again`() async throws {
         let mac = try Mac()
         let own = mac.shipped.browsers.sequence
