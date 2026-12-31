@@ -188,7 +188,8 @@ struct LiveWiringPagesTests {
         await parts.reached(step, times: step == .readLists ? 2 : 1)
         #expect(await wiring.stop(.quit).isInTime)
         parts.letGo(step)
-        #expect(await change.value == (step == .changeLists))
+        // Neither a late reading nor a pipeline change alone proves clearance after stop.
+        #expect(await change.value == false)
         await letOthersRun()
         #expect(parts.daysReadBy == [1])
         #expect(!parts.askedInMinutes.contains(.tellPages))

@@ -108,6 +108,9 @@ struct RecordingStartTests {
         #expect(try rig.count("SELECT count(*) FROM flow_run") == 0)
         #expect(try rig.places() == .none)
         #expect(try await store.persons.ownListUsed() == nil)
+        // Let the first automatic pull finish its own try before the next minute's question.
+        try await rig.wait { rig.apps.answers.withLock { $0.readings >= 2 } }
+        await owner.steps?.value
         rig.apps.answers.withLock {
             $0.catalog = true
             $0.registry = true

@@ -18,7 +18,9 @@ struct RecordingStopTests {
         var first: Task<LiveStopped, Never>?
         try await rig.whileWriterIsBusy {
             try await rig.look(2, by: owner)
-            try await rig.look(2, by: owner, after: 20)
+            await letOthersRun()
+            rig.time.clock.pass(.seconds(1))
+            await letOthersRun()
             let flush = Task { await owner.glanceOpens() }
             await letOthersRun()
             rig.time.clock.pass(.seconds(1))
@@ -68,9 +70,8 @@ struct RecordingStopTests {
         END
         """)
         try await rig.look(1, by: owner)
-        try await rig.look(1, by: owner, after: 20)
         await owner.glanceOpens()
-        try await rig.wait {
+        try await rig.advance {
             if (rig.last?.consecutiveFailures ?? 0) > 0 {
                 return true
             }
@@ -81,7 +82,7 @@ struct RecordingStopTests {
         #expect(rig.last?.hold == nil)
         try rig.execute("DROP TRIGGER hold_batch")
         try await rig.look(1, by: owner, after: 90)
-        try await rig.wait { rig.last?.recoveries == 1 }
+        try await rig.advance { rig.last?.recoveries == 1 }
         #expect(rig.last?.consecutiveFailures == 0)
         #expect(try rig.places().flows == 1)
         _ = await owner.stop(.quit)

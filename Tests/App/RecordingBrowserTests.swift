@@ -179,7 +179,7 @@ struct RecordingBrowserTests {
             try await rig.wait { await owner.turnsUnderWay == 0 }
             await owner.pullEnded()
             try await rig.wait { store.flows.givesFarEnds }
-            try await rig.wait {
+            try await rig.advance {
                 await owner.glanceOpens()
                 return try rig.count("SELECT count(*) FROM flow") >= 2
             }
