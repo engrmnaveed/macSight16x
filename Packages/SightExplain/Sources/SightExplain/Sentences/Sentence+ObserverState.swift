@@ -4,7 +4,7 @@ import Foundation
 
 public extension Sentence {
     /// What a page says beside a day of what its source is doing now: "Sight's look is late, so anything since 10:01
-    /// may be missing here." `nil` for a source that looks when it should. All are proposals.
+    /// may be missing here." `nil` for a source that looks when it should. The approved wording is in views.md §13.15.
     ///
     /// Each says what is so of Sight's looking, and then only that something may be missing. A look sees what is there
     /// as it looks, so none says that anything was missed, that nothing happened, or why a look did not come: a Mac

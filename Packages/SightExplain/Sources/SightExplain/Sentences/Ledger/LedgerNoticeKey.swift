@@ -11,7 +11,7 @@ enum LedgerNoticeKey: WordsKey {
     /// "Connections aren't visible yet." (copy guide §5, F4, Unavailable).
     case connectionsNotVisible
     /// "Sight couldn't read today's connections." Proposal: a read did not answer in time, or gave what cannot be
-    /// right, or the store could not be read.
+    /// right, or the store could not be read. The approved line under it is `AgentsNoticeKey.triesAgain`.
     case connectionsNotRead
     /// "Today's connections can't be shown yet." Proposal: what is stored is still to be cleared of where browsers
     /// connected. The line under it says why.

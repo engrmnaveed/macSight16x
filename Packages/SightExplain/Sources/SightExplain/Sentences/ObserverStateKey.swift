@@ -3,8 +3,8 @@
 import Foundation
 
 /// The words for what Sight's looking is doing now, a whole sentence for each state (`WordsKey` says how they are
-/// looked up; `Sentence.observing(_:now:context:)` which is said). All are proposals, listed in
-/// `docs/engineering/views.md` §13.15, one of them in the owner's words.
+/// looked up and `Sentence.observing(_:now:context:)` which is said). The owner approved all six sentences
+/// on 30 December 2026 (views.md §13.15).
 enum ObserverStateKey: WordsKey {
     /// "Sight isn't looking right now, so anything since 10:01 may be missing here."
     case offSince
