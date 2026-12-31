@@ -24,6 +24,9 @@ struct ServedConnection: Sendable, Hashable {
     /// When the server saw that the client had closed it.
     let closed: Duration
 
+    /// The server wrote the whole answer and saw the client close without an error or a timeout.
+    var completed = false
+
     /// How long it was surely open.
     var life: Duration {
         answered - accepted
@@ -163,7 +166,7 @@ final class LabServer: Sendable {
         let count = chunk.withUnsafeMutableBytes { Darwin.read(descriptor, $0.baseAddress, $0.count) }
         guard count > 0 else {
             if count == 0 || errno != EINTR {
-                end(descriptor, in: &held)
+                end(descriptor, in: &held, clientClosed: count == 0)
             }
             return
         }
@@ -191,9 +194,13 @@ final class LabServer: Sendable {
                 continue
             }
             let now = clock.now
+            let sent = LabRequest.answer.withUnsafeBytes { write(descriptor, $0.baseAddress, $0.count) }
+            guard sent == LabRequest.answer.count else {
+                end(descriptor, in: &held)
+                continue
+            }
             held[descriptor]?.answered = now
             held[descriptor]?.due = now + Self.patience
-            _ = LabRequest.answer.withUnsafeBytes { write(descriptor, $0.baseAddress, $0.count) }
             shutdown(descriptor, SHUT_WR)
             state.withLock { $0.answered += 1 }
         }
@@ -201,13 +208,13 @@ final class LabServer: Sendable {
 
     /// Closes a connection and keeps what is known of it, if it was the lab's. Of one that the client closed before it
     /// was answered, nothing but its beginning is sure.
-    private func end(_ descriptor: Int32, in held: inout [Int32: Held]) {
+    private func end(_ descriptor: Int32, in held: inout [Int32: Held], clientClosed: Bool = false) {
         guard let one = held.removeValue(forKey: descriptor) else { return }
         close(descriptor)
         guard let request = one.request else { return }
         let served = ServedConnection(
             owner: one.owner, number: request.number, clientPort: one.clientPort, accepted: one.accepted,
-            answered: one.answered ?? one.accepted, closed: clock.now
+            answered: one.answered ?? one.accepted, closed: clock.now, completed: clientClosed && one.answered != nil
         )
         state.withLock { $0.served.append(served) }
     }

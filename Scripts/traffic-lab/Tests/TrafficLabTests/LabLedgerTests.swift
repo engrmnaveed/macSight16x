@@ -38,7 +38,7 @@ struct LabLedgerTests {
     ) -> ServedConnection {
         ServedConnection(
             owner: owner, number: number, clientPort: port, accepted: .seconds(from), answered: .seconds(end),
-            closed: .seconds(end) + .milliseconds(1)
+            closed: .seconds(end) + .milliseconds(1), completed: true
         )
     }
 

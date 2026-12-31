@@ -35,7 +35,7 @@ If Xcode is installed but is not the selected developer directory, put `DEVELOPE
 | 0 | Everything holds, and all of it was judged. The only pass. A short `pace`, or one on a busy Mac, ends so too, and its last line then says that it was a trial. |
 | 1 | Something does not hold, and the lines under "DOES NOT HOLD" say what. That Sight did not come to know an agent's session, or did not look, is among it. |
 | 2 | It was not asked properly. |
-| 3 | The lab itself could not run. |
+| 3 | The lab could not run or `pace` had too little evidence to give a verdict. |
 | 4 | `check` alone: every other rule held, and the shares were not judged in one of its two parts or in both. The last line says with which loads. Nothing is wrong in Sight by it, and nothing is shown of the shares: run it again on a quiet Mac. |
 
 As a test, `check` passes for 0 alone, and records "NOT JUDGED" for 4. The lab's other tests run with `Scripts/check`, and with them one short run of the whole and four seconds of `pace`.
@@ -87,12 +87,14 @@ The fork watch follows the programs that an agent starts, within a budget, and S
 |---|---|
 | The watch at its limit | never |
 | Polls put off, times that notices were held back, new programs left to the looks | 0 of each |
-| Connections seen | at least 99 in 100 of those planned |
+| Connections seen | at least 99 in 100 of those made |
 | Reads a command, each round counted as the budget counts it | at most 400 |
 
-`--eight-a-second` is the other half of it: four such shells of the one agent run eight commands a second together, which cost more than the budget gains. There the watch has to come to its limit, status 0 means that it did in both parts, and the other figures are told and not judged. Without it, "never" could mean that the sign is broken.
+At either speed, every planned command must connect, stay connected for the full hold and get an answer. The watch's rounds and reads must both increase during the work. A missing command, an early close, a timeout or no new reads in either part means **NO VERDICT** (status 3). The last figures include the three looks after the work. Only a `watchLimited` span that began during the work, in the provider's stream time, counts.
 
-The measurement is ten minutes for each part, on a quiet Mac, on power, with a load under 4 at the start and at the end of each. `--seconds N` makes each part shorter, and the number of commands goes with it. At eight a second the budget first spends what it had saved, about ten seconds' worth, so a run of less than twenty may show no sign with nothing wrong.
+`--eight-a-second` runs four such shells of the one agent, eight commands a second together, which cost more than the budget gains. The watch has to come to its limit in both parts. The other figures, including the share seen, are reported without bounds. Without this run, "never" could mean that the sign is broken.
+
+`--seconds N` accepts 1 to 3,600 seconds per part and defaults to 600. At both speeds the last line says **TRIAL** for a run under 600 seconds per part or unless the load is known to be under 4 at the start and end of each part. This leaves the exit status unchanged, even on failure. For the measurement, check that the Mac is on power. At eight a second the budget first spends what it had saved, about ten seconds' worth, so a run of less than twenty may show no sign with nothing wrong.
 
 The commands come a little closer together than half a second, by 0.4 ms in a run of ten minutes. So they begin at every moment between two looks, and not always at the same one.
 
@@ -131,7 +133,9 @@ In all four runs of `check`, at both rates, no connection was under a wrong sess
 | 5 s | | | 0, 0, 0, 0% | 0% |
 | 7 s | | | 0, 0, 0, 0% | 0% |
 
-**What the fork watch sees.** It looks at a watched session's children as they start, and in these runs it spent no more than 800 reads a second and 9,000 at once on it. **They were made while it still read a new program every 2 ms for its first 100 ms and then every 10; since M2-42 it reads it every 10 ms and then every 20,** and they have not been made again. By their counts a shell and its `curl` cost it 640 to 730 reads, about 70 in 100 of that for the rounds themselves and not for what they read. The same two cost about 350 now, on a made-up clock and for a command of a fifth of a second (architecture §16.9). What it sees depends on how many shells the sessions start, all of them together, and on how long each runs. All of these were over within a third of a second. The load is the one at the start of the whole run, and in the fourth run that at the start of each part:
+**What the fork watch sees.** It looks at a watched session's children as they start. Its budget gains 800 reads a second and holds up to 9,000. The watch can spend saved reads in a burst and go into debt by one round. The run in the third row below lifted the budget.
+
+**These runs used the earlier schedule.** The watch read a new program every 2 ms for its first 100 ms and then every 10. Since M2-42 it reads it every 10 ms and then every 20. The runs have not been repeated. By their counts a shell and its `curl` cost it 640 to 730 reads, about 70 in 100 of that for the rounds themselves. The same two cost about 350 now, on a made-up clock and for a command of a fifth of a second (architecture §16.9). What it sees depends on how many shells the sessions start, all of them together, and on how long each runs. All of these were over within a third of a second. The load is the one at the start of the whole run, and in the fourth run that at the start of each part.
 
 | A look every | Shells a second | Load at the start | Polls put off | 20 ms | 100 ms | 300 ms | 8 at once | 32 at once |
 |---|---|---|---|---|---|---|---|---|

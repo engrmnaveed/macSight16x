@@ -71,6 +71,7 @@ struct LiveLabTests {
         #expect(served.number == 5)
         #expect(served.accepted >= before)
         #expect(served.life >= .milliseconds(200))
+        #expect(served.completed)
         #expect(served.closed >= served.answered && served.closed <= clock.now)
         #expect(server.answered == 1 && server.refused == 0)
     }
@@ -198,6 +199,7 @@ struct LiveLabTests {
         let pace = LabPace(interval: .seconds(1), seconds: 4)
         let outcome = try await pace.run(program: Self.program())
         let found = outcome.figures
+        #expect(pace.missing(outcome).isEmpty)
         #expect(found.made == 8)
         #expect(found.seen > 0)
         #expect(found.limited == nil && found.pollsPutOff == 0 && found.noticesHeldBack == 0)
