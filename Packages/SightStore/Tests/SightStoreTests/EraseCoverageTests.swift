@@ -137,6 +137,31 @@ struct EraseCoverageTests {
         #expect(Self.stays.allSatisfy { after[$0] == filled[$0] })
     }
 
+    /// A later migration can make SQLite spell another definition differently. Read the exceptions from the
+    /// erase's own query, which returns NULL in place of the text it leaves out.
+    @Test func `only the definitions a migration rewrites are left out of the text comparison`() async throws {
+        let folder = try TemporaryFolder()
+        let pool = try MigrationTests.pool(folder)
+        defer { try? pool.close() }
+        let migrator = StoreMigrations.migrator()
+        var previous: [String: Data] = [:]
+        var rewritten: Set<String> = []
+        for identifier in StoreMigrations.identifiers {
+            try migrator.migrate(pool, upTo: identifier)
+            let current = try await pool.read { connection in
+                let rows = try Row.fetchAll(connection, sql: StoreSQL.sightDefinitions)
+                return Dictionary(uniqueKeysWithValues: rows.map { ($0[0] as String, $0[1] as Data) })
+            }
+            rewritten.formUnion(previous.keys.filter { previous[$0] != current[$0] })
+            previous = current
+        }
+        let skipped = try await pool.read { connection in
+            let rows = try Row.fetchAll(connection, sql: StoreSQL.eraseSchema)
+            return Set(rows.filter { $0.hasNull(atIndex: 3) }.map { ($0[0] as String) + " " + ($0[1] as String) })
+        }
+        #expect(rewritten == skipped.intersection(previous.keys))
+    }
+
     @Test(arguments: [
         "CREATE TABLE other (name TEXT)",
         "ALTER TABLE flow_progress ADD COLUMN copy TEXT",
@@ -144,6 +169,7 @@ struct EraseCoverageTests {
         StoreSQL.extraIndex, StoreSQL.extraView, StoreSQL.extraGeneratedColumn, StoreSQL.statistics,
         StoreSQL.otherIndexColumn, StoreSQL.reorderedIndex, StoreSQL.otherPredicate, StoreSQL.descendingKey,
         StoreSQL.otherType, StoreSQL.nullableFinish, StoreSQL.otherDefault, StoreSQL.otherKey,
+        StoreSQL.missingSessionReference, StoreSQL.processWithoutStrict,
     ])
     func `an unfamiliar schema refuses the whole act`(sql: String) async throws {
         let fixture = try await AnswerFixture.make()
