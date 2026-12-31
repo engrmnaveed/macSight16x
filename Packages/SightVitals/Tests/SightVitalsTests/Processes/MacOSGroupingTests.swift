@@ -74,13 +74,15 @@ struct MacOSGroupingTests {
             let before = Fixture.pass([
                 Fixture.counters(10, path: service), Fixture.counters(12, path: Fixture.Paths.app),
                 Fixture.counters(11, path: entering ? Fixture.Paths.helper : framework),
-            ])
+            ], ticks: Fixture.ticks(cores: 4, busy: 0, idle: 0))
             let after = Fixture.pass([
-                Fixture.counters(11, path: entering ? framework : Fixture.Paths.helper, cpuSeconds: 1, footprint: 2),
-                Fixture.counters(10, path: service, footprint: 3), Fixture.counters(12, path: Fixture.Paths.app),
-            ])
+                Fixture.counters(11, path: entering ? framework : Fixture.Paths.helper, cpuSeconds: 0.5, footprint: 2),
+                Fixture.counters(10, path: service, cpuSeconds: 0.25, footprint: 3),
+                Fixture.counters(12, path: Fixture.Paths.app),
+            ], ticks: Fixture.ticks(cores: 4, busy: 50, idle: 50))
             let pass = Fixture.snapshot(previous: before, current: after, context: Fixture.after(1))
-            #expect(pass.process(Fixture.key(11))?.cpu == .known(1))
+            #expect(pass.process(Fixture.key(11))?.cpu == .known(0.5))
+            #expect(pass.unattributedCPU == .known(1.25))
             #expect(pass.groups.map(\.memory) == (entering ? [.known(5), .known(0)] : [.known(3), .known(2)]))
             for measure in [ProcessMeasure.cpu, .disk, .energy] {
                 #expect(pass.topGroups(5, by: measure).unranked == 2)

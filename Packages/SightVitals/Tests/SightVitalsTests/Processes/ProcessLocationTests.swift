@@ -5,6 +5,16 @@ import SightCore
 import Testing
 
 struct ProcessLocationTests {
+    @Test func `a cut path stays out even when its last scalar left room`() {
+        let root = "/usr/libexec/"
+        let path = root + String(repeating: "a", count: 4093 - root.utf8.count)
+        let cut = ObservedString(path + "\u{1F34E}")
+        #expect(cut.isTruncated)
+        #expect(cut.untrusted.utf8.count == 4093)
+        #expect(ProcessLocation(cut) == .other)
+        #expect(ProcessLocation(ObservedString(path + "a")) == .service)
+    }
+
     @Test func `writable trees end at a slash byte`() {
         for folder in [
             "/System/Library/Caches", "/System/Library/Assets", "/System/Library/AssetsV2",
