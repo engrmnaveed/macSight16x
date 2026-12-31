@@ -33,7 +33,7 @@ Version 1.0 is to have two parts. It only watches.
 
 Connections are to be shown by who is behind them. What a tool does that an agent started is to be shown as the agent's, where Sight can tell: "Claude Code, working in acme-api", and not only the name of a process. It cannot always tell, as the next part says.
 
-**The agents Sight recognizes** are on a list that comes with the app. An agent that is not on the list is not shown as one. An entry is made only from a real installation, never from a guess. There are seven so far: two agents, Claude Code and Codex, and five apps, ChatGPT, Claude, Cursor, Ollama and Visual Studio Code.
+**The agents Sight recognizes** are on a list that comes with the app. An agent that is not on the list is not shown as one. An entry is made only from a real installation, never from a guess. The list includes two agents, Claude Code and Codex, and six apps, ChatGPT, Claude, Cursor, LM Studio, Ollama and Visual Studio Code.
 
 There are no pictures here yet. We will show some once the app can show for a real Mac everything that is in them.
 

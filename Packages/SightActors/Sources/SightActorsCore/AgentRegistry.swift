@@ -215,6 +215,9 @@ extension AgentRegistry {
             guard RegistryText.isTeam(team) else { throw .badTeam }
             let signingIdentifier = try fields.string(Field.signingId)
             guard RegistryText.isSigningIdentifier(signingIdentifier) else { throw .badSigningIdentifier }
+            let lastPart = signingIdentifier.split(separator: ".").last.map(String.init) ?? signingIdentifier
+            guard !RegistryText.isInterpreter(signingIdentifier),
+                  !RegistryText.isInterpreter(lastPart) else { throw .interpreter }
             return .codeSignature(team: ObservedString(team), signingIdentifier: ObservedString(signingIdentifier))
         }
         if kind.utf8.elementsEqual(MatchRule.executablePath.rawValue.utf8) {
