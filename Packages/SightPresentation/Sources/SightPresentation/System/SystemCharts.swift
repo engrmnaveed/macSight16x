@@ -76,13 +76,19 @@ struct SystemCharts: Sendable {
         var next = self
         next.question = question
         next.stored = stored
+        // A source became available while the store read the other lines. Nothing is known about this one yet.
+        // Leave the charts due for the next wakeup. Drawing an answer must never itself start another read.
+        for line in tails.keys where stored[line] == nil {
+            next.stored[line] = .notAnswered
+            next.asked = nil
+        }
         next.charts = [:]
         for line in lines {
             next.charts[line] = SystemChart(
                 range: readings.range,
                 now: readings.now,
                 unit: line.unit,
-                stored: stored[line] ?? .notRead,
+                stored: next.stored[line] ?? .notRead,
                 tail: tails[line] ?? .empty
             )
         }
