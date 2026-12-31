@@ -43,7 +43,9 @@ struct KeptStopPropertyTests {
 
     /// Names that a program may claim to have a Note rule of the person's fit it.
     static let noted = (0 ..< 4).map { "noted\($0).example" }
+}
 
+extension KeptStopPropertyTests {
     /// The table and its evaluator belong to one seed. Few flows need the same policy without grants.
     struct Evaluators {
         private let drawn: RandomDecision
@@ -65,6 +67,28 @@ struct KeptStopPropertyTests {
             let evaluator = try PolicyEvaluator(KeptStopPropertyTests.table(drawn) { $0.grants = [] })
             twin = evaluator
             return evaluator
+        }
+    }
+
+    /// The second reading of a kept stop must be independent of every grant, also when it reuses the table.
+    @Test func `the evaluator asked without grants keeps none of the original grants`() throws {
+        let grants = [
+            DecisionCase.grant("paste.example"),
+            DecisionCase.grant("paste.example", id: 2, for: .actor(Fixture.agentActor)),
+        ]
+        let policy = DecisionCase.policy(scopes: [DecisionCase.scope(alwaysAsk: [.anywhere])], grants: grants)
+        let inputs = RandomInputs(
+            policy: policy, classes: TableFixture.classes, sessions: [DecisionCase.session()], history: .none
+        )
+        var evaluators = try Evaluators(RandomDecision(seed: 0, inputs: inputs))
+        let flow = SignalCase.flow(Fixture.named("paste.example"), from: .session(DecisionCase.session()))
+        let signals = evaluators.whole.signals(for: flow, facts: SignalCase.quiet)
+        let now = EvaluationMoment(time: DecisionCase.now)
+        #expect(evaluators.whole.decide(flow, signals, at: now).reason == .grant)
+        for _ in 0 ..< 2 {
+            let twin = try evaluators.withoutGrants()
+            #expect(twin.table.grants.isEmpty)
+            #expect(twin.decide(flow, signals, at: now).verdict == .hold)
         }
     }
 

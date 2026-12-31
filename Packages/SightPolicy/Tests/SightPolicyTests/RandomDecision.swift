@@ -27,10 +27,10 @@ struct RandomDecision {
     /// Whether the public suffix list was read when the table was compiled.
     let suffixes: PublicSuffixList
 
-    init(seed: UInt64) throws {
+    init(seed: UInt64, inputs given: RandomInputs? = nil) throws {
         self.seed = seed
         var draw = RandomDraw(seed: seed)
-        inputs = RandomInputs(decisionsFrom: &draw)
+        inputs = given ?? RandomInputs(decisionsFrom: &draw)
         suffixes = draw.random.chance(4) ? .notRead : TableFixture.suffixes
         table = try inputs.compile(suffixes: suffixes)
         evaluator = PolicyEvaluator(table)

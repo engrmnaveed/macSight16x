@@ -85,6 +85,8 @@ struct SightDatabaseLinkTests {
         let folder = try TemporaryFolder()
         try await Self.leave(.sound, in: folder)
         let link = try kind.make(in: folder)
+        let farFolder = folder.url.path(percentEncoded: false)
+        try FileManager.default.setAttributes([.posixPermissions: 0o750], ofItemAtPath: farFolder)
         let path = folder.file(Self.target).path(percentEncoded: false)
         let besideLink = link.path(percentEncoded: false) + "-wal"
         try Data("unrelated".utf8).write(to: URL(filePath: besideLink))
@@ -103,6 +105,27 @@ struct SightDatabaseLinkTests {
             #expect(try SightDatabaseTests.mode(path + ending) == 0o600, "ending: \(ending)")
         }
         #expect(try SightDatabaseTests.mode(besideLink) == 0o644)
+        #expect(try SightDatabaseTests.mode(farFolder) == 0o750)
+    }
+
+    @Test func `a file link replaced during the check still opens the database that was checked`() async throws {
+        let folder = try TemporaryFolder()
+        try await Self.leave(.sound, in: folder)
+        let link = try Link.relative.make(in: folder)
+        let other = folder.file("other.sqlite")
+        try Data().write(to: other)
+        let database = try await SightDatabase.open(at: link, rebuild: SightDatabase.rebuild) {
+            do {
+                try FileManager.default.removeItem(at: link)
+                try FileManager.default.createSymbolicLink(at: link, withDestinationURL: other)
+            } catch {
+                Issue.record(error)
+            }
+        }
+        defer { database.close() }
+        let rows = try await database.pool.read { try String.fetchAll($0, sql: "SELECT name FROM metric_series") }
+        #expect(rows == ["x"])
+        #expect(try Data(contentsOf: other).isEmpty)
     }
 
     /// Include the bytes of each link itself as well as the files at both ends.

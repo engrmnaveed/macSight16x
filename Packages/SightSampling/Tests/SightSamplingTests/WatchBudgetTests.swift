@@ -245,10 +245,16 @@ struct WatchBudgetTests {
 /// watch is told of the fork. Counts every call a round makes through the seams.
 final class ForkingShell: ProcessReader, SocketReader {
     let shell = Fixture.key(10)
-    private let state = Mutex((now: 0, calls: 0, alive: [ProcessFacts]()))
+    private let state = Mutex((now: 0, calls: 0, alive: [ProcessFacts](), program: "example-tool"))
 
     var calls: Int {
         state.withLock(\.calls)
+    }
+
+    /// The same process runs another program in its place, keeping its key.
+    func replaceProgram(at now: Int) -> ForkNotice {
+        state.withLock { $0.program = "example-\(now)" }
+        return .execed(shell)
     }
 
     /// Moves to millisecond `now`: children started at least `life` milliseconds ago have exited, and `born` more
@@ -269,7 +275,7 @@ final class ForkingShell: ProcessReader, SocketReader {
     }
 
     func readProcessList() -> Result<ProcessList, ReadFailure> {
-        Fixture.list([Fixture.facts(shell)] + state.withLock(\.alive))
+        state.withLock { Fixture.list([Fixture.facts(shell, program: $0.program)] + $0.alive) }
     }
 
     func scanProcesses(comparedWith _: ProcessBaseline?) -> Result<ProcessScan, ReadFailure> {
@@ -279,7 +285,8 @@ final class ForkingShell: ProcessReader, SocketReader {
     func readProcess(_ pid: Int32) -> ProcessReading {
         state.withLock { state in
             state.calls += 1
-            let found = ([Fixture.facts(shell)] + state.alive).first { $0.key.pid == pid }
+            let found = pid == shell.pid ? Fixture.facts(shell, program: state.program)
+                : state.alive.first { $0.key.pid == pid }
             return ProcessReading(pid: pid, facts: found.map { .success($0) } ?? .failure(.gone))
         }
     }
@@ -300,7 +307,8 @@ final class ForkingShell: ProcessReader, SocketReader {
 /// The bound, on a scripted clock: whatever the watched shell does, what rounds cost over any span stays within the
 /// budget's burst and what it gains in that span, and one round's overrun.
 struct WatchBoundTests {
-    @Test(arguments: [(born: 1, life: 3), (born: 4, life: 30), (born: 20, life: 2), (born: 1, life: 900)])
+    /// With no births the shell runs a new program in its place every millisecond.
+    @Test(arguments: [(1, 3), (4, 30), (20, 2), (1, 900), (0, 0)])
     func `over any span the rounds cost no more than the burst, what the budget gains, and one round`(
         born: Int,
         life: Int
@@ -313,11 +321,14 @@ struct WatchBoundTests {
         driver.look(at: 0, [Fixture.facts(world.shell)])
         watch.live(world.shell)
         var spent: [(time: Int, cost: Int)] = []
-        var rounds: UInt64 = 0
         // Ten seconds, a step each 200 µs; a look each second. After each the test gives way, as `makeWorlds` does.
         for tick in 1 ... 50000 {
             let micros = tick * 200
-            if micros % 1000 == 0 {
+            var notices: [ForkNotice] = []
+            if micros % 1000 == 0, born == 0 {
+                notices = [world.replaceProgram(at: micros)]
+            } else if micros % 1000 == 0 {
+                notices = [.forked(world.shell)]
                 for key in world.step(to: micros / 1000, born: born, life: life) {
                     watch.live(key)
                 }
@@ -329,14 +340,13 @@ struct WatchBoundTests {
                 continue
             }
             let before = world.calls
-            let notices: [ForkNotice] = micros % 1000 == 0 ? [.forked(world.shell)] : []
+            let rounds = driver.core.forkWatch.counts.rounds
             driver.round(at: Double(micros) / 1e6, processes: world, sockets: world, watch: watch, notices: notices)
             if driver.core.forkWatch.counts.rounds > rounds {
-                rounds = driver.core.forkWatch.counts.rounds
                 spent.append((micros, world.calls - before + budget.perRound))
             }
         }
-        #expect(rounds > 100)
+        #expect(spent.count > 100)
         let largest = spent.map(\.cost).max() ?? 0
         for window in [1, 10] {
             var start = 0
