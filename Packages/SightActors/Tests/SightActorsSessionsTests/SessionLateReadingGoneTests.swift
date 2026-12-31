@@ -11,6 +11,35 @@ import Testing
 /// room has dropped, but not in everything.
 @Suite("Session engine: a late reading, and what the table, the engine or the memory has let go of")
 struct SessionLateReadingGoneTests {
+    /// Seeds 1380493 and 1380579. The memory dropped the agent and shell, so a walk from the second tool
+    /// finds neither in a session. Giving the shell another turn must not pass that walk's moment to the first
+    /// tool, which was last asked about before the bot began.
+    @Test(arguments: [false, true])
+    func `a walk from a later tool does not move an earlier one to a program that began between them`(exits: Bool) {
+        var limits = SessionEngineLimits()
+        limits.memoryCapacity = 1
+        var world = LateReadings(limits: limits)
+        let agent = world.start(700, .agent)
+        let shell = world.start(701, EngineProgram.shell.unread, under: agent)
+        let early = world.start(702, .curl, under: shell)
+        world.report(agent, EngineProgram.bot.unread)
+        world.report(shell, .shell)
+        let late = world.start(703, .curl, under: shell)
+        if exits {
+            world.exit(shell)
+        } else {
+            world.report(shell, .node)
+        }
+        #expect(world.answer(early)?.awaitsSignature == false)
+
+        world.report(agent, .bot)
+
+        #expect(world.session(early) == engineRoot(agent))
+        #expect(world.session(late) == engineRoot(agent, EngineRegistry.bot))
+    }
+}
+
+extension SessionLateReadingGoneTests {
     /// The table lets go of the shell in the very moment that reports its tool, as when a provider held the tool back.
     /// The memory still answers for the shell then, and what the shell's answer rests on the tool's rests on too.
     @Test(arguments: [false, true])
