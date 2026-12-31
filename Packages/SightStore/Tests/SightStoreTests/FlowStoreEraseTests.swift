@@ -148,7 +148,8 @@ struct FlowStoreEraseTests {
 
     // MARK: - What comes after
 
-    @Test func `what comes after it is stored under a new run, and its first contacts are not known`() async throws {
+    @Test(arguments: [false, true])
+    func `what comes after it is stored under a new run, and its first contacts are not known`(all: Bool) async throws {
         let fixture = try await FlowStoreFixture.make(clock: HandClock())
         try await fixture.ageContactHistory()
         let flow = try MadeFlow(1)
@@ -156,7 +157,13 @@ struct FlowStoreEraseTests {
         #expect(try await fixture.record(flow).firstContact.forMac == .known(true))
         let before = try await fixture.store.changes(after: 0, limit: 10)
         try await fixture.runDay(at: 900)
-        try await fixture.store.eraseActivity(at: Made.time(1000))
+        if all {
+            let metrics = MetricsStore(database: fixture.flows.database, clock: ManualStoreClock(wall: Made.time(1000)))
+            try await fixture.store.eraseEverything(with: metrics)
+            await fixture.store.finishErasing(with: metrics)
+        } else {
+            try await fixture.store.eraseActivity(at: Made.time(1000))
+        }
         #expect(try await fixture.refusal(of: MadeFlow(2).opened(fixture.looks)) != nil, "its run is gone")
 
         let run = try await fixture.store.openRun(FlowStoreFixture.looksRun)
