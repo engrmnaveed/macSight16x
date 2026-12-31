@@ -92,6 +92,12 @@ struct SignedByNobodyTests {
         #expect(answer == .success(read) && !isAsked)
     }
 
+    /// The Mac's own processor runs nothing without a signature, so the kernel holds one for the test process. Were its
+    /// word always no, a browser would be nobody's while its file is being written.
+    @Test func `the kernel holds a signature for the test process`() throws {
+        #expect(try AppleAnchorCheck.mayHoldSignature(AppleAnchorCheck.guest(pid: getpid()).get()))
+    }
+
     @Test(
         .tags(.live), .timeLimit(.minutes(10)),
         .enabled(if: HandSignedRuns.areAskedFor, "starts an unsigned program: SIGHT_START_HAND_SIGNED=1"),
