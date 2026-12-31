@@ -20,6 +20,7 @@ actor ActivitySinceLook: DayKeeping {
     let look: Date
     private let context: SentenceContext
     private let budget: LookBudget
+    private let parts = LookParts()
     private var beforeWords = 0
 
     var day = 0
@@ -30,7 +31,7 @@ actor ActivitySinceLook: DayKeeping {
     init(_ look: Date, source: DaySource, context: SentenceContext, budget: LookBudget) {
         self.look = look
         self.budget = budget
-        self.source = source.limited(by: budget, after: look)
+        self.source = source.limited(by: budget, after: look, parts: parts)
         self.context = context
         newer = ActivityWording.Connections(firstSeenAfter: look, context: context)
     }
@@ -88,6 +89,11 @@ actor ActivitySinceLook: DayKeeping {
         let names = (book?.browsers.retainedBytes ?? 0) + told.begun.count * 1024
         beforeWords = newer.groupedBytes + gaps + names
         _ = budget.keep(bytes: beforeWords + newer.cachedBytes)
+    }
+
+    func revoke() async {
+        begin(day + 1)
+        await parts.end()
     }
 
     func letGo() {

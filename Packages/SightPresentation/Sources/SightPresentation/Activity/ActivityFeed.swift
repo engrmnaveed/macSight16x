@@ -295,7 +295,10 @@ private extension ActivityFeed {
         source.reads.beginAgain()
         hasGivenUp = false
         let (wording, day) = (source.wording, source.reads.day)
-        beginning = Task { await wording.begin(day) }
+        beginning = Task {
+            await wording.begin(day)
+            await wording.retiring?.value
+        }
         publish(nil)
     }
 
