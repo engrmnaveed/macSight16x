@@ -91,14 +91,14 @@ public struct BrowserListMaker: Sendable {
     }
 
     /// Notes that this list of Sight's own is the one in use. For whoever was given one with an `earlierOwnList`, once
-    /// the store has cleared by it, and not before: a quit in between would leave a longer list that looks as if the
-    /// person had been shown it.
+    /// the store has cleared by it, and not before: a quit in between would leave a later list that looks used though
+    /// nothing was cleared by it.
     public func noteOwnListUsed() async throws(PersonsBrowserRefusal) {
         try await persons.noteOwnList(shipped.browsers.sequence)
     }
 
-    /// The number of the list of Sight's own that was used last, if this one is a later one. Otherwise there is nothing
-    /// to show anyone: it is the first, or the same, or an older Sight's. Then the number is noted here.
+    /// The number of the list of Sight's own that was used last, if this one is a later one. Otherwise nobody has to
+    /// wait for a clearing to note it: it is the first, the same, or an older Sight's. Then the number is noted here.
     private func numberUsedBeforeThis() async throws(PersonsBrowserRefusal) -> Int? {
         let used = try await persons.ownListUsed()
         if let used, used < shipped.browsers.sequence {
