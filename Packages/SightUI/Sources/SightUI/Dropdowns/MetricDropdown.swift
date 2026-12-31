@@ -3,7 +3,7 @@
 import SwiftUI
 
 /// One metric's dropdown content (A7), as the caller passes it when a vitals tile is chosen: one for each metric a tile
-/// can show. Sensors (A7f) wait for their source (M1-07).
+/// can show.
 public enum MetricDropdown: Sendable, Codable, Hashable {
     /// A7a.
     case cpu(CPUDropdown)
