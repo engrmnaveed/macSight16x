@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
 
+import SightCore
+
 /// Why a flow value was refused. Each case is a rule the store holds too, by a CHECK or, where a CHECK cannot reach,
 /// by its writer (store.md §15.4), so a value the types accept is one the tables accept.
-public enum FlowValueRefusal: Error, Sendable, Hashable, CaseIterable {
+public enum FlowValueRefusal: Error, Sendable, Hashable, CaseIterable, PubliclyLoggable {
     /// A time that is not a finite number. The store keeps times as numbers, and one that is not cannot be ordered.
     case timeNotFinite
     /// The last sighting is before the first.

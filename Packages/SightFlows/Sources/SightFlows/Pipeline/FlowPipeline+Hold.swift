@@ -58,22 +58,14 @@ extension FlowPipeline {
             if case .scrub = step, sink.hold != nil {
                 return
             }
-            failedWrite()
+            consecutiveFailures += 1
         case .done:
             if case .write = step, consecutiveFailures != 0 {
                 consecutiveFailures = 0
                 recoveries += 1
-                logWrite(0)
             }
         default:
             break
-        }
-    }
-
-    private func failedWrite() {
-        consecutiveFailures += 1
-        if consecutiveFailures == 1 {
-            logWrite(1)
         }
     }
 
@@ -81,7 +73,7 @@ extension FlowPipeline {
         do {
             try await sink.writeLosses(losses)
         } catch {
-            failedWrite()
+            consecutiveFailures += 1
         }
     }
 }

@@ -22,11 +22,10 @@ public actor FlowPipeline {
     let sink: any FlowSink
     var pending: FlowHold?
     var clearance: FlowClearance?
-    var logWrite: @Sendable (Int) -> Void = { count in
-        FlowPipeline.log.notice("Consecutive write failures: \(count, privacy: .public)")
-    }
 
+    /// How many writes failed since the last batch went through. Held batches do not count.
     public internal(set) var consecutiveFailures = 0
+    /// How often a batch went through after one or more failures.
     public internal(set) var recoveries = 0
     let clock: FlowClock
 

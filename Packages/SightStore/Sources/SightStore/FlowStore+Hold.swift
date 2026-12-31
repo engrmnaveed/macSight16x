@@ -3,10 +3,12 @@
 import SightFlows
 
 public extension FlowStore {
+    /// The latest change still holding the writer, shared by all handles on the database.
     nonisolated var hold: FlowHold? {
         database.farEnds.withLock(\.hold)
     }
 
+    /// Whether the open database allows reads that say where a connection went.
     nonisolated var givesFarEnds: Bool {
         !database.isClosed && clearing == nil
     }
@@ -35,6 +37,7 @@ public extension FlowStore {
         }
     }
 
+    /// Ends the hold only if the pipeline cleared its queue by the list still in force.
     nonisolated func resume(_ clearance: FlowClearance) -> Bool {
         database.farEnds.withLock { $0.resume(clearance) }
     }
@@ -42,7 +45,7 @@ public extension FlowStore {
     /// Nothing of a batch passes here. A stop covers only the part not already saved by the reader.
     func writeLosses(_ gaps: [FlowGap]) async throws(FlowSinkError) {
         guard !gaps.isEmpty else { return }
-        try await transaction(nil) { [database] connection in
+        try await transaction("record lost connections", recording: true) { [database] connection in
             guard database.farEnds.withLock({ $0.hold != nil && $0.hasCleared }) else { return }
             let life = database.time.life
             for loss in gaps {
@@ -58,7 +61,7 @@ public extension FlowStore {
                         try FlowWriter.store(part, in: connection)
                     }
                 default:
-                    throw FlowSinkError.refused
+                    throw FlowRefusal.notRecorderLoss
                 }
             }
         }

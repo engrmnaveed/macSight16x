@@ -5,22 +5,64 @@ import GRDB
 import SightCore
 import SightFlows
 @testable import SightStore
+import Synchronization
 import Testing
 
 /// What the store tells its caller when it kept nothing: refused, failed, or not open (store.md §15.7).
 struct FlowStoreErrorTests {
+    private final class Lines: Sendable {
+        private let recorded = Mutex<[FlowWriteLog.Line]>([])
+
+        var log: FlowWriteLog {
+            FlowWriteLog { [self] _, line in recorded.withLock { $0.append(line) } }
+        }
+
+        var all: [FlowWriteLog.Line] {
+            recorded.withLock(\.self)
+        }
+    }
+
+    @Test func `the refusal of a run names its rule and a missing list stays silent`() async throws {
+        let lines = Lines()
+        let flows = try await FlowsDatabase.make(withGraph: false)
+        let store = FlowStore(
+            database: flows.database, classifier: MadeServices.classifier, clock: HandClock(), writeLog: lines.log
+        )
+        let run = try FlowRun(capabilities: .demo, started: Made.time(0), streamOffset: 0, offsetSettled: true)
+        await #expect(throws: FlowSinkError.browsersNotNamed) { try await store.openRun(run) }
+        await #expect(throws: FlowSinkError.browsersNotNamed) { try await store.write(FlowBatch()) }
+        #expect(lines.all.isEmpty)
+        try await store.scrubFarEnds(of: Made.unrelated)
+        await #expect(throws: FlowSinkError.refused) { try await store.openRun(run) }
+        #expect(lines.all == [.refused(.demoSource)])
+    }
+
+    @Test func `a refused batch names its missing run without writing the earlier change`() async throws {
+        let lines = Lines()
+        let fixture = try await FlowStoreFixture.make(writeLog: lines.log)
+        let batch = try FlowBatch(changes: [
+            MadeFlow().opened(fixture.looks), MadeFlow(2).opened(FlowRunID(rawValue: 99)),
+        ])
+        await #expect(throws: FlowSinkError.refused) { try await fixture.store.write(batch) }
+        #expect(lines.all == [.refused(.unknownRun)])
+        #expect(try await fixture.records().isEmpty)
+    }
+
     @Test func `a rule a CHECK holds is a refusal, as one of the writer's own is`() async throws {
-        let fixture = try await FlowStoreFixture.make()
+        let lines = Lines()
+        let fixture = try await FlowStoreFixture.make(writeLog: lines.log)
         let flow = try MadeFlow()
         try await fixture.write(flow.opened(fixture.looks))
         // The writer has no rule of its own against a second open row: the index has.
         await #expect(throws: FlowSinkError.refused) { try await fixture.write(flow.opened(fixture.looks)) }
         await #expect(throws: FlowSinkError.refused) { try await fixture.write(MadeFlow(2).updated()) }
         try await fixture.write(MadeFlow(2).opened(fixture.looks))
+        #expect(lines.all == [.constraint(ResultCode.SQLITE_CONSTRAINT_UNIQUE.rawValue), .refused(.noOpenRow)])
     }
 
     @Test func `a full disk is a failed write, and the same batch is written once there is room`() async throws {
-        let fixture = try await FlowStoreFixture.make()
+        let lines = Lines()
+        let fixture = try await FlowStoreFixture.make(writeLog: lines.log)
         let changes = try (1 ... 200).map { try MadeFlow(UInt8($0)).opened(fixture.looks) }
         let before = try await fixture.contents()
         try await fixture.flows.pool.write { connection in
@@ -34,6 +76,16 @@ struct FlowStoreErrorTests {
         try await fixture.flows.pool.write { try $0.execute(sql: "PRAGMA max_page_count = 1000000") }
         try await fixture.store.write(FlowBatch(changes: changes))
         #expect(try await fixture.records().count == 200)
+        #expect(lines.all == [.failed(ResultCode.SQLITE_FULL.rawValue), .recovered(1)])
+        try await fixture.flows.pool.write { connection in
+            try connection.execute(sql: """
+            CREATE TEMP TRIGGER missing BEFORE INSERT ON flow BEGIN DELETE FROM absent; END
+            """)
+        }
+        await #expect(throws: FlowSinkError.writeFailed) {
+            try await fixture.write(MadeFlow(201).opened(fixture.looks))
+        }
+        #expect(lines.all.last == .failed(ResultCode.SQLITE_ERROR.rawValue))
     }
 
     @Test func `every kind of failure is told apart`() {

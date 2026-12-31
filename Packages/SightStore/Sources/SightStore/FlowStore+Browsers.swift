@@ -1,8 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import GRDB
+import SightActorsSessions
 import SightFlows
 import Synchronization
+
+/// The crash writer can name the compiled registry digest without importing the sessions package.
+package typealias StoreDigests = CompiledDigests
 
 /// Not keeping where the browsers connected (store.md §15.8).
 public extension FlowStore {
@@ -161,7 +165,7 @@ extension FlowStore {
     private func isAnyLeft(_ sought: Sought, _ turn: FarEndGate.Turn?) async throws(FlowSinkError) -> Bool {
         guard let browsers = database.farEnds.withLock(\.memory.browsers) else { return false }
         do {
-            return try await look(turn == nil ? "look for what a browser left" : nil) { connection in
+            return try await look("look for what a browser left", recording: turn?.isList == true) { connection in
                 try sought.isAnyLeft(by: browsers, in: connection)
             }
         } catch {
@@ -181,7 +185,7 @@ extension FlowStore {
         _ work: @escaping @Sendable (inout FlowScrub, BrowserList) throws -> Int
     ) async throws(FlowSinkError) -> Cleared {
         do {
-            return try await transaction(turn.isList ? nil : job, failing: { [self] error in
+            return try await transaction(job, recording: turn.isList, failing: { [self] error in
                 database.farEnds.withLock { $0.failed(turn, FlowClearingFailure(error)) }
             }, { [self] connection in
                 guard let browsers = database.farEnds.withLock(\.memory.browsers) else { return Cleared() }

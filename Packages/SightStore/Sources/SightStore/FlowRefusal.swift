@@ -9,6 +9,8 @@ import SightCore
 enum FlowRefusal: Error, PubliclyLoggable, Hashable, CaseIterable {
     /// Demo mode's records are never stored.
     case demoSource
+    /// Only losses of the reader or recorder may pass through the hold.
+    case notRecorderLoss
     /// The batch names a run the store does not have.
     case unknownRun
     /// A latest look for a provider with exact times, which has none.

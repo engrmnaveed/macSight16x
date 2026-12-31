@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import Foundation
+import GRDB
 import SightCore
 @testable import SightFlows
 import SightNet
@@ -268,18 +269,23 @@ extension FlowHoldTests {
     @Test func `only the first failure and recovery are logged around a hold`() async throws {
         let flows = try await FlowsDatabase.make(withGraph: false)
         let holds = Mutex<[Int]>([])
-        let writes = Mutex<[Int]>([])
+        let writes = Mutex<[FlowWriteLog.Line]>([])
         let store = FlowStore(
             database: flows.database, classifier: MadeServices.classifier, clock: HandClock(),
+            writeLog: FlowWriteLog { _, line in writes.withLock { $0.append(line) } },
             logHold: { number in holds.withLock { $0.append(number) } }
         )
         let stage = PipelineStage(over: store, in: flows, browsers: Self.original)
-        await stage.pipeline.observeLog { number in writes.withLock { $0.append(number) } }
         try await stage.start()
         try await Self.send(stage, count: 1)
-        stage.watched.failBatches.withLock { $0 = true }
+        try await flows.pool.write { connection in
+            try connection.execute(sql: """
+            CREATE TEMP TRIGGER missing BEFORE INSERT ON flow BEGIN DELETE FROM absent; END
+            """)
+        }
+        stage.watched.expectFailures.withLock { $0 = true }
         await stage.pipeline.writeWhatWaits(atMost: .seconds(10))
-        try await stage.pass(20, until: "Two writes failed") { await stage.pipeline.consecutiveFailures == 2 }
+        try await stage.pass(35, until: "Three writes failed") { await stage.pipeline.consecutiveFailures == 3 }
         let first = store.holdWriting()
         for _ in 1 ... 9 {
             store.failedAttempt(first)
@@ -295,20 +301,15 @@ extension FlowHoldTests {
         #expect(holds.withLock(\.self) == [0, 10])
         #expect(store.holdAttempts == 13)
         try await stage.pass(20, until: "The retry is held") { await stage.pipeline.core.isBatchHeld }
-        #expect(await stage.pipeline.counts.writesFailed == 2)
-        #expect(writes.withLock(\.self) == [1])
-        stage.watched.failBatches.withLock { $0 = false }
+        #expect(await stage.pipeline.counts.writesFailed == 3)
+        #expect(writes.withLock(\.self) == [.failed(ResultCode.SQLITE_ERROR.rawValue)])
+        try await flows.pool.write { try $0.execute(sql: "DROP TRIGGER missing") }
+        stage.watched.expectFailures.withLock { $0 = false }
         try await Self.release(latest, on: stage, using: Self.original)
         #expect(store.holdAttempts == nil)
         #expect(await stage.pipeline.consecutiveFailures == 0)
         #expect(await stage.pipeline.recoveries == 1)
-        #expect(writes.withLock(\.self) == [1, 0])
+        #expect(writes.withLock(\.self) == [.failed(ResultCode.SQLITE_ERROR.rawValue), .recovered(3)])
         _ = try await stage.stop()
-    }
-}
-
-private extension FlowPipeline {
-    func observeLog(_ observe: @escaping @Sendable (Int) -> Void) {
-        logWrite = observe
     }
 }

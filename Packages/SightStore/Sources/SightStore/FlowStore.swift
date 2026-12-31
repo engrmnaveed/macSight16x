@@ -20,6 +20,7 @@ public actor FlowStore: FlowSink, FlowDayReads {
     public nonisolated let database: SightDatabase
 
     let logHold: @Sendable (Int) -> Void
+    let writeLog: FlowWriteLog
 
     /// Says what kind of destination the hours' connections went to.
     nonisolated let classifier: DestinationClassifier
@@ -60,6 +61,7 @@ public actor FlowStore: FlowSink, FlowDayReads {
         clock: any Clock<Duration>,
         rebuild: @escaping SightDatabase.Rebuild = SightDatabase.rebuild,
         room: DiskRoom? = nil,
+        writeLog: FlowWriteLog = FlowWriteLog(),
         logHold: @escaping @Sendable (Int) -> Void = { count in
             FlowStore.log.notice("Writing held after \(count, privacy: .public) unsuccessful attempts")
         }
@@ -70,6 +72,7 @@ public actor FlowStore: FlowSink, FlowDayReads {
         self.rebuild = rebuild
         self.room = room ?? DiskRoom(at: database.url)
         self.logHold = logHold
+        self.writeLog = writeLog
         database.farEnds.withLock { $0.start() }
         // One that was owed and did not run when the database was opened runs an interval after the first write.
         if case let .failed(failure) = database.compactionAtStart {
@@ -83,7 +86,7 @@ public actor FlowStore: FlowSink, FlowDayReads {
 
     /// Records a run the pipeline has begun reading, and returns the identifier the store minted for it.
     public func openRun(_ run: FlowRun) async throws(FlowSinkError) -> FlowRunID {
-        try await transaction(nil) { [self] connection in
+        try await transaction("open a run", recording: true) { [self] connection in
             guard !database.farEnds.withLock(\.isListOwed) else { throw FlowRefusal.browsersNotNamed }
             let opened = try FlowWriter.open(database.time.life?.stored(run) ?? run, in: connection)
             database.farEnds.withLock { $0.memory.history.beginsEarlier() }
@@ -98,9 +101,10 @@ public actor FlowStore: FlowSink, FlowDayReads {
         guard try await submit(batch) else { throw .writeFailed }
     }
 
+    /// Writes one batch, returning false only when a hold kept it out of the writer.
     public func submit(_ batch: FlowBatch) async throws(FlowSinkError) -> Bool {
         guard hold == nil else { return false }
-        let result: Bool? = try await transaction(nil) { [self] connection in
+        let result: Bool? = try await transaction("write a batch", recording: true) { [self] connection in
             let memory = try database.farEnds.withLock { gate throws(FlowRefusal) -> FlowMemory? in
                 guard gate.hold == nil else { return nil }
                 guard !gate.isListOwed else { throw .browsersNotNamed }
@@ -118,6 +122,7 @@ public actor FlowStore: FlowSink, FlowDayReads {
             return writer.hasCleared
         }
         guard let hasCleared = result else { return false }
+        writeLog.wroteBatch()
         if hasCleared {
             await followClearing()
         }
@@ -127,7 +132,8 @@ public actor FlowStore: FlowSink, FlowDayReads {
     /// Runs one write transaction and says why it kept nothing, if it did not. A caller that needs to know more than
     /// the pipeline does is told the error itself.
     func transaction<Value: Sendable>(
-        _ job: StaticString?,
+        _ job: StaticString,
+        recording: Bool = false,
         failing: (any Error) -> Void = { _ in },
         _ work: @escaping @Sendable (Database) throws -> Value
     ) async throws(FlowSinkError) -> Value {
@@ -137,39 +143,37 @@ public actor FlowStore: FlowSink, FlowDayReads {
             return try await database.pool.write(work)
         } catch {
             failing(error)
-            throw Self.sinkError(error, job)
+            throw Self.sinkError(error, job, reporting: recording ? writeLog : nil)
         }
     }
 
     /// What a failed transaction means to the pipeline. A constraint of the tables, a rule of the writer's and a value
     /// that makes no sense are refusals; anything else SQLite reports, such as a full disk, is a failed write. The log
     /// has the rule's own name or SQLite's number, never a message, which can carry values.
-    static func sinkError(_ error: any Error, _ job: StaticString?) -> FlowSinkError {
-        if let error = error as? FlowSinkError {
-            return error
-        }
+    static func sinkError(
+        _ error: any Error, _ job: StaticString, reporting recorder: FlowWriteLog? = nil
+    ) -> FlowSinkError {
+        // Maintenance jobs have their own schedules. Only the recorder groups failures across calls.
+        let report = recorder ?? FlowWriteLog()
         if let refusal = error as? FlowRefusal {
-            if let job {
-                log.error("Refused to \(job, privacy: .public): \(refusal, privacy: .public)")
-            }
-            return refusal == .browsersNotNamed ? .browsersNotNamed : .refused
+            guard refusal != .browsersNotNamed else { return .browsersNotNamed }
+            report.record(job, .refused(refusal))
+            return .refused
+        }
+        if let invalid = error as? FlowValueRefusal {
+            report.record(job, .invalid(invalid))
+            return .refused
         }
         if error is NoRoom {
-            if let job {
-                log.error("There is too little room on the disk to \(job, privacy: .public)")
-            }
+            report.record(job, .noRoom)
             return .writeFailed
         }
         let code = (error as? DatabaseError)?.extendedResultCode.rawValue ?? -1
-        if error is FlowValueRefusal || SightDatabase.resultCode(error) == ResultCode.SQLITE_CONSTRAINT.rawValue {
-            if let job {
-                log.error("Refused to \(job, privacy: .public) (code \(code, privacy: .public))")
-            }
+        if SightDatabase.resultCode(error) == ResultCode.SQLITE_CONSTRAINT.rawValue {
+            report.record(job, .constraint(code))
             return .refused
         }
-        if let job {
-            log.error("Could not \(job, privacy: .public) (code \(code, privacy: .public))")
-        }
+        report.record(job, .failed(code))
         return .writeFailed
     }
 }
