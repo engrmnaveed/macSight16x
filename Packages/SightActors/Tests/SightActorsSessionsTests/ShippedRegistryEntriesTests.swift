@@ -334,7 +334,7 @@ enum LeftOutPairs {
             why: "Electron's shared helper identifier"
         ),
         LeftOutPair(team: "UBF8T346G9", signingIdentifier: "com.microsoft.VSCode.helper", why: "a VS Code helper"),
-        LeftOutPair(team: "UBF8T346G9", signingIdentifier: "copilot-runtime", why: "role not shown yet"),
+        LeftOutPair(team: "UBF8T346G9", signingIdentifier: "copilot-runtime", why: "VS Code's own runtime"),
         LeftOutPair(
             team: "D65G88RHWN",
             signingIdentifier: "ai.elementlabs.lmstudio.helper",

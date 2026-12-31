@@ -154,7 +154,7 @@ struct RegistryTablePoolTests {
         #expect(AgentRegistry.empty.tablePoolBytes == 0)
     }
 
-    @Test func `the bundled file is read and costs 20 bytes, its two agents' keys`() throws {
+    @Test func `the bundled file is read and costs 33 bytes, its three agents' keys`() throws {
         let root = URL(filePath: #filePath)
             .deletingLastPathComponent() // SightActorsCoreTests
             .deletingLastPathComponent() // Tests
@@ -163,10 +163,10 @@ struct RegistryTablePoolTests {
             .deletingLastPathComponent()
         let bytes = try Array(Data(contentsOf: root.appending(path: "Resources/Registry/agents.json")))
         let registry = try AgentRegistry(decoding: bytes)
-        // `claude-code` and `codex`; the six apps' keys are not counted, and no entry lists a model host yet.
-        #expect(registry.tablePoolBytes == (11 + 2) + (5 + 2))
+        // Only the three keys `claude-code`, `codex` and `copilot-cli` count. No entry lists a model host yet.
+        #expect(registry.tablePoolBytes == (11 + 2) + (5 + 2) + (11 + 2))
         #expect(registry.entries.allSatisfy { $0.modelHosts.isEmpty })
-        #expect(Self.limit - registry.tablePoolBytes == 32748)
+        #expect(Self.limit - registry.tablePoolBytes == 32735)
     }
 
     // MARK: At the limit
