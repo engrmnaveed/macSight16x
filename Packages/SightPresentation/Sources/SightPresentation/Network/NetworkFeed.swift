@@ -15,14 +15,10 @@ import SightUI
 /// minute tick (`refresh()`) or being told of new data (`dayHasNewData()`). Hidden, it reads and words nothing, and
 /// keeps the page and the ledger it had; closed (`close()`), it publishes nothing more.
 ///
-/// **What it publishes.** Each read runs off the main actor (`LedgerKeeper`) and waits for no other. Asking for one
-/// tells the read that is out to stop, as hiding and closing do, and only the last one asked for is published, and only
-/// while the list can still be seen (`DayReads`). A page equal to the one shown is not published again.
-///
-/// **What no source can do** is hold up the page. It has `partLimit` for each part of a day. After that it is told to
-/// stop and dropped, and the page says that the day could not be read, until the next read: a minute later, or when
-/// the list is shown again, which begins with no page. A day that comes in parts goes on from the last part it was
-/// given, so nothing of it is read twice.
+/// `LedgerKeeper` reads off the main actor. Only the latest visible request can publish a changed page.
+/// `DayReads` drops superseded reads and gives the source `partLimit` per part. After a timeout the next
+/// read continues from the last completed part. A newly identified browser invalidates earlier words
+/// even while the list is hidden.
 ///
 /// **"Show all"** is the feed's and not the view's, since only the rows that show are worded. Chosen (`showAll()`), the
 /// page is made again from the ledger held, at once and with nothing asked of the source, also while a read is out.
