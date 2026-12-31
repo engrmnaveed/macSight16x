@@ -13,6 +13,8 @@ public struct WindowPresence: Sendable, Equatable {
     public enum Window: Sendable, Hashable, CaseIterable {
         /// The window of the first run (M1-16).
         case firstRun
+        /// The help window (M6-04).
+        case help
         /// The main window (M1-13).
         case main
         /// The Settings window (M1-15).

@@ -9,7 +9,7 @@ import SwiftUI
 ///
 /// Command-W closes it and Escape does not, as every `SightWindow`. It reads and keeps nothing of the person's, its
 /// place on the screen among it, so nothing of it comes back after an uninstall has cleared the settings.
-/// **Nothing opens it yet:** the menus that lead to it are the next piece of the ticket.
+/// `HelpWindowController` opens it.
 final class HelpWindow: SightWindow {
     /// Makes the window over its content, at the first size and in the middle of the screen, not shown.
     static func make(showing content: some View) -> HelpWindow {

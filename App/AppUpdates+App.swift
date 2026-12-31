@@ -32,6 +32,11 @@ extension AppUpdates {
         )
     }
 
+    /// The server that this copy asks for updates, which the help names, or `nil` for one that asks nobody.
+    static var host: String? {
+        UpdateSetup.host(info: Bundle.main.infoDictionary ?? [:])
+    }
+
     /// Opens the page that new versions are downloaded from, in the person's browser.
     static func openDownloadPage() {
         if let page = URL(string: SightProduct.downloadPage) {

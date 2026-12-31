@@ -57,6 +57,16 @@ struct SidebarOfAWindow {
 
     // MARK: The selected row
 
+    /// Which row is selected, counted from 0.
+    var selectedRow: Int {
+        list.selectedRow
+    }
+
+    /// Selects a row, as a click on it does.
+    func select(row: Int) {
+        list.selectRowIndexes([row], byExtendingSelection: false)
+    }
+
     /// Whether the system draws a selection of its own in the selected row, told that the list has the keyboard in a
     /// window in front, where the system's is in the Mac's accent color. It draws one in every style but none: in that
     /// of a sidebar with a view in the row, and in the regular one with no view at all.
