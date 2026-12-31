@@ -48,7 +48,9 @@ struct DeleteEverythingModelTests {
         let model = DeleteEverythingModel(eraser: eraser)
         eraser.gate.hold()
         model.ask()
+        #expect(model.pendingChange == nil)
         model.confirm()
+        #expect(model.pendingChange == model.task)
         model.confirm()
         await eraser.gate.began()
         #expect(model.stage == .deleting)
@@ -59,6 +61,7 @@ struct DeleteEverythingModelTests {
         eraser.gate.letGo()
         await model.task?.value
         #expect(eraser.erasures == 1)
+        #expect(model.pendingChange == nil)
         #expect(model.stage == .idle)
         #expect(Self.line(model) == Self.words(Self.clearing))
     }

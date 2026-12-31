@@ -23,6 +23,7 @@ final class LiveStore: Sendable {
 
     struct State {
         var stopped = false
+        var keptClear: Bool?
         var last: DefaultBrowser?
         var pending: DefaultBrowser?
         var noticed: [InstalledApp] = []
@@ -219,8 +220,20 @@ struct RealParts: LiveParts {
 
     func closeStore(_ store: LiveStore) async -> Bool {
         history.close()
-        _ = await keepNoticed(in: store, by: store.persons)
+        let saved = await keepNoticed(in: store, by: store.persons)
+        var checking = saved == 0 && store.state.withLock { $0.keptClear == false }
+        if checking, await store.flows.isClearingOwed() {
+            // The pipeline has already tried a final rebuild. Never loop on a failed one.
+            if case .failed = await store.flows.compaction {
+                checking = false
+            } else {
+                checking = await store.flows.finishClearing()
+            }
+        }
         await store.flows.finishCompactions()
+        if checking, store.flows.givesFarEnds, store.flows.hold == nil, await !store.flows.isClearingOwed() {
+            store.state.withLock { $0.keptClear = true }
+        }
         return close(store.flows.database)
     }
 }

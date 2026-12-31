@@ -294,8 +294,9 @@ extension LiveWiring {
     ///
     /// Everything is taken down once, for whoever asks first. Who asks later waits for the same, each for as long as
     /// its own reason allows: a quit while Sight is being removed is not held longer than another quit.
-    func stop(_ why: LiveStop) async -> LiveStopped {
-        let deadline = parts.elapsed() + why.limit
+    func stop(_ why: LiveStop, by end: Duration? = nil) async -> LiveStopped {
+        let limit = parts.elapsed() + why.limit
+        let deadline = min(end ?? limit, limit)
         let first = ending == nil
         if standing != .over {
             standing = .over

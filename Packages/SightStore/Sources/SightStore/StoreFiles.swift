@@ -66,12 +66,19 @@ public struct StoreFiles: Sendable {
     ///
     /// It changes nothing, and may be asked while the database is open.
     public func link() -> StoreLink? {
+        linkForFinder()?.kind
+    }
+
+    /// Select the link itself, including a dangling companion. Never resolve its target.
+    public func linkForFinder() -> (kind: StoreLink, url: URL)? {
         guard let outer = HeldFolder(followingLinksTo: outerFolder) else { return nil }
+        let url = URL(filePath: outerFolder, directoryHint: .isDirectory)
+            .appending(component: folder, directoryHint: .notDirectory)
         if outer.entry(folder) == .link {
-            return .folder
+            return (.folder, url)
         }
-        guard let held = HeldFolder(folder, in: outer) else { return nil }
-        return hasLink(held) ? .file : nil
+        guard let held = HeldFolder(folder, in: outer), let leaf = linkedFile(held) else { return nil }
+        return (.file, url.appending(component: leaf, directoryHint: .notDirectory))
     }
 
     /// Whether the folder that the data folder lies in can be opened now. Where it can't, as with its disk away,
@@ -82,11 +89,11 @@ public struct StoreFiles: Sendable {
         HeldFolder(followingLinksTo: outerFolder) != nil
     }
 
-    private func hasLink(_ held: borrowing HeldFolder) -> Bool {
+    private func linkedFile(_ held: borrowing HeldFolder) -> String? {
         for file in record where held.entry(file) == .link {
-            return true
+            return file
         }
-        return false
+        return nil
     }
 
     // MARK: - Deleting
@@ -120,7 +127,7 @@ public struct StoreFiles: Sendable {
         case .folder: break
         }
         guard let held = HeldFolder(folder, in: outer) else { return .failed }
-        guard !hasLink(held) else { return .linked(.file) }
+        guard linkedFile(held) == nil else { return .linked(.file) }
         guard deleteFiles(in: held, after: after, writingOut: writingOut) else { return .failed }
         return deleteFolder(in: outer, writingOut: writingOut)
     }

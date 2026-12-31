@@ -95,8 +95,8 @@ public protocol UninstallParts: AnyObject {
     ///   `isEarlierDeletionOwed()` counts. For a record that goes it gives a rebuild up, and what is owed does not
     ///   matter.
     /// - The store is closed only when it is seen to have closed. An error in closing it is `.notStopped`.
-    /// - Nothing of Sight writes to its files or its settings after this, the last window among them, also where the
-    ///   app stays. A quit after it does not run the ordinary stop again, which would save settings that are gone.
+    /// - Never start a new write or run the ordinary stop again. On timeout return .notStopped immediately. Writes
+    ///   already admitted can finish late, but removal stays forbidden and the copy keeps its lock until exit.
     func stopEverything(keepsRecord: Bool, within limit: Duration) async -> UninstallStop
 
     // MARK: Removing

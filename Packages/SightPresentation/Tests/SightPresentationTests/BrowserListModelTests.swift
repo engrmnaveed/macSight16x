@@ -35,6 +35,8 @@ struct BrowserListModelTests {
         await model.task?.value
         #expect(service.calls == [.choose])
         #expect(model.stage == .adding(Self.orbit))
+        let deletion = DeleteEverythingModel(eraser: nil, browsers: model)
+        #expect(deletion.pendingChange == nil)
         #expect(Self.title(model) == "Treat Orbit as a browser?")
         #expect(!model.canChange)
 
@@ -42,6 +44,7 @@ struct BrowserListModelTests {
         model.confirm()
         model.confirm()
         await service.gate.began()
+        #expect(deletion.pendingChange == model.task)
         #expect(model.stage == .changing)
         #expect(Self.title(model) == nil)
         model.add()

@@ -83,6 +83,16 @@ struct LiveWiringSourceTests {
         } == [])
     }
 
+    /// The uncalled uninstall parts accept an existing owner.
+    private static let uninstall = [
+        "private let owner: LiveWiring<RealParts>",
+        "init(_ owner: LiveWiring<RealParts>, actions: UninstallActions) async {",
+        "private static func current(_ live: isolated LiveWiring<RealParts>) -> Bool {",
+        "private static func owed(_ live: isolated LiveWiring<RealParts>, finish: Bool) async -> Observed<Bool> {",
+        "private static func end(_ live: isolated LiveWiring<RealParts>, keeping: Bool, by end: Duration) async",
+        "let why: LiveStop = keeping ? .uninstallKeepingRecord : .uninstallDeletingRecord",
+    ].map { "App/Uninstall/UninstallRun.swift: " + $0 }
+
     /// The parts used by the owner, including the readers that the tests leave out.
     private static let imports = [
         // The two observable services, and the browser service's panel restricted to one application bundle.
@@ -118,7 +128,7 @@ struct LiveWiringSourceTests {
                 .filter { $0.matches(of: /\w+/).contains { names.contains(String($0.output)) } }
                 .map { "\(file.path): \($0)" }
         }
-        #expect(found == Self.naming)
+        #expect(found == Self.naming + Self.uninstall)
     }
 
     /// The list above goes by the names of the types that are declared there. So nothing there can be reached without

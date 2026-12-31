@@ -81,7 +81,7 @@ struct PrivacyAndDataSourceTests {
         ("SightStore", [
             "Live/LiveBrowsers.swift", "Live/LiveLists.swift", "Live/LiveRecord.swift",
             "Live/LiveReport.swift", "Live/LiveWiring.swift",
-            "Live/RealParts+Mac.swift", "Live/RealParts.swift",
+            "Live/RealParts+Mac.swift", "Live/RealParts.swift", "Uninstall/UninstallRun.swift",
         ]),
         ("MetricsStore", ["Live/RealParts.swift"]),
         ("storeLocation(", ["Live/RealParts+Mac.swift"]),

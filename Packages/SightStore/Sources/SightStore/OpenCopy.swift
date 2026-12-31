@@ -26,6 +26,11 @@ public final class OpenCopy: Sendable {
     /// Whether this copy may open the database and record.
     public let mayRecord: Bool
 
+    /// A lock on a displaced file cannot protect a removal at its former name.
+    public func stillHoldsPlace(beside database: URL) -> Bool {
+        mayRecord && Self.isFile(descriptor, at: Self.file(beside: database).path(percentEncoded: false))
+    }
+
     /// The open file, which has the locks.
     let descriptor: Int32
 
