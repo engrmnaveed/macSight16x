@@ -200,8 +200,8 @@ struct SystemFeedDeadlineTests {
 
     // MARK: - Another range or page
 
-    /// Another range chosen, or the other page opened, while a read is overdue: it has a read and a deadline of its
-    /// own, says nothing of history until then, and the stuck read's answer is not drawn for it.
+    /// A new range keeps the words of a failed read until the store answers. A new page starts afresh.
+    /// Each has a deadline of its own, and the stuck read's answer is never drawn for it.
     @Test(arguments: [false, true]) func `another range or page has a deadline of its own`(isPage: Bool) async {
         let (world, store) = await Self.overdue()
         if isPage {
@@ -212,12 +212,17 @@ struct SystemFeedDeadlineTests {
         await store.waitUntilHeld(2)
         await world.wakeup(at: 1, awaitingHistory: false)
         #expect(world.feed.isReadingStore)
-        #expect(!Self.lines(world).isEmpty && Self.lines(world).allSatisfy { $0.note == ChartNote.none })
+        if isPage {
+            #expect(!Self.lines(world).isEmpty && Self.lines(world).allSatisfy { $0.note == ChartNote.none })
+        } else {
+            #expect(Self.saysNotRead(world))
+        }
         await world.deadline.pass(ofRead: 2)
         await world.feed.settle()
         #expect(Self.saysNotRead(world))
         await world.published { await store.release() }
         #expect(Self.lines(world).allSatisfy { $0.history.points.first?.reading == .known(0.4) })
+        #expect(Self.lines(world).allSatisfy { $0.note.missingHistory == nil })
         #expect(world.feed.storeReads == 2)
     }
 
