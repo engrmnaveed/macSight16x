@@ -21,6 +21,19 @@ extension WatchReading {
     }
 }
 
+/// Schedule the commands a second after taking the counters, leaving time to queue the first batch.
+struct PaceWork {
+    let before: WatchReading
+    let start: Date
+    let end: Date
+
+    init(after before: WatchReading, seconds: Int) {
+        self.before = before
+        start = before.moment.addingTimeInterval(1)
+        end = start.addingTimeInterval(Double(seconds))
+    }
+}
+
 /// What the fork watch did in one run of `LabPace`, and how much it saw.
 struct PaceFigures: Sendable, Equatable {
     /// A span, counted from the run's beginning.
@@ -49,23 +62,24 @@ struct PaceFigures: Sendable, Equatable {
     /// How many of those connections were reported.
     let seen: Int
 
-    /// The first two readings bracket the commands in stream time. The last includes what the watch spent finishing
-    /// them and any sign that only then became known. `perRound` is what the budget counts for a round.
+    /// The last reading includes what the watch spent finishing the commands. Only a sign that started in the
+    /// planned interval counts, however late the lab woke to take a reading.
     init(
-        from before: WatchReading,
+        work: PaceWork,
         workEnd: WatchReading,
         to after: WatchReading,
         perRound: Int,
         made: Int,
         seen: Int
     ) {
+        let before = work.before
         func sign(in reading: WatchReading) -> Span? {
             guard let span = reading.limited, span.reason == .watchLimited,
-                  span.from >= before.moment, span.from < workEnd.moment, span.to <= reading.moment
+                  span.from >= work.start, span.from < work.end, span.to <= reading.moment
             else { return nil }
             return Span(
-                from: .seconds(span.from.timeIntervalSince(before.moment)),
-                to: .seconds(span.to.timeIntervalSince(before.moment))
+                from: .seconds(span.from.timeIntervalSince(work.start)),
+                to: .seconds(span.to.timeIntervalSince(work.start))
             )
         }
         limited = sign(in: after) ?? sign(in: workEnd)

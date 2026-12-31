@@ -107,23 +107,16 @@ struct LabPace: Sendable {
             await provider.status.processesWatched > rate.shells
         }
         guard isWatched else { throw LabFailure.sightDidNot("come to watch the agent's shells") }
-        let begin = run.clock.now + .seconds(1)
-        let end = begin + .seconds(seconds)
+        let work = await PaceWork(after: WatchReading(provider.status), seconds: seconds)
+        let begin = run.clock.time(of: work.start)
+        let end = run.clock.time(of: work.end)
         run.ledger.commandDeadline = end
-        // Queue the first batch ahead of time, then take the baseline when the work starts.
         var left = orders[...]
-        func sendNextBatch() async throws {
-            guard let next = left.first else { return }
+        while let next = left.first {
             try await run.clock.sleep(until: begin + next.due - .milliseconds(500))
             let coming = left.prefix { $0.due < next.due + .seconds(1) }
             run.order(Array(coming), from: begin)
             left = left.dropFirst(coming.count)
-        }
-        try await sendNextBatch()
-        try await run.clock.sleep(until: begin)
-        let before = await WatchReading(provider.status)
-        while !left.isEmpty {
-            try await sendNextBatch()
         }
         try await run.clock.sleep(until: end)
         let workEnd = await WatchReading(provider.status)
@@ -135,7 +128,7 @@ struct LabPace: Sendable {
         let findings = run.ledger.findings
         return Outcome(
             figures: PaceFigures(
-                from: before, workEnd: workEnd, to: after, perRound: budget.perRound, made: findings.made,
+                work: work, workEnd: workEnd, to: after, perRound: budget.perRound, made: findings.made,
                 seen: findings.seen
             ),
             loads: loads,

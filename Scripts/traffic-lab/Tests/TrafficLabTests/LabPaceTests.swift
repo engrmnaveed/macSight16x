@@ -43,7 +43,8 @@ struct LabPaceTests {
             change(&counts)
         }
         let workEnd = WatchReading(moment: began.addingTimeInterval(600), counts: after.counts, limited: nil)
-        return PaceFigures(from: reading(after: 0), workEnd: workEnd, to: after, perRound: 13, made: made, seen: seen)
+        let work = PaceWork(after: reading(after: -1), seconds: 600)
+        return PaceFigures(work: work, workEnd: workEnd, to: after, perRound: 13, made: made, seen: seen)
     }
 
     // MARK: The figures
@@ -83,7 +84,8 @@ struct LabPaceTests {
             counts.noticesHeldBack = 6
             counts.childrenLeftToPass = 7
         }
-        let found = PaceFigures(from: before, workEnd: after, to: after, perRound: 13, made: 10, seen: 9)
+        let work = PaceWork(after: before, seconds: 29)
+        let found = PaceFigures(work: work, workEnd: after, to: after, perRound: 13, made: 10, seen: 9)
         #expect(found.pollsPutOff == 2)
         #expect(found.noticesHeldBack == 1)
         #expect(found.childrenLeftToLooks == 4)
@@ -93,10 +95,11 @@ struct LabPaceTests {
     }
 
     @Test func `a read in the wait cannot stand in for work or hide an earlier sign`() {
-        let before = Self.reading(after: 1) { $0.rounds = 2; $0.reads = 7 }
+        let before = Self.reading(after: 0) { $0.rounds = 2; $0.reads = 7 }
         let workEnd = Self.reading(after: 21, limited: (10, 11)) { $0.rounds = 2; $0.reads = 7 }
         let after = Self.reading(after: 90, limited: (80, 81)) { $0.rounds = 3; $0.reads = 8 }
-        let found = PaceFigures(from: before, workEnd: workEnd, to: after, perRound: 13, made: 40, seen: 40)
+        let work = PaceWork(after: before, seconds: 20)
+        let found = PaceFigures(work: work, workEnd: workEnd, to: after, perRound: 13, made: 40, seen: 40)
         #expect(!found.readDuringWork)
         #expect(found.limited == PaceFigures.Span(from: .seconds(9), to: .seconds(10)))
         #expect(found.spent == 14)
@@ -257,6 +260,33 @@ struct LabPaceTests {
         #expect(over.contains("| The watch at its limit | never | has to come |"))
         #expect(over.contains("| Polls put off | 0 | not judged |"))
         #expect(over.contains("DOES NOT HOLD:"))
+    }
+}
+
+extension LabPaceTests {
+    @Test func `a late start reading cannot lose the first command or its sign`() {
+        let work = PaceWork(after: Self.reading(after: -1), seconds: 600)
+        let late = Self.reading(after: 0.002, limited: (0.001, 0.001)) { $0.rounds = 1; $0.reads = 3 }
+        #expect(work.start.addingTimeInterval(0.002) == late.moment)
+        let last = Self.reading(after: 620, limited: (0.001, 0.001)) {
+            $0.rounds = late.counts.rounds + 19999
+            $0.reads = late.counts.reads + 219_998
+        }
+        let workEnd = WatchReading(moment: work.end, counts: last.counts, limited: late.limited)
+        let found = PaceFigures(work: work, workEnd: workEnd, to: last, perRound: 13, made: 1200, seen: 1200)
+        #expect(found.spent == 480_001)
+        #expect((found.spentPerCommand ?? 0) > 400)
+        #expect(found.limited != nil)
+        #expect(end(Self.ordinary, found, found).status == 1)
+    }
+
+    @Test func `a late end reading cannot admit a sign after the deadline`() {
+        let work = PaceWork(after: Self.reading(after: -1), seconds: 600)
+        let late = Self.reading(after: 600.002, limited: (600.001, 600.001)) { $0.rounds = 1; $0.reads = 3 }
+        let last = WatchReading(moment: Self.began.addingTimeInterval(620), counts: late.counts, limited: late.limited)
+        let found = PaceFigures(work: work, workEnd: late, to: last, perRound: 13, made: 4800, seen: 4800)
+        #expect(found.limited == nil)
+        #expect(end(Self.over, found, found).status == 1)
     }
 }
 
