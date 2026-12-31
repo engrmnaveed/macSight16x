@@ -35,6 +35,16 @@ public final class BrowserListModel {
 
     @ObservationIgnored private let service: (any BrowserListService)?
     @ObservationIgnored private let demo: [ListedBrowser]
+    @ObservationIgnored weak var deletion: DeleteEverythingModel?
+    private var refreshing = false
+
+    var busy: Bool {
+        refreshing || stage != .list
+    }
+
+    var canOpen: Bool {
+        (deletion?.stage ?? .idle) == .idle && browsers != nil
+    }
 
     /// The choice or the change under way.
     @ObservationIgnored private(set) var task: Task<Void, Never>?
@@ -72,7 +82,7 @@ public final class BrowserListModel {
 
     /// Whether an app can be added or taken off now.
     public var canChange: Bool {
-        service != nil && stage == .list && browsers != nil
+        service != nil && !busy && canOpen
     }
 
     /// The question that is asked, or `nil` when none is.
@@ -85,8 +95,16 @@ public final class BrowserListModel {
         }
     }
 
+    func opened() {
+        guard service != nil, stage == .list else { return }
+        task = Task { await refresh() }
+    }
+
     /// The page is shown, or Sight became active with the page open.
     public func refresh() async {
+        guard !refreshing, (deletion?.stage ?? .idle) == .idle, stage != .changing else { return }
+        refreshing = true
+        defer { refreshing = false }
         await service?.refresh()
     }
 

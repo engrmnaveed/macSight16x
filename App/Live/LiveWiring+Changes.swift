@@ -5,6 +5,26 @@ import SightActorsCore
 // MARK: - Changes of the lists
 
 extension LiveWiring {
+    func waitForDeletion() async {
+        while let deletion {
+            _ = await deletion.value
+        }
+    }
+
+    func writeWhatWaits(atMost limit: Duration) async {
+        guard deletion == nil, standing != .over, !changes.isOwed, let pipeline = started.pipeline else { return }
+        _ = await parts.writeWhatWaits(pipeline, atMost: limit)
+    }
+
+    func changed() {
+        recordChanged?()
+        browsersChanged?()
+        if pages.wantsStatus {
+            pages.discardPending()
+            Task { await tellPages() }
+        }
+    }
+
     /// Glance begins to open. What waits is written first, for a second at the most, so that the first thing it shows
     /// is as new as what was seen; where nothing waits, or nothing is stored, the pages are told at once.
     func glanceOpens() async {
@@ -43,10 +63,13 @@ extension LiveWiring {
     }
 
     func readLists(in store: Parts.Store, for number: Int) async -> Parts.Reading? {
-        await parts.readLists(in: store) { await self.answerForReading(number) }
+        await waitForDeletion()
+        guard standing != .over else { return nil }
+        return await parts.readLists(in: store) { await self.answerForReading(number) }
     }
 
     private func answerForReading(_ number: Int) async -> DefaultBrowser? {
+        await waitForDeletion()
         guard changes.known == number else { return nil }
         let named = await askDefault()
         guard standing != .over, changes.known == number else { return nil }
@@ -74,6 +97,7 @@ extension LiveWiring {
 
     /// Only a timely answer can replace the hold with an ordinary list change, even for the same browser.
     func checkDefaultBrowser() async {
+        await waitForDeletion()
         guard let store = started.store, standing != .over, !checking else { return }
         checking = true
         let answer = await askDefault()
@@ -96,12 +120,13 @@ extension LiveWiring {
         let number = changes.oneMore()
         parts.holdWriting(in: started.store)
         changed()
+        guard deletion == nil else { return false }
         _ = await parts.value(of: takeTurn(), until: parts.elapsed() + Self.listsLimit)
         return changes.isInForce(number)
     }
 
     /// Makes the changes that are known once the turns before this one are over. One try is enough for all of them.
-    private func takeTurn() -> Task<Void, Never> {
+    func takeTurn() -> Task<Void, Never> {
         let before = latestTurn
         let number = changes.known
         turnsUnderWay += 1
@@ -119,7 +144,8 @@ extension LiveWiring {
     /// Tries again to make the changes that are not in force, unless that is under way. A start that has no lists yet
     /// tries again by itself.
     func makeOwedChanges() async {
-        guard changes.isOwed, !changes.defaultUnknown, turnsUnderWay == 0, standing != .noLists else { return }
+        guard deletion == nil, changes.isOwed, !changes.defaultUnknown, turnsUnderWay == 0,
+              standing != .noLists else { return }
         changes.tryAgain()
         // Without a limit of its own, and no longer than the minute lasts: a stop ends that, and waits for it.
         _ = await parts.value(of: takeTurn(), until: nil)
@@ -135,7 +161,7 @@ extension LiveWiring {
             seen = steps
             await steps.value
         }
-        guard changes.isOwed, !changes.defaultUnknown, edit == nil else { return }
+        guard deletion == nil, changes.isOwed, !changes.defaultUnknown, edit == nil else { return }
         guard standing != .noLists else {
             // The start goes on with them now, and not with the next minute.
             await lookAgain()
@@ -148,15 +174,22 @@ extension LiveWiring {
         else { return }
         let requested = changes.known
         let found = await listsForChange(in: store)
+        await waitForDeletion()
         guard requested == changes.known else { return }
+        changes.unreadable = found == nil
+        browsersChanged?()
         guard let newest = found, standing != .over, edit == nil,
               newest.number == changes.known, let sampler = started.sampler
         else { return noteFailedTry() }
+        applying = true
+        defer { applying = false }
         let save = Task { await parts.save(newest.lists, in: store) }
         saving = save
         let result = await save.value
         saving = nil
         guard requested == changes.known else { return }
+        changes.unreadable = result == nil
+        browsersChanged?()
         guard let lists = result, standing != .over, edit == nil,
               await parts.change(pipeline, sessions, to: lists)
         else { return noteFailedTry() }
@@ -187,6 +220,8 @@ extension LiveWiring {
             guard await parts.goOnWriting(pipeline, by: lists) else { return noteFailedTry() }
         }
         changes.areInForce(upTo: number)
+        changes.unreadable = false
+        browsersChanged?()
         await noteOwnList()
     }
 

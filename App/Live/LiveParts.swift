@@ -103,6 +103,7 @@ protocol LiveParts: Sendable {
 
     /// Does the work on the stored connections that is due: what is too old goes, and days are added up.
     func runJobs(in store: Store, at time: Date) async
+    func retryCleanup(in store: Store) async
 
     // MARK: A change of the lists
 

@@ -28,6 +28,7 @@ final class LiveStore: Sendable {
         var noticed: [InstalledApp] = []
         var copies: BrowserLook?
         var made: MadeBrowserList?
+        var clearing: Set<PersonsBrowserID> = []
         var days: LiveDays?
     }
 
@@ -74,6 +75,7 @@ struct RealParts: LiveParts {
     }
 
     var close: @Sendable (SightDatabase) -> Bool = { $0.close() }
+    var cleanup: @Sendable (LiveStore) async -> Void = { await $0.flows.retryCleanup() }
 
     @MainActor static func forLive(_ wiring: VitalsWiring, make: () -> RealParts?) -> RealParts? {
         guard !wiring.isDemo else { return nil }
@@ -181,6 +183,10 @@ struct RealParts: LiveParts {
 
     func runJobs(in store: LiveStore, at time: Date) async {
         try? await store.flows.runJobs(at: time)
+    }
+
+    func retryCleanup(in store: LiveStore) async {
+        await cleanup(store)
     }
 
     func stopChanges(in store: LiveStore?) {

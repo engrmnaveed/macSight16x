@@ -21,6 +21,48 @@ struct PrivacyAndDataPageTests {
     static let formatter = UpdateFixtures.formatter
 
     static let never = RecordStanding.open(deleted: nil, leftovers: nil)
+
+    @Test func `deletion and choosing or changing a browser exclude each other through the last reply`() async {
+        let list = ScriptedBrowserList([])
+        let eraser = ScriptedEraser(Self.never)
+        let browsers = BrowserListModel(service: list)
+        let deleting = DeleteEverythingModel(eraser: eraser, browsers: browsers)
+        let actions = PrivacyAndDataActions(deleting: deleting, browsers: browsers)
+        actions.browsers.opened()
+        await browsers.task?.value
+        #expect(list.looks == 1)
+        list.choice = .app(BrowserCandidate(number: 1, name: ObservedString("Reader")))
+        list.gate.hold()
+        browsers.add()
+        await list.gate.began()
+        deleting.ask()
+        #expect(deleting.stage == .idle)
+        list.gate.letGo()
+        await browsers.task?.value
+        #expect(!deleting.canAsk)
+        list.gate.hold()
+        browsers.confirm()
+        await list.gate.began()
+        browsers.closed()
+        #expect(!page(deleting, browsers).yourData.isEnabled)
+        list.gate.letGo()
+        await browsers.task?.value
+        deleting.ask()
+        #expect(!browsers.canChange)
+        eraser.gate.hold()
+        deleting.confirm()
+        await eraser.gate.began()
+        deleting.closed()
+        await browsers.refresh()
+        browsers.add()
+        browsers.remove(.init(1))
+        #expect(!page(deleting, browsers).browsers.isEnabled)
+        #expect(list.looks == 1 && browsers.stage == .list)
+        eraser.gate.letGo()
+        await deleting.task?.value
+        #expect(browsers.canChange && deleting.canAsk)
+    }
+
     static let checked = WhatLeaves.UpdateChecks.automatic(
         title: UpdateText.checkAutomatically, sentence: UpdateText.whatACheckSends
     )

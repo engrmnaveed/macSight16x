@@ -46,7 +46,10 @@ final class RecordingRig: Sendable {
         try? FileManager.default.removeItem(at: folder)
     }
 
-    func make(_ configure: (inout RealParts) -> Void = { _ in }) -> LiveWiring<RealParts> {
+    func make(
+        provider: (any VitalsProvider)? = nil, history: VitalsHistoryHandle = VitalsHistoryHandle(),
+        _ configure: (inout RealParts) -> Void = { _ in }
+    ) -> LiveWiring<RealParts> {
         let vitals = VitalsSampler(sources: [], clock: ContinuousClock())
         var parts = RealParts(
             location: { [file] in file }, build: "1", home: home, person: 501,
@@ -59,7 +62,8 @@ final class RecordingRig: Sendable {
                 }
             },
             classifier: { DestinationClassifier(.listingNothing(suffixes: .notRead)) },
-            vitals: vitals, history: VitalsHistoryHandle(), clock: time, storeClock: time
+            vitals: provider ?? vitals, history: history,
+            clock: time, storeClock: time
         )
         configure(&parts)
         let pages = LivePages(dayHasNewData: { _ in }, status: { [weak self] report in
@@ -164,9 +168,13 @@ final class RecordingRig: Sendable {
     }
 
     func whileWriterIsBusy(_ work: () async throws -> Void) async throws {
+        try await alongside("BEGIN IMMEDIATE", work)
+    }
+
+    func alongside(_ start: String, _ work: () async throws -> Void) async throws {
         let other = try openDatabase()
         defer { sqlite3_close(other) }
-        try #require(sqlite3_exec(other, "BEGIN IMMEDIATE", nil, nil, nil) == SQLITE_OK)
+        try #require(sqlite3_exec(other, start, nil, nil, nil) == SQLITE_OK)
         defer { sqlite3_exec(other, "ROLLBACK", nil, nil, nil) }
         try await work()
     }

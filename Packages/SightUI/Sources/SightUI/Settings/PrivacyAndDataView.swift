@@ -73,6 +73,7 @@ public struct PrivacyAndDataView: View {
             }
             .sheet(isPresented: $showsBrowsers, onDismiss: actions.browsers.closed) {
                 BrowserListView(page: browsers, actions: actions.browsers) { showsBrowsers = false }
+                    .onAppear(perform: actions.browsers.opened)
             }
             requests
             SettingsNote(text: page.footer, probe: "footer")

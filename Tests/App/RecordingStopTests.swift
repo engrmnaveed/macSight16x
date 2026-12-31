@@ -119,7 +119,7 @@ struct RecordingStopTests {
             #expect(!store.flows.database.isClosed)
         }
         _ = await owner.stop(.quit)
-        #expect(await change.value == false)
+        #expect(await change.value == .saved)
         #expect(await owner.stop(.uninstallDeletingRecord) == .outOfTime)
         #expect(store.flows.database.isClosed)
         #expect(try rig.places() == .none)

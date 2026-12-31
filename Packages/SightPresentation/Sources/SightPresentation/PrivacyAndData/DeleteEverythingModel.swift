@@ -31,18 +31,21 @@ public final class DeleteEverythingModel {
     public private(set) var failure: EraseFailure?
 
     @ObservationIgnored private let eraser: (any RecordEraser)?
+    @ObservationIgnored private let browsers: BrowserListModel?
 
     /// The deletion under way.
     @ObservationIgnored private(set) var task: Task<Void, Never>?
 
     /// Makes the row, or demo mode's, which deletes nothing, when there is no eraser.
-    public init(eraser: (any RecordEraser)?) {
+    public init(eraser: (any RecordEraser)?, browsers: BrowserListModel? = nil) {
         self.eraser = eraser
+        self.browsers = browsers
+        browsers?.deletion = self
     }
 
     /// Whether the row's button can be pressed.
     public var canAsk: Bool {
-        stage == .idle && isOpen
+        stage == .idle && isOpen && browsers?.busy != true
     }
 
     /// The row's line, or `nil` where there is nothing to say.

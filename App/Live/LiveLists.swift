@@ -4,6 +4,7 @@ import Foundation
 import SightActorsCore
 import SightActorsSessions
 import SightCore
+import SightExplain
 import SightFlows
 import SightStore
 import Synchronization
@@ -134,6 +135,7 @@ extension RealParts {
             $0.noticed.removeFirst(count)
             $0.copies = BrowserLook(shipped: reading.shipped, turn: nil, named: .notNamed, installed: reading.installed)
             $0.last = reading.named
+            $0.clearing.formUnion(made.apps.filter(\.isNew).map(\.id))
             $0.made = made
         }
         return LiveLists(store: store, answers: answers, made: made, turn: reading.turn)
@@ -191,7 +193,9 @@ extension RealParts {
     func goOnWriting(_ pipeline: FlowPipeline, by lists: LiveLists) async -> Bool {
         guard let turn = lists.turn else { return false }
         await pipeline.writeWhatWaits(atMost: .seconds(30))
-        return await pipeline.goOnWriting(after: turn)
+        guard await pipeline.goOnWriting(after: turn) else { return false }
+        lists.store.state.withLock { $0.clearing.removeAll() }
+        return true
     }
 }
 
@@ -201,30 +205,58 @@ extension LiveStore {
     }
 }
 
+enum BrowserEdit: Equatable, Sendable {
+    case applied
+    case saved
+    case busy
+    case refused(BrowserListRefusal)
+
+    var refusal: BrowserListRefusal? {
+        switch self {
+        case .applied, .saved: nil
+        case .busy: .notSaved
+        case let .refused(reason): reason
+        }
+    }
+}
+
 extension LiveWiring where Parts == RealParts {
-    func addBrowser(_ found: InstalledApp) async -> Bool {
-        guard let app = BrowserApp(found) else { return false }
+    func addBrowser(_ found: InstalledApp) async -> BrowserEdit {
+        guard let store = started.store, let app = BrowserApp(found) else { return .refused(.notSaved) }
+        if let refusal = refusal(of: found) {
+            return .refused(refusal)
+        }
         return await editBrowser { keeper in
-            await (try? keeper.keep(app, as: .added)) != nil
+            guard let kept = try? await keeper.keep(app, as: .added) else { return false }
+            _ = store.state.withLock { $0.clearing.insert(kept.id) }
+            return true
         }
     }
 
-    func takeOffBrowser(_ id: PersonsBrowserID) async -> Bool {
+    func takeOffBrowser(_ id: PersonsBrowserID) async -> BrowserEdit {
+        guard deletion == nil, edit == nil, standing != .over else { return .busy }
         // A quick undo must not make an addition disappear before the promised clearing.
         let end = parts.elapsed() + Self.listsLimit
         while turnsUnderWay > 0, let turn = latestTurn {
-            guard standing != .over, await parts.value(of: turn, until: end) != nil else { return false }
+            guard standing != .over, await parts.value(of: turn, until: end) != nil else { return .busy }
         }
-        guard let store = started.store, !changes.isOwed, store.flows.givesFarEnds, store.removable.contains(id)
-        else { return false }
+        guard !checking, deletion == nil else { return .busy }
+        await checkDefaultBrowser()
+        guard let store = started.store, !changes.isOwed, store.flows.givesFarEnds, !checking,
+              !changes.defaultUnknown, id.rawValue > 0 else { return .busy }
+        guard let app = store.state.withLock({ $0.made?.apps.first { $0.id == id } }) else { return .applied }
+        if app.reason == .isDefault {
+            return .refused(.isDefault(app.app.name))
+        }
         return await editBrowser { keeper in
             await (try? keeper.takeOff(id)) != nil
         }
     }
 
     /// Close before the edit. Announce only once the save has ended, reloading even after a refusal.
-    private func editBrowser(_ work: @escaping @Sendable (PersonsBrowserStore) async -> Bool) async -> Bool {
-        guard let store = started.store, standing != .over, edit == nil, started.pipeline != nil else { return false }
+    private func editBrowser(_ work: @escaping @Sendable (PersonsBrowserStore) async -> Bool) async -> BrowserEdit {
+        guard let store = started.store, standing != .over, edit == nil, deletion == nil,
+              !applying, started.pipeline != nil else { return .busy }
         parts.holdWriting(in: store)
         changed()
         let turn = store.flows.hold
@@ -235,6 +267,8 @@ extension LiveWiring where Parts == RealParts {
         edit = task
         let saved = await task.value
         edit = nil
-        return await listsChanged() && saved
+        let applied = await listsChanged()
+        guard saved else { return .refused(.notSaved) }
+        return applied ? .applied : .saved
     }
 }

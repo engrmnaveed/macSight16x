@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import SightActorsCore
+import SightExplain
 import SightStore
 
 /// The one owner of what records on this Mac: it takes the steps of a start one after another, each only once the one
@@ -12,6 +13,12 @@ import SightStore
 actor LiveWiring<Parts: LiveParts> {
     let parts: Parts
     let pages: LiveTelling
+    nonisolated let browserSessions = BrowserSessions()
+    var deletion: Task<EraseFailure?, Never>?
+    var assembling = false
+    var applying = false
+    var recordChanged: (@Sendable () -> Void)?
+    var browsersChanged: (@Sendable () -> Void)?
 
     /// How the start stands.
     private(set) var standing = LiveStanding.notStarted
@@ -28,7 +35,7 @@ actor LiveWiring<Parts: LiveParts> {
     /// The wait for the lists. A stop ends it: what the reading still gives has not to be ended.
     private var waitForLists: Task<Parts.Reading?, Never>?
     var saving: Task<Parts.Lists?, Never>?
-    private var noting: Task<Void, Never>?
+    var noting: Task<Void, Never>?
     var checking = false
     var questions = 0
     var retryWhenFree = false
@@ -43,7 +50,7 @@ actor LiveWiring<Parts: LiveParts> {
     private var isLookingAgain = false
     private var isOpeningRuns = false
     private var isWriting = false
-    private var isAtJobs = false
+    var jobs: Task<Void, Never>?
     private(set) var firstMinuteEnded = false
     /// The pages are being told, and whether they are to be told once more after that.
     private var telling: Task<Void, Never>?
@@ -105,6 +112,7 @@ actor LiveWiring<Parts: LiveParts> {
             // Whatever becomes of the lists: the vitals are stored in it.
             let store = try await parts.openStore(in: place)
             started.store = store
+            recordChanged?()
             if changes.isOwed {
                 parts.holdWriting(in: store)
             }
@@ -120,6 +128,7 @@ actor LiveWiring<Parts: LiveParts> {
     /// The steps from the lists on. Without a list nobody can tell a browser, and where a browser connects is never
     /// stored, so nothing looks before they are there.
     private func look(in store: Parts.Store, listsWithin limit: Duration?) async -> LiveStanding {
+        defer { assembling = false }
         guard let newest = await lists(in: store, within: limit) else { return .noLists }
         let lists = newest.lists
         guard standing != .over else { return .over }
@@ -152,17 +161,25 @@ actor LiveWiring<Parts: LiveParts> {
     private func lists(in store: Parts.Store, within limit: Duration?) async -> LiveChanges<Parts.Lists>.Numbered? {
         let moment = limit.map { parts.elapsed() + $0 }
         while standing != .over {
+            assembling = false
+            await waitForDeletion()
+            guard standing != .over else { return nil }
             let number = changes.known
             let reading = Task { await readLists(in: store, for: number) }
             let wait = Task { await parts.value(of: reading, until: moment).flatMap(\.self) }
             waitForLists = wait
             let found = await wait.value
+            await waitForDeletion()
             guard number == changes.known else { continue }
             guard standing != .over, let found else { return nil }
+            assembling = true
             let saved = await parts.save(found, in: store)
             if number == changes.known {
                 guard let lists = saved else { return nil }
                 return LiveChanges.Numbered(lists: lists, number: number)
+            }
+            if deletion != nil {
+                return nil
             }
         }
         return nil
@@ -172,7 +189,7 @@ actor LiveWiring<Parts: LiveParts> {
     /// take, since nothing waits for it: where they always need longer than a start can wait, they come all the same.
     /// No other try is begun beside it.
     func lookAgain() async {
-        guard standing == .noLists, !isLookingAgain, let store = started.store else { return }
+        guard deletion == nil, standing == .noLists, !isLookingAgain, let store = started.store else { return }
         isLookingAgain = true
         let again = Task {
             await stand(look(in: store, listsWithin: nil))
@@ -196,7 +213,7 @@ actor LiveWiring<Parts: LiveParts> {
 
     /// A start clears before it opens its runs. A change clears before it releases the hold.
     func noteOwnList() async {
-        guard standing == .recording, !changes.isOwed, let store = started.store else { return }
+        guard deletion == nil, standing == .recording, !changes.isOwed, let store = started.store else { return }
         let before = noting
         let note = Task {
             await before?.value
@@ -224,7 +241,7 @@ extension LiveWiring {
     /// read it; they are told; and the jobs run, which nobody waits for. A start that waits for the lists comes last,
     /// and so does a change of them that is not in force: either can take minutes.
     func pullEnded() async {
-        guard standing != .over else { return }
+        guard standing != .over, deletion == nil else { return }
         if started.pipeline != nil {
             await checkDefaultBrowser()
         }
@@ -254,12 +271,19 @@ extension LiveWiring {
     /// Does the jobs that are due, unless they are under way already. While the store's time is not known none is
     /// begun: what is stored may still move, and must not have been deleted by its age before.
     private func doJobs() async {
-        guard standing != .over, !isAtJobs,
-              let store = started.store, let time = parts.storeTime(of: store)
-        else { return }
-        isAtJobs = true
-        await parts.runJobs(in: store, at: time)
-        isAtJobs = false
+        guard standing != .over, deletion == nil, jobs == nil, let store = started.store else { return }
+        let work = Task {
+            if let time = parts.storeTime(of: store) {
+                await parts.runJobs(in: store, at: time)
+            }
+            if !Task.isCancelled {
+                await parts.retryCleanup(in: store)
+            }
+            recordChanged?()
+        }
+        jobs = work
+        await work.value
+        jobs = nil
     }
 }
 
@@ -278,7 +302,10 @@ extension LiveWiring {
             standing = .over
             removalRefused = !why.keepsPlace
             minutes?.cancel()
+            jobs?.cancel()
             waitForLists?.cancel()
+            recordChanged?()
+            browsersChanged?()
             parts.stopChanges(in: started.store)
             pages.close()
         }
@@ -309,6 +336,7 @@ extension LiveWiring {
             await parts.prepareToQuit(store, rebuilding: why.rebuilds)
         }
         await steps?.value
+        _ = await deletion?.value
         _ = await saving?.value
         await noting?.value
         _ = await edit?.value
@@ -325,6 +353,7 @@ extension LiveWiring {
             await parts.stopSampler(sampler)
         }
         await minutes?.value
+        await jobs?.value
         // Only pages that were being called as the stop came: nothing else is told any more.
         await telling?.value
         var isClosed = !failedToClose
@@ -337,27 +366,17 @@ extension LiveWiring {
 }
 
 extension LiveWiring {
-    func writeWhatWaits(atMost limit: Duration) async {
-        guard standing != .over, !changes.isOwed, let pipeline = started.pipeline else { return }
-        _ = await parts.writeWhatWaits(pipeline, atMost: limit)
-    }
-
-    func changed() {
-        if pages.wantsStatus {
-            pages.discardPending()
-            Task { await tellPages() }
-        }
-    }
-
     /// Tells the pages that the day may have new data, unless everything is being taken down. Whoever asks while they
     /// are being told waits for nothing: they are told once more after that, however many have asked, so pages that do
     /// not come back have one call and not one more each minute.
     func tellPages() async {
-        guard standing != .over else { return }
+        guard standing != .over, deletion == nil else { return }
+        recordChanged?()
+        browsersChanged?()
         isTellingOwed = true
         guard telling == nil else { return }
         let telling = Task {
-            while isTellingOwed, standing != .over {
+            while isTellingOwed, standing != .over, deletion == nil {
                 isTellingOwed = false
                 let generation = pages.generation
                 var report = await parts.report(started)

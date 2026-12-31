@@ -49,8 +49,18 @@ public struct AgentMatcher: SessionRootRecognizer {
     /// The entry of any kind this process runs, and the kind of rule that recognized it, so that an app the
     /// registry knows can be named from its signature.
     public func recognize(_ process: ObservedProcess) -> RegistryMatch? {
+        recognize(path: process.executablePath, signing: process.signing)
+    }
+
+    /// Applies the very same rules to an app chosen on disk, without needing a running process.
+    public func recognize(_ app: InstalledApp) -> RegistryMatch? {
+        guard let signing = app.signing else { return nil }
+        return recognize(path: .known(app.program), signing: .known(signing))
+    }
+
+    private func recognize(path: Observed<ObservedString>, signing: Observed<SigningIdentity>) -> RegistryMatch? {
         var signedTeam: ObservedString?
-        if case let .known(signing) = process.signing {
+        if case let .known(signing) = signing {
             guard !signing.isPartOfMacOS else { return nil }
             if signing.validity == .anchoredToApple, !signing.isAdHoc,
                let team = signing.teamIdentifier, !team.untrusted.isEmpty
@@ -63,7 +73,7 @@ public struct AgentMatcher: SessionRootRecognizer {
                 }
             }
         }
-        guard case let .known(path) = process.executablePath,
+        guard case let .known(path) = path,
               path.untrusted.utf8.count <= registry.index.longestPath,
               RegistryText.isMatchable(path),
               let entry = registry.index.byPath[ExactText(path.untrusted)]
