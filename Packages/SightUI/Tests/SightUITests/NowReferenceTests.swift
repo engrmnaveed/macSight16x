@@ -13,7 +13,7 @@ import Testing
 struct NowReferenceTests {
     @Test(.enabled(if: ReferenceImages.runs), arguments: [ColorScheme.light, .dark])
     func `unavailable lines`(_ scheme: ColorScheme) throws {
-        let page = NowPage(status: NowSamples.calm.status, content: .listed(NowDay(
+        let page = NowPage(status: NowSamples.unavailable.status, content: .listed(NowDay(
             actors: NowActorList(heading: .workingNow, rows: NowSamples.rows, more: nil),
             lines: NowLines(unavailable: "Sight saw too much activity to sum up here.", at: GlanceSamples.now)
         )))
