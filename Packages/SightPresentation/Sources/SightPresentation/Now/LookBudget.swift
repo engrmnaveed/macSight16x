@@ -89,7 +89,7 @@ extension DaySource {
             guard !budget.exhausted else { throw CancellationError() }
             let told = try await tell(from: position, at: moment)
             let inputs = told.inputs.inputs
-            var connections: Set<ConnectionID> = []
+            var connections: Set<UUID> = []
             var bytes = told.begun.count * 1024 + told.sessions.browsers.count * 64
             for input in inputs.prefix(2000) {
                 switch input {
@@ -98,7 +98,7 @@ extension DaySource {
                         bytes += 128
                         continue
                     }
-                    bytes += connections.insert(record.id).inserted ? 6144 : 128
+                    bytes += connections.insert(record.id.rawValue).inserted ? 6144 : 128
                     if case let .observed(name) = record.subject.name { bytes += name.untrusted.utf8.count * 4 }
                     if case let .named(tool) = record.tool { bytes += tool.untrusted.utf8.count * 4 }
                 case .gap, .lookedOnly: bytes += 1024
