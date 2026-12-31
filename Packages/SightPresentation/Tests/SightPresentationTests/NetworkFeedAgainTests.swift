@@ -212,8 +212,7 @@ struct NetworkFeedAgainTests {
 
     // MARK: - What stays, and what cannot begin again
 
-    /// "Show all" is the window's: it holds until another section is chosen or the window closes, also past midnight.
-    @Test func `an open list is open on the new day`() async throws {
+    @Test func `a new day starts with the list folded`() async throws {
         let inputs = try NetworkDay.crowd(30)
         let feed = NetworkDay.feed { position, moment in
             LedgerInputs.onward(position, mark: 1, position == nil ? inputs : []).read(through: moment)
@@ -222,11 +221,9 @@ struct NetworkFeedAgainTests {
         await feed.settle()
         feed.showAll()
         await feed.settleRemake()
+        #expect(try Self.services(feed).count == 30)
         feed.dayBeganAgain()
         await feed.settle()
-        #expect(try Self.services(feed).count == 30)
-        feed.fold()
-        await feed.settleRemake()
         #expect(try Self.services(feed).count == 12)
     }
 
@@ -247,13 +244,13 @@ struct NetworkFeedAgainTests {
         await source.gate.letOneThrough()
     }
 
-    @Test func `closed, or with no source, nothing begins again`() async throws {
+    @Test func `a closed page lets go without reading again and an absent source stays absent`() async throws {
         let feed = try NetworkDay.feed(Self.source().inputs)
         feed.setShown(true)
         await feed.settle()
         feed.close()
         feed.dayBeganAgain()
-        #expect(feed.started == 1 && feed.beginning == nil)
+        #expect(feed.started == 1 && feed.page == nil)
         let unavailable = NetworkFeed.unavailable()
         unavailable.setShown(true)
         unavailable.dayBeganAgain()

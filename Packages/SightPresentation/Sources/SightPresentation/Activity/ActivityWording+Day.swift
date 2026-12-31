@@ -22,7 +22,6 @@ extension ActivityWording {
     struct Told {
         /// When the book's day began.
         let start: Date
-        let identity: LedgerBook
 
         /// The gaps of the connection stream.
         private(set) var gaps: [StreamGap] = []
@@ -30,9 +29,7 @@ extension ActivityWording {
         /// What the sources of its connections cover.
         private(set) var coverage = TimelineCoverage()
 
-        /// The programs of its connections that Sight knows to be browsers, and the sessions that its source or the Now
-        /// page said are treated as one.
-        private(set) var browsers: TimelineBrowsers
+        private(set) var browsers = TimelineBrowsers()
 
         private var watermark: Watermark?
 
@@ -40,29 +37,16 @@ extension ActivityWording {
         /// read, and of no connection: what the page says beside its lines is read from it.
         private var ledger: DestinationLedger
 
-        /// Begins a book. `browsers` are those of the book before: its programs are counted from the first again, and
-        /// its sessions stay, since no connection of the new one says them, and its source may not either.
-        init(_ book: LedgerBook, after browsers: TimelineBrowsers = TimelineBrowsers()) {
-            identity = book
+        init(_ book: LedgerBook) {
             start = book.start
             ledger = DestinationLedger(start: book.start)
-            self.browsers = browsers
-            self.browsers.beginAgain()
-        }
-
-        /// Counts the sessions that the agents' day treats as a browser's, beside those counted before.
-        mutating func count(of agents: ActorsLedger) {
-            browsers.count(of: agents)
         }
 
         mutating func include(_ others: TimelineBrowsers) {
             browsers.include(others)
         }
 
-        /// Counts what a telling of the book has: what it gained, the sessions that its source treats as a browser's,
-        /// and whether some of what is stored of it could not be read.
         mutating func count(_ told: DayTelling, after look: Date? = nil) {
-            browsers.count(of: told.sessions)
             var ofTheDay: [BurstGrouper.Input] = []
             for input in told.inputs.inputs {
                 switch input {
@@ -123,41 +107,15 @@ extension ActivityWording {
         }
     }
 
-    /// Begins a book with nothing of the one before. A day that the store begins again, as when a browser is named,
-    /// keeps its form, which does not change under the person's eyes (`ActivityDayForms`); one that began at another
-    /// time, as at an erase, is another day. The sessions treated as a browser's stay known too: where the source does
-    /// not say them only the Now page does, and it may not be read again for a while.
     func open(_ book: LedgerBook) {
         let forms = self.book?.start == book.start ? forms : ActivityDayForms()
-        let next = Told(book, after: self.book?.browsers ?? TimelineBrowsers())
-        if whole.replay, self.book?.identity == book {
-            // The same day regrouped under a new key does not supersede a pending Now read.
-            whole.letGo()
-        } else {
-            letGo()
-        }
+        letGo()
         self.forms = forms
-        self.book = next
-    }
-
-    func hideBrowsers() {
-        let edition = source.browsers.edition
-        validity = edition
-        let ids = edition.ids
-        guard let book, !ids.isSubset(of: book.browsers.sessions) else { return }
-        whole.hide(ids)
-        self.book?.include(TimelineBrowsers(sessions: ids))
-        hourPrograms = [:]
-    }
-
-    func needsReplay(_: DayTelling) -> Bool {
-        hideBrowsers()
-        return whole.replay
+        self.book = Told(book)
     }
 
     func apply(_ told: DayTelling) {
-        hideBrowsers()
-        whole.apply(told.hidingPlaces(of: validity?.ids ?? []))
+        whole.apply(told.hidingPlaces(of: source.browsers.ids))
         book?.count(told)
     }
 

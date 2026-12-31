@@ -247,7 +247,11 @@ final class ScriptedLedger: Sendable {
 extension NetworkFeed {
     /// Returns once the last read asked for has finished, or been dropped and answered.
     func settle() async {
-        await Self.end(of: reading)
+        var waited: Task<Void, Never>?
+        while let reading, reading != waited, !Task.isCancelled {
+            waited = reading
+            await Self.end(of: reading)
+        }
     }
 
     /// Returns once the limit of the last read asked for has passed and been acted on, or was called off.

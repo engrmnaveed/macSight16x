@@ -17,6 +17,9 @@ public struct AgentsReader: Sendable {
     /// Makes a reader over a source of the day that no other page has, and what says who goes on now.
     public init(source: DaySource, running: RunningSessions) {
         keeper = ActorsKeeper(source: source, running: running)
+        source.browsers.watch(keeper) { keeper, _ in
+            Task { await keeper.discardOldDay() }
+        }
     }
 
     /// Everything the pages that list who runs read, as it stood at a moment, or `nil` when there is nothing to give:
@@ -34,7 +37,8 @@ public struct AgentsReader: Sendable {
     /// The person's erase of the activity is done. What is kept of the day goes at once, and not at the next read,
     /// which there may not be for hours. Called while the erase is still to come, it would be read again.
     public func dayBeganAgain() async {
-        await keeper.dayBeganAgain()
-        await keeper.source.stored?.forget()
+        await browsers.beginAgain()
+        await keeper.discardOldDay()
+        await keeper.source.stored?.discardOldDay()
     }
 }

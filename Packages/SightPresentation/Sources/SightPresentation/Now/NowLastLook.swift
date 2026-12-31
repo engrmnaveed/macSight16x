@@ -60,9 +60,13 @@ public final class NowLastLook {
     }
 
     /// The day was reset, even if there is no window.
-    public func forget() {
+    func begin(keepingLook: Bool) {
         seen = nil
-        budget = LookBudget(stays ? moment : nil)
+        budget = LookBudget(stays || keepingLook ? moment : nil)
+    }
+
+    public func forget() {
+        begin(keepingLook: false)
     }
 
     /// A later attempt can exhaust the same look after an earlier read was shown.

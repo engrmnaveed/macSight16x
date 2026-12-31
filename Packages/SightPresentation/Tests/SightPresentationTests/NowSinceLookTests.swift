@@ -103,7 +103,7 @@ struct NowSinceLookTests {
         let feed = Self.feed(.sampleDay(activity, hasStarts: false))
         let dropped = Task {
             await feed.newestLines(
-                through: AgentsDay.now, lastLook: Self.look, agents: Day.agents, since: source, budget: Self.paused()
+                through: AgentsDay.now, lastLook: Self.look, since: source, budget: Self.paused()
             )
         }
         await gate.waitForArrivals(1)
@@ -159,17 +159,13 @@ struct NowSinceLookTests {
         let agent = try LookedDay.subject("Claude Code", isAgent: true)
         let feed = try Self.feed(.giving(Self.books(agent).inputs))
         #expect(try await ActivitySampledDayTests.read(feed).lines.first?.spoken.contains("203.0.113.1") == true)
-        var agents = ActorsLedger(dayStart: AgentsDay.at(0, 0))
-        try agents.apply(
-            [Day.seen(1, by: agent, from: Day.at(9, 50), until: Day.at(9, 51))],
-            treatedAsBrowsers: [#require(agent.session)]
-        )
+        let registry = try #require(feed.browsers)
+        try #require(registry.include([#require(agent.session)], of: registry.edition.day))
+        await feed.settle()
         let since = try DaySource.giving(Self.books(agent).inputs)
-        for ledger in [agents, Day.agents] {
-            for look in [nil, Self.look] {
-                let newest = try await Day.newest(feed, lastLook: look, agents: ledger, since: since)
-                #expect(Day.said(newest.lines).map(\.words) == ["Claude Code was online."])
-            }
+        for look in [nil, Self.look] {
+            let newest = try await Day.newest(feed, lastLook: look, since: since)
+            #expect(Day.said(newest.lines).map(\.words) == ["Claude Code was online."])
         }
         #expect(try await ActivitySampledDayTests.read(feed).lines.map(\.spoken) == ["Claude Code was online."])
     }
@@ -185,7 +181,7 @@ struct NowSinceLookTests {
         await feed.beginning?.value
         #expect(await wording.keepsNothing)
         let late = await wording.forNow(
-            through: AgentsDay.now, lastLook: Self.look, agents: Day.agents, since: wording.source, of: 0
+            through: AgentsDay.now, lastLook: Self.look, since: wording.source, of: 0
         )
         #expect(late.lines == nil && late.notice == .notRead)
         #expect(await wording.keepsNothing)
@@ -204,7 +200,7 @@ struct NowSinceLookTests {
         let feed = Self.feed(day)
         let read = Task {
             await feed.newestLines(
-                through: AgentsDay.now, lastLook: Self.look, agents: Day.agents, since: source, budget: Self.paused()
+                through: AgentsDay.now, lastLook: Self.look, since: source, budget: Self.paused()
             )
         }
         await gate.waitForArrivals(1)
@@ -224,16 +220,16 @@ struct NowSinceLookTests {
         let lines = try DaySource.giving(Self.books(agent).inputs)
         let feed = try Self.feed(.giving(Self.books(agent).inputs))
         let wording = try #require(feed.wording)
-        let (agents, budget) = (Day.agents, LookBudget())
+        let budget = LookBudget()
         let source = DaySource.telling { position, moment in
             // Open the second book during the first read without waiting for a turn on the main actor.
-            let second = await wording.forNow(through: moment, lastLook: nil, agents: agents, since: lines)
+            let second = await wording.forNow(through: moment, lastLook: nil, since: lines)
             #expect(second.lines?.entries.count == 1, "of the second book")
             budget.use(atLimit ? LookBudget.timeLimit : .zero)
             return try await lines.tell(from: position, at: moment)
         }
         let told = await feed.newestLines(
-            through: AgentsDay.now, lastLook: Self.look, agents: agents, since: source, budget: budget
+            through: AgentsDay.now, lastLook: Self.look, since: source, budget: budget
         )
         #expect(told?.lines == nil && told?.newestNotable == nil && told?.notice == .notRead)
     }
@@ -278,7 +274,7 @@ struct NowSinceLookTests {
         await stage.show()
         #expect(stage.feed.page == NowPage(status: NowFeedTests.live, content: .unavailable(words)))
         let read = await whole.activity.newestLines(
-            through: AgentsDay.now, lastLook: nil, agents: Day.agents, since: whole.sinceLook
+            through: AgentsDay.now, lastLook: nil, since: whole.sinceLook
         )
         #expect(read?.notice == nil && read?.lines != nil, "the sample day itself can be told")
     }

@@ -56,8 +56,8 @@ actor ActivitySinceLook: DayKeeping {
         answering = true
         defer { answering = false }
         do throws(DayNotTold) {
-            _ = try await stand(at: moment, context.formatter)
-            return try .success(word(at: moment, without: browsers))
+            let standing = try await stand(at: moment, context.formatter)
+            return try .success(word(at: moment, without: browsers, edition: standing.edition))
         } catch {
             return .failure(error)
         }
@@ -70,11 +70,9 @@ actor ActivitySinceLook: DayKeeping {
     }
 
     private func word(
-        at moment: Date, without browsers: TimelineBrowsers
+        at moment: Date, without browsers: TimelineBrowsers, edition: BrowserSessions.Edition
     ) throws(DayNotTold) -> Answer {
-        let edition = source.browsers.edition
-        withdraw(edition.ids)
-        guard !budget.exhausted, let book else { throw DayNotTold(notice: .notRead) }
+        guard edition.isCurrent, !budget.exhausted, let book else { throw DayNotTold(notice: .notRead) }
         let worded = newer.word(
             browsers.withoutPlaces(book.browsers.withoutPlaces(newer.bursts)),
             gaps: book.gaps,
@@ -90,22 +88,8 @@ actor ActivitySinceLook: DayKeeping {
         self.book = ActivityWording.Told(book)
     }
 
-    func withdraw(_ ids: Set<SessionID>) {
-        if let book, !ids.isSubset(of: book.browsers.sessions) {
-            newer.hide(ids)
-            self.book?.include(TimelineBrowsers(sessions: ids))
-        }
-    }
-
-    func needsReplay(_: DayTelling) -> Bool {
-        withdraw(source.browsers.ids)
-        return newer.replay
-    }
-
     func apply(_ told: DayTelling) {
-        let ids = source.browsers.ids
-        withdraw(ids)
-        newer.apply(told.hidingPlaces(of: ids))
+        newer.apply(told.hidingPlaces(of: source.browsers.ids))
         book?.count(told, after: look)
         let gaps = (book?.gaps.capacity ?? 0) * 256
         let names = (book?.browsers.retainedBytes ?? 0) + told.begun.count * 1024

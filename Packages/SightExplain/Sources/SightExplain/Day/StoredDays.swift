@@ -41,6 +41,7 @@ public actor StoredDays {
     /// The tellings the page can go on from, the latest last.
     private var kept: [Kept] = []
     private var positions: UUID?
+    private var edition: BrowserSessions.Edition?
 
     /// Makes the source of one page.
     ///
@@ -107,16 +108,35 @@ public actor StoredDays {
     public nonisolated func source(
         browsers: BrowserSessions, positionsOf owner: UUID? = nil, state: @escaping @Sendable () async -> ObserverState
     ) -> DaySource {
-        DaySource(
+        browsers.watch(self) { days, _ in
+            Task { await days.discardOldDay() }
+        }
+        return DaySource(
             browsers: browsers, coverage: DayCoverage(sources),
-            tell: { try await self.tell(from: $0, at: $1, positionsOf: owner) },
+            tell: { try await self.read(from: $0, at: $1, owner: owner, edition: browsers.edition) },
             state: state, stored: self
         )
+    }
+
+    private func read(
+        from position: LedgerPosition?, at moment: Date, owner: UUID?, edition: BrowserSessions.Edition
+    ) async throws -> DayTelling {
+        guard edition.isCurrent else { throw CancellationError() }
+        discardOldDay()
+        self.edition = edition
+        return try await tell(from: position, at: moment, positionsOf: owner)
+    }
+
+    func discardOldDay() {
+        if edition?.isCurrent == false {
+            forget()
+        }
     }
 
     /// Drops the cursors and also revokes any answer still out.
     public func forget(positionsOf owner: UUID? = nil) {
         guard owner == nil || owner == positions else { return }
+        edition = nil
         positions = nil
         asks += 1
         kept = []
@@ -249,7 +269,7 @@ private extension StoredDays {
     /// Ends an ask that nobody waits for any more. A read that was cut off for that reason says that it failed, so this
     /// is looked at before what it says.
     func check(_ ask: Ask) throws(CancellationError) {
-        guard !Task.isCancelled, ask.number == asks else { throw CancellationError() }
+        guard !Task.isCancelled, ask.number == asks, edition?.isCurrent != false else { throw CancellationError() }
     }
 }
 

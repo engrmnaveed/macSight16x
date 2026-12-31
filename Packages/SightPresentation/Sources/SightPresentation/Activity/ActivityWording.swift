@@ -71,7 +71,6 @@ actor ActivityWording: DayKeeping {
     var standing: DayStanding?
     var whole: Connections
     var book: Told?
-    var validity: BrowserSessions.Edition?
 
     /// The connections since the person last looked at the Now page, while that page is in sight
     /// (`ActivityWording+Now.swift`).
@@ -101,7 +100,7 @@ actor ActivityWording: DayKeeping {
 
     /// One read: the page, and how many bursts and events were worded for it.
     struct Read: Sendable {
-        var validity: BrowserSessions.Edition?
+        let validity: BrowserSessions.Edition
         let page: ActivityPage
         let worded: Int
         let eventsWorded: Int
@@ -166,21 +165,14 @@ actor ActivityWording: DayKeeping {
         showing: Int = 1,
         of day: Int = 0,
         recording: RecordingNotice? = nil,
-        reword: Bool = false,
         moved: @Sendable () async -> Void = {}
     ) async -> Read? {
-        guard begin(day) else { return nil }
-        let before = source.browsers.edition
-        var latest = reword && standing?.isWhole == true ? standing : await catchUp(at: moment, moved: moved)
-        if latest == nil, !before.isCurrent, before.day == source.browsers.edition.day, day == self.day {
-            latest = await catchUp(at: moment, moved: moved)
-        }
-        hideBrowsers()
-        guard let standing = latest, let book else { return nil }
+        guard begin(day), let standing = await catchUp(at: moment, moved: moved),
+              standing.edition.isCurrent, let book else { return nil }
         if let closed = standing.closed {
             let page = recording.map { ActivityPage.unavailable($0.line) }
                 ?? ActivityPage(LedgerNotice(closed, formatter: context.formatter))
-            return Read(page: page, worded: 0, eventsWorded: 0)
+            return Read(validity: standing.edition, page: page, worded: 0, eventsWorded: 0)
         }
         return read(standing, of: book, depth: depth, showing: showing, status: (isOffline, recording))
     }
@@ -219,11 +211,11 @@ actor ActivityWording: DayKeeping {
             forms: depth == .glance ? forms : ActivityDayForms()
         )
         if let recording, timeline.isEmpty {
-            return Read(page: .unavailable(recording.line), worded: 0, eventsWorded: 0)
+            return Read(validity: standing.edition, page: .unavailable(recording.line), worded: 0, eventsWorded: 0)
         }
         let isWatched = standing.existence != nil || !timeline.isEmpty
         return Read(
-            validity: validity,
+            validity: standing.edition,
             page: isWatched ? .timeline(timeline) : ActivityPage(.notVisibleYet),
             worded: worded.count,
             eventsWorded: events.made

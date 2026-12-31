@@ -48,26 +48,24 @@ struct NowWording: Sendable {
     /// The day at a moment, or `nil` where who runs could not be read.
     @concurrent
     func read(
-        at moment: Date, _ given: Given, answered: @Sendable (Read) -> Void = { _ in }
+        at moment: Date, _ given: Given, answer: @Sendable () -> LookBudget.Answer?
     ) async -> Read? {
         // The agents first: a line has no place of a session that their day treats as a browser's.
-        let browsers = source.activity.browsers ?? source.agents.browsers
-        let start = browsers.edition.day
-        guard let (day, _) = await source.agents.reading(moment),
-              browsers.include(day.ledger.browsers, of: start) else { return nil }
-        let edition = browsers.edition
-        guard start == edition.day else { return nil }
-        if recording != nil {
-            return words(of: day.runsOnly, nil, at: moment, given, edition)
+        guard let edition = answer()?.edition, edition.isCurrent else { return nil }
+        do {
+            guard let (day, _) = await source.agents.reading(moment), edition.isCurrent else { return nil }
+            if recording != nil {
+                return words(of: day.runsOnly, nil, at: moment, given, edition)
+            }
+            answer()?.rows = words(of: day, .tooMuch(at: moment), at: moment, given, edition)
         }
-        answered(words(of: day, .tooMuch(at: moment), at: moment, given, edition))
-        guard !Task.isCancelled, browsers.edition.day == start else { return nil }
+        guard !Task.isCancelled, edition.isCurrent else { return nil }
         let activity = await source.activity.newestLines(
-            through: moment, lastLook: given.lastLook, agents: day.ledger, since: source.sinceLook,
-            budget: given.budget, browserDay: start
+            through: moment, lastLook: given.lastLook, since: source.sinceLook,
+            budget: given.budget, browserDay: edition.day
         )
-        guard !Task.isCancelled, browsers.edition.day == start else { return nil }
-        return words(of: day, activity, at: moment, given, activity?.validity ?? edition)
+        guard !Task.isCancelled, edition.isCurrent, let day = answer()?.rows?.day else { return nil }
+        return words(of: day, activity, at: moment, given, edition)
     }
 
     /// A read worded again at a later moment, as a day that was read less far than that. It reads nothing.
@@ -82,7 +80,6 @@ struct NowWording: Sendable {
         at moment: Date,
         _ given: Given, _ edition: BrowserSessions.Edition
     ) -> Read {
-        let reading = reading.masked(with: edition)
         let day = ActorsDay(reading, at: moment, identities: given.identities)
         // A line's time is shown against the moment of the page, and one of the day before is none of today's.
         let lines = activity?.lines?.asOf(moment, calendar: source.context.formatter.calendar)

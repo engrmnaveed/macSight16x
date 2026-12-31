@@ -55,12 +55,13 @@ struct LookLifetimeTests {
         }
         stage.feed.setShown(true)
         await extra.waitForArrivals(1)
+        let interrupted = stage.feed.reads.reading
         activity.setShown(true)
         await replay.waitForArrivals(1)
         #expect(whole.browsers.ids == [id])
         if extraFirst {
             await extra.letOneThrough()
-            await stage.settle()
+            await interrupted?.value
         }
         await replay.letOneThrough()
         await activity.settle()

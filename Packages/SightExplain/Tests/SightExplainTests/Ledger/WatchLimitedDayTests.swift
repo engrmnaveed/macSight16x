@@ -147,8 +147,8 @@ struct WatchLimitedDayTests {
     /// An agent is busiest then: its quiet, its lane of commands and its lane of connections are what the looks saw.
     @Test func `no quiet, no lane and no count of what was seen goes by it`() throws {
         let limited = try Self.limited(650, 700)
-        var ledger = ActorsLedger(dayStart: Clock.start)
-        ledger.apply([limited], treatedAsBrowsers: [])
+        var ledger = ActorsLedger(dayStart: Clock.start, treatedAsBrowsers: [])
+        ledger.apply([limited])
         let today = ActorsToday(ledger, connections: AgentsReading.knowsAll, at: Clock.at(3000))
         #expect(today.latestGapEnd == nil && today.processGapEnds.isEmpty)
         // It is kept for those who say when it was: a session's page, and the Now page.

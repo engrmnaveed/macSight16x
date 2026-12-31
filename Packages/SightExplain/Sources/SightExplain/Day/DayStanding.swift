@@ -5,6 +5,7 @@ import SightCore
 
 /// Where a kept day stands (`DayKeeping`): how far it was told, and what its source said of it last.
 public struct DayStanding: Sendable {
+    public let edition: BrowserSessions.Edition
     /// How far it was told.
     public let position: LedgerPosition
 
@@ -30,7 +31,8 @@ public struct DayStanding: Sendable {
     public let isWhole: Bool
 
     /// Where the day stands with a telling of it, read at a moment.
-    init(_ told: DayTelling, at moment: Date) {
+    init(_ told: DayTelling, at moment: Date, edition: BrowserSessions.Edition) {
+        self.edition = edition
         position = told.inputs.position
         self.moment = moment
         existence = told.inputs.coverage

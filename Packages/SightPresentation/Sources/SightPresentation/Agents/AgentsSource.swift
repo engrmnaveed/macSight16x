@@ -21,11 +21,19 @@ public struct AgentsSource: Sendable {
     private let read: @Sendable (Date) async -> AgentsReading?
 
     func reading(_ moment: Date) async -> (day: AgentsReading, edition: BrowserSessions.Edition)? {
-        let start = browsers.edition.day
-        guard let given = await read(moment), browsers.include(given.ledger.browsers, of: start) else { return nil }
         let edition = browsers.edition
-        guard start == edition.day else { return nil }
-        return (given.masked(with: edition), edition)
+        guard let given = await read(moment), edition.isCurrent,
+              given.edition?
+                  .belongs(to: browsers) ?? (browsers.isSample && edition.ids.isSubset(of: given.ledger.browsers))
+        else { return nil }
+        return (given, edition)
+    }
+
+    public init(
+        browsers: BrowserSessions.Sample, session: Session? = nil,
+        reading: @escaping @Sendable (Date) async -> AgentsReading?
+    ) {
+        self.init(browsers: BrowserSessions(browsers), session: session, reading: reading)
     }
 
     /// Makes a source from a function that reads everything a page needs, as it stood at a moment, or gives `nil`
@@ -38,26 +46,11 @@ public struct AgentsSource: Sendable {
         read = reading
     }
 
-    /// The source of a live day: the one reader the app has of it, for every page that says who runs. Whoever tells a
-    /// page that the day began again has told the reader first (`AgentsReader.dayBeganAgain()`), or the page would read
-    /// the day before again.
+    /// All live pages read the same stored day.
     public init(_ reader: AgentsReader) {
         self.init(
             browsers: reader.browsers, session: { await reader.reading(of: $0, at: $1) },
             reading: { await reader.reading(at: $0) }
-        )
-    }
-}
-
-extension AgentsReading {
-    func masked(with edition: BrowserSessions.Edition) -> Self {
-        guard !edition.ids.isSubset(of: ledger.browsers) else { return self }
-        var masked = ledger
-        masked.apply([], treatedAsBrowsers: edition.ids)
-        return Self(
-            ledger: masked, connectionsCountedSince: connectionsCountedSince,
-            connections: connections, closed: closed, sessions: goingOn, possibleAgents: possibleAgents,
-            recognizesBots: recognizesBots, notices: notices
         )
     }
 }

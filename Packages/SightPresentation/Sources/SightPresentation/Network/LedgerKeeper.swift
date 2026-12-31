@@ -41,12 +41,12 @@ actor LedgerKeeper: DayKeeping {
     var standing: DayStanding?
     private var ledger: DestinationLedger?
     private var sessions: DaySessions?
-    private var edition: BrowserSessions.Edition?
     private var agentsInside = AgentsInside.none
 
     /// One page of the day, and what the feed goes by when it publishes it.
     struct Read: Sendable {
-        var edition: BrowserSessions.Edition?
+        let edition: BrowserSessions.Edition
+        let request: Int
         let page: NetworkPage
         /// Whether it is the page after "Show all".
         let isOpen: Bool
@@ -102,25 +102,19 @@ actor LedgerKeeper: DayKeeping {
     // MARK: - The ledger
 
     func open(_ book: LedgerBook) {
-        edition = source.browsers.edition
         ledger = DestinationLedger(start: book.start)
-    }
-
-    func needsReplay(_: DayTelling) -> Bool {
-        edition?.isCurrent != true
     }
 
     func apply(_ told: DayTelling) {
         sessions = told.sessions
         ledger?.hasUnreadable = told.unreadable > 0
-        ledger?.apply(told.hidingPlaces(of: edition?.ids ?? []))
+        ledger?.apply(told.hidingPlaces(of: source.browsers.ids))
     }
 
     /// Lets go of the ledger, the rows and their places. The rows' numbers go on, so none is given twice.
     func letGo() {
         ledger = nil
         sessions = nil
-        edition = nil
         agentsInside = .none
         words.forget()
     }
@@ -128,17 +122,18 @@ actor LedgerKeeper: DayKeeping {
     // MARK: - The page
 
     private func read(of standing: DayStanding, isOpen: Bool) -> Read? {
+        guard standing.edition.isCurrent else { return nil }
         pages += 1
         if let closed = standing.closed {
             let notice = LedgerNotice(closed, formatter: context.formatter)
             let reason = recording.map { NetworkUnavailable(title: $0.title, detail: $0.detail) }
             let page = NetworkPage.unavailable(reason ?? NetworkUnavailable(notice))
-            return Read(page: page, isOpen: isOpen, number: pages, worded: 0)
+            return Read(edition: standing.edition, request: day, page: page, isOpen: isOpen, number: pages, worded: 0)
         }
         guard let day = ledger?.day(at: standing.moment, recordingHeld: recording != nil) else { return nil }
         let made = words.card(of: day, agentsInside: agentsInside, isOpen: isOpen, context: context)
         return Read(
-            edition: edition, page: NetworkPage(
+            edition: standing.edition, request: self.day, page: NetworkPage(
                 day: LedgerSummary(
                     day,
                     source: standing.existence,

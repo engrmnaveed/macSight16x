@@ -176,13 +176,15 @@ public extension NowFeed {
         connectivity = nil
     }
 
-    /// After forgetting the four stored sources and the shared reader, reset all pages in the same turn.
     func dayBeganAgain() {
-        answered = nil
         if active === lastLook.budget {
             lastLook.forget()
         }
-        active = nil
+        answered = nil
+        if let active {
+            _ = active.leave(self)
+            self.active = nil
+        }
         identities.endRead()
         reads.dayBeganAgain()
     }
@@ -197,6 +199,7 @@ public extension NowFeed {
 
     func recordingChanged(_ notice: RecordingNotice?) {
         guard notice != recording else { return }
+        answered = nil
         recording = notice
         wording?.recording = notice
         reads.dayBeganAgain()
@@ -231,9 +234,6 @@ extension NowFeed {
             connectivity = nil
         }
         reads.letGoOfWhatIsOld()
-        if told.validity?.isCurrent == false {
-            reads.dayBeganAgain()
-        }
         say()
         claim(AttentionBoard.Claim(sources: tileSources))
         takeTurns()
@@ -262,11 +262,9 @@ extension NowFeed {
         guard let source else { return }
         self.source = nil
         wording = source().map { NowWording(source: $0, recording: recording) }
-        wording?.source.activity.browsers?.watch(self) { feed in
-            if !feed.reads.isReading {
-                feed.reads.dayHasNewData()
-            }
-        }
+        let browsers = wording?.source.activity.browsers
+        browsers?.watch(lastLook, beforePages: true) { look, keep in look.begin(keepingLook: keep) }
+        browsers?.watch(self) { feed, _ in feed.dayBeganAgain() }
         if wording == nil {
             told = Told(content: recording.map { .unavailable($0.line) } ?? Self.notVisible)
         }
@@ -369,7 +367,7 @@ extension NowFeed {
     /// Publishes the page where it changed.
     func say() {
         let next = made
-        guard next != lastPage.current else { return }
+        guard next != lastPage.current || lastPage.edition?.isCurrent == false else { return }
         lastPage = Masked(next, told.validity)
         published += 1
     }

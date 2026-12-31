@@ -9,6 +9,9 @@ import SightCore
 /// It is what demo mode's sample day gives (`DemoAgents`) and what the live source gives once there is one. It is not
 /// `Codable`.
 public struct AgentsReading: Sendable {
+    /// A stored reply belongs to the day its reader began in.
+    public internal(set) var edition: BrowserSessions.Edition?
+
     /// The day's connections, added up by who made them. A source that keeps the day from read to read gives the ledger
     /// it keeps, so that a read costs what the day's actors and its open connections do.
     ///
@@ -82,7 +85,7 @@ public struct AgentsReading: Sendable {
     }
 
     /// Makes a reading of a day given whole, as the timeline's own inputs (`BurstGrouper.Input`), in any order but for
-    /// its watermarks. `treatedAsBrowsers` are the ledger's (`ActorsLedger.apply(_:treatedAsBrowsers:)`).
+    /// its watermarks. `treatedAsBrowsers` are the ledger's (`ActorsLedger.init(dayStart:treatedAsBrowsers:)`).
     public init(
         inputs: [BurstGrouper.Input],
         dayStart: Date,
@@ -95,8 +98,8 @@ public struct AgentsReading: Sendable {
         recognizesBots: Bool,
         notices: Set<AgentsNotice> = []
     ) {
-        var ledger = ActorsLedger(dayStart: dayStart)
-        ledger.apply(inputs, treatedAsBrowsers: treatedAsBrowsers)
+        var ledger = ActorsLedger(dayStart: dayStart, treatedAsBrowsers: treatedAsBrowsers)
+        ledger.apply(inputs)
         self.init(
             ledger: ledger,
             connectionsCountedSince: connectionsCountedSince,

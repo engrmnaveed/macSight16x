@@ -32,11 +32,17 @@ final class LookBudget: Sendable {
 
     /// One reader's rows, ready for publication even if the whole day has yet to answer.
     final class Answer: Sendable {
+        let edition: BrowserSessions.Edition
         private let value = Mutex<NowWording.Read?>(nil)
 
+        init(_ browsers: BrowserSessions) {
+            edition = browsers.edition
+            browsers.watch(self) { reply, _ in reply.rows = nil }
+        }
+
         var rows: NowWording.Read? {
-            get { value.withLock { $0 } }
-            set { value.withLock { $0 = newValue } }
+            get { value.withLock { edition.isCurrent ? $0 : nil } }
+            set { value.withLock { $0 = edition.isCurrent ? newValue : nil } }
         }
     }
 

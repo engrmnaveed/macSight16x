@@ -101,7 +101,7 @@ struct TimelineBrowsersTests {
 
     /// Its connections can still have places, until the source has cleared them. The agents' day knows of the session,
     /// and no other session of the agent loses anything by it. The connections being counted anew changes nothing.
-    @Test func `a session that the agents' day treats as a browser's has no place, and the agent's others keep theirs`()
+    @Test func `a session that the day treats as a browser's has no place, and the agent's others keep theirs`()
         throws
     {
         let agent = ActorID()
@@ -113,11 +113,8 @@ struct TimelineBrowsersTests {
             ]
         }
         let seen = try inputs(LedgerWords.address(1, .notCovered))
-        var agents = ActorsLedger(dayStart: .distantPast)
-        try agents.apply(seen, treatedAsBrowsers: [#require(sessions[0].session)])
         var browsers = TimelineBrowsers()
-        browsers.count(of: agents)
-        browsers.beginAgain()
+        try browsers.count(of: DaySessions(browsers: [#require(sessions[0].session)]))
         let bursts = browsers.withoutPlaces(BurstGrouper.group(seen))
         #expect(try bursts == BurstGrouper.group(inputs(.ofBrowsersSession)))
         #expect(try bursts.map(\.destination) == [.ofBrowsersSession, LedgerWords.address(2, .notCovered)])
@@ -133,9 +130,7 @@ struct TimelineBrowsersTests {
         }
         var browsers = TimelineBrowsers()
         for found in [[sessions[0]], [sessions[1]], []] {
-            var agents = ActorsLedger(dayStart: .distantPast)
-            agents.apply(seen, treatedAsBrowsers: Set(found.compactMap(\.session)))
-            browsers.count(of: agents)
+            browsers.count(of: DaySessions(browsers: Set(found.compactMap(\.session))))
         }
         let bursts = browsers.withoutPlaces(BurstGrouper.group(seen))
         let places = sessions.map { session in bursts.first { $0.subject == session }?.destination }

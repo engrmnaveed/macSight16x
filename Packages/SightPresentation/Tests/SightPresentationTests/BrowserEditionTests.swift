@@ -146,7 +146,7 @@ struct BrowserEditionTests {
         #expect(source.browsers.ids.isEmpty)
     }
 
-    @Test func `an agent answer already handed over cannot classify the next day`() async throws {
+    @Test func `neither a completed read nor its prepared agent rows belong to the next day`() async throws {
         let run = try AgentsDay.session(named: "Claude Code")
         let id = try #require(run.subject.session)
         let old = try Day.source(of: run.subject, saying: [id])
@@ -161,15 +161,13 @@ struct BrowserEditionTests {
         let request = NowWording.Given(
             isOffline: false, identities: AgentsIdentities(), lastLook: nil, budget: LookBudget()
         )
-        let calls = Counter()
-        await Task {
-            _ = await NowWording(source: source).read(at: moment, request) { _ in
-                calls.add()
-                old.browsers.beginAgain()
-                withUnsafeCurrentTask { $0?.cancel() }
-            }
-        }.value
-        #expect(calls.value == 1)
+        _ = try await old.tell(from: nil, at: moment)
+        let answer = LookBudget.Answer(old.browsers)
+        let prepared = await NowWording(source: source).read(at: moment, request) { answer }
+        try #require(prepared != nil && answer.rows != nil)
+        old.browsers.beginAgain()
+        #expect(answer.rows == nil)
+        #expect(prepared?.edition.isCurrent == false)
         #expect(old.browsers.ids.isEmpty)
         activity.stopDay()
     }

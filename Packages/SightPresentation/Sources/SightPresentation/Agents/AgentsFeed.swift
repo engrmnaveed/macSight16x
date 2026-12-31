@@ -152,10 +152,7 @@ public final class AgentsFeed {
         self.connectivity = connectivity
         self.now = now
         shown = Masked(source == nil ? .unavailable(AgentsUnavailable(.notVisibleYet)) : nil)
-        source?.wording.source.browsers.watch(self) { feed in
-            guard feed.source?.reads.isOut == false, feed.visit?.reads.isOut != true else { return }
-            feed.refresh()
-        }
+        source?.wording.source.browsers.watch(self) { feed, _ in feed.dayBeganAgain() }
     }
 
     /// Waits as long as a read may take, on a clock that stands still while the Mac sleeps. Glance's agents, which read
@@ -205,7 +202,6 @@ public extension AgentsFeed {
     /// whether Agents can be seen or not, so that no total from before is shown. While Agents can be seen it is read
     /// again. Made while an erase is still to come, the call would read again what is about to go.
     func dayBeganAgain() {
-        guard !isClosed else { return }
         beginAgain()
         refresh()
     }
@@ -228,7 +224,7 @@ public extension AgentsFeed {
     /// The session behind a row of the page shown, for a click on it, or `nil` for a row that has none (a possible
     /// agent's) or that is not on the page.
     func session(of row: AgentRow.Identity) -> SessionID? {
-        sessions[row]?.id
+        shown.current == nil ? nil : sessions[row]?.id
     }
 
     func section(in window: MainWindowState) -> AgentsSectionView {
@@ -243,7 +239,8 @@ public extension AgentsFeed {
     }
 
     func open(_ row: AgentRow.Identity, in window: MainWindowState) {
-        guard isShown, !isClosed, window.section == .agents, let source, let origin = sessions[row],
+        guard shown.current != nil, isShown, !isClosed, window.section == .agents, let source,
+              let origin = sessions[row],
               let read = source.wording.source.session else { return }
         leaveSession()
         stop()
@@ -277,7 +274,11 @@ extension AgentsFeed {
     /// Returns once the last read asked for has finished or been dropped, which one whose source never answers never
     /// does.
     func settle() async {
-        await source?.reads.reading?.value
+        var waited: Task<Void, Never>?
+        while let reading = source?.reads.reading, reading != waited {
+            waited = reading
+            await reading.value
+        }
     }
 
     /// Returns once the limit of the last read asked for has passed and been acted on, or was called off.
@@ -355,10 +356,7 @@ private extension AgentsFeed {
             giveUp(request, "Agents list: the source could not read who runs")
             return
         }
-        guard result.edition.isCurrent else {
-            refresh()
-            return
-        }
+        guard result.edition.isCurrent else { return }
         sessions = result.sessions
         identities = result.identities
         note(refused: result.refused)

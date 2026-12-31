@@ -21,7 +21,8 @@ public struct DaySource: Sendable {
 
     /// Separate cursors over the same day use the same browser classifications.
     public func sharing(_ browsers: BrowserSessions) -> Self {
-        Self(browsers: browsers, coverage: coverage, tell: telling, state: observer, stored: stored)
+        precondition(stored == nil || browsers === self.browsers)
+        return Self(browsers: browsers, coverage: coverage, tell: telling, state: observer, stored: stored)
     }
 
     /// Fixture and demo feeds may read the same value independently. Live feeds have
@@ -32,6 +33,14 @@ public struct DaySource: Sendable {
 
     private let telling: @Sendable (LedgerPosition?, Date) async throws -> DayTelling
     private let observer: @Sendable () async -> ObserverState
+
+    public init(
+        browsers: BrowserSessions.Sample, coverage: DayCoverage,
+        tell: @escaping @Sendable (LedgerPosition?, Date) async throws -> DayTelling,
+        state: @escaping @Sendable () async -> ObserverState
+    ) {
+        self.init(browsers: BrowserSessions(browsers), coverage: coverage, tell: tell, state: state)
+    }
 
     /// Makes a source.
     ///
@@ -47,6 +56,7 @@ public struct DaySource: Sendable {
         state: @escaping @Sendable () async -> ObserverState,
         stored: StoredDays? = nil
     ) {
+        precondition(stored == nil || !browsers.isSample)
         self.browsers = browsers
         self.coverage = coverage
         self.stored = stored
@@ -64,12 +74,15 @@ public struct DaySource: Sendable {
             return $0
         }
         let answer = try await telling(position, moment)
-        guard browsers.include(
+        guard let changed = browsers.learn(
             answer.sessions.browsers,
             of: day,
             current: { cursor.request.withLock { $0 == request } }
         )
         else { throw CancellationError() }
+        if changed {
+            await browsers.reset(keepingLook: true, after: day)
+        }
         return answer
     }
 

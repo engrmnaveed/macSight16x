@@ -161,7 +161,7 @@ struct StoredDaysClosedTests {
         let state = ObserverState(.observing, since: nil, processesNotRead: .known(0))
         let midnight = DayStart(Clock.start)
         let source = DaySource.notOpened(
-            browsers: .sampleDay,
+            browsers: BrowserSessions(),
             sources: [.sampling], names: { .made }, dayStart: { _ in midnight.latest }, state: { state }
         )
         let first = try await source.tell(from: nil, at: Clock.at(10))
@@ -195,6 +195,10 @@ struct StoredDaysClosedTests {
         #expect(await days.retainedBytes == 0)
         try await read(next)
         await days.forget(positionsOf: first)
+        #expect(await days.retainedBytes > 0)
+        _ = await browsers.include([SessionID(rawValue: UUID())], of: browsers.edition.day)
+        try await StoredDaysTests.eventually { await days.retainedBytes == 0 }
+        try await read(next)
         #expect(await days.retainedBytes > 0)
         await days.forget(positionsOf: next)
         #expect(await days.retainedBytes == 0)

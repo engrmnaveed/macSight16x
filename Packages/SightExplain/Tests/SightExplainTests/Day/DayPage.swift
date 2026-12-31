@@ -23,7 +23,7 @@ struct DayPage {
     private var grouper = BurstGrouper()
     private var closed: [Burst] = []
     /// What the book adds up to by actor, kept from answer to answer.
-    private(set) var sums = ActorsLedger(dayStart: Clock.start)
+    private(set) var sums = ActorsLedger(dayStart: Clock.start, treatedAsBrowsers: [])
 
     init(_ days: StoredDays) {
         self.days = days
@@ -57,7 +57,7 @@ struct DayPage {
         if inputs.follows == nil {
             books += 1
             (answers, grouper, closed) = ([], BurstGrouper(), [])
-            sums = ActorsLedger(dayStart: inputs.position.book.start)
+            sums = ActorsLedger(dayStart: inputs.position.book.start, treatedAsBrowsers: [])
         } else {
             #expect(inputs.follows == position)
         }
@@ -66,7 +66,7 @@ struct DayPage {
         covers.append(inputs.isOwnProcessesOnly)
         answers.append(inputs.inputs)
         closed += grouper.apply(inputs.inputs)
-        sums.apply(inputs.inputs, treatedAsBrowsers: [])
+        sums.apply(inputs.inputs)
     }
 
     /// Everything the book has told.
@@ -128,8 +128,11 @@ struct DayPage {
 
     /// The sums of a page that was told of this book and never of another.
     var sumsOfTheBook: ActorsLedger {
-        answers.reduce(into: ActorsLedger(dayStart: position?.book.start ?? Clock.start)) { sums, answer in
-            sums.apply(answer, treatedAsBrowsers: [])
+        answers.reduce(into: ActorsLedger(
+            dayStart: position?.book.start ?? Clock.start,
+            treatedAsBrowsers: []
+        )) { sums, answer in
+            sums.apply(answer)
         }
     }
 

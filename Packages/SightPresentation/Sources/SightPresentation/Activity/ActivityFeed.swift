@@ -43,7 +43,6 @@ public final class ActivityFeed {
     }
 
     nonisolated let browsers: BrowserSessions?
-    @ObservationIgnored var readingNow = 0
     private var shown: Masked<ActivityPage>
     @ObservationIgnored private var recording: RecordingNotice?
 
@@ -163,11 +162,7 @@ public final class ActivityFeed {
         self.connectivity = connectivity
         self.now = now
         shown = Masked(source == nil ? ActivityPage(.notVisibleYet) : nil)
-        source?.wording.source.browsers.watch(self) { feed in
-            if feed.readingNow == 0 {
-                feed.discardOldWords()
-            }
-        }
+        source?.wording.source.browsers.watch(self) { feed, _ in feed.dayBeganAgain() }
     }
 
     /// Whether Activity can be seen (`SystemPresence.canBeSeen(_:)`). Coming into sight reads once, so what changed
@@ -218,7 +213,6 @@ public final class ActivityFeed {
     /// any longer. While Activity can be seen the day is read again from its start. Made while an erase is still to
     /// come, the call would read again what is about to go.
     public func dayBeganAgain() {
-        guard !isClosed else { return }
         beginAgain()
         refresh()
     }
@@ -241,15 +235,6 @@ public final class ActivityFeed {
 // MARK: - For tests and measurement
 
 extension ActivityFeed {
-    func discardOldWords(staleAnswer: Bool = false) {
-        guard staleAnswer || shown.edition?.isCurrent == false else { return }
-        publish(nil)
-        if isShown, source?.reads.isOut == false {
-            read(reword: true)
-        }
-    }
-
-    /// What keeps the day and words it, for the Now page's lines too (`ActivityFeed+Now.swift`).
     var wording: ActivityWording? {
         source?.wording
     }
@@ -276,7 +261,7 @@ extension ActivityFeed {
     /// Returns once the last read asked for has finished, and those that followed it.
     func settle() async {
         var waited: Task<Void, Never>?
-        while let reading = source?.reads.reading, reading != waited {
+        while let reading = source?.reads.reading, reading != waited, !Task.isCancelled {
             waited = reading
             await reading.value
         }
@@ -303,7 +288,7 @@ private extension ActivityFeed {
         publish(nil)
     }
 
-    func read(reword: Bool = false) {
+    func read() {
         guard let source, !isClosed, recording?.keepsLists != false else { return }
         let recording = recording
         let moment = now()
@@ -317,7 +302,7 @@ private extension ActivityFeed {
             guard self != nil, reads.begin(request) else { return }
             let result = await wording.read(
                 at: moment, depth: depth, isOffline: isOffline, showing: showing, of: day,
-                recording: recording, reword: reword
+                recording: recording
             ) {
                 await reads.moved(request)
             }
@@ -337,10 +322,7 @@ private extension ActivityFeed {
             giveUp(request, "Activity: the source gave what it was not asked for, and the read was dropped")
             return
         }
-        if result.validity?.isCurrent == false {
-            discardOldWords(staleAnswer: true)
-            return
-        }
+        guard result.validity.isCurrent else { return }
         hasGivenUp = false
         publish(result.page, result.validity)
         if reads.takeNewer() {

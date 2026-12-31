@@ -33,9 +33,6 @@ public protocol DayKeeping: Actor {
     /// Goes over to another book, of which nothing was told yet: everything kept of the one before goes.
     func open(_ book: LedgerBook)
 
-    /// Whether something in this telling changes a sum already made, requiring the book from its start.
-    func needsReplay(_ told: DayTelling) -> Bool
-
     /// Takes in what the book has gained.
     func apply(_ told: DayTelling)
 
@@ -44,10 +41,6 @@ public protocol DayKeeping: Actor {
 }
 
 public extension DayKeeping {
-    func needsReplay(_: DayTelling) -> Bool {
-        false
-    }
-
     /// Goes over to one of the feed's days, letting go of all that is kept when it is a later one, and says whether it
     /// is the day kept now: one that is over is not gone back to.
     @discardableResult
@@ -68,14 +61,15 @@ public extension DayKeeping {
     /// again would otherwise never be given up.
     func catchUp(at moment: Date, moved: @Sendable () async -> Void = {}) async -> DayStanding? {
         let day = day
-        let browserDay = source.browsers.edition.day
+        let edition = source.browsers.edition
+        guard standing?.edition.isCurrent != false else { return nil }
         var books = 0
-        while !Task.isCancelled, browserDay == source.browsers.edition.day {
+        while !Task.isCancelled, edition.isCurrent {
             let asked = standing?.position
             guard let told = try? await source.tell(from: asked, at: moment) else { return nil }
             // While it waited, the read may have been dropped, the day may have begun again, and another read may have
             // gone on from the same position.
-            guard !Task.isCancelled, day == self.day, browserDay == source.browsers.edition.day,
+            guard !Task.isCancelled, day == self.day, edition.isCurrent,
                   standing?.position == asked else { return nil }
             let inputs = told.inputs
             guard inputs.follows == nil || inputs.follows == asked else {
@@ -85,16 +79,12 @@ public extension DayKeeping {
                 standing = nil
                 continue
             }
-            if inputs.follows != nil, needsReplay(told) {
-                standing = nil
-                continue
-            }
             if inputs.follows == nil {
                 books += 1
                 open(inputs.position.book)
             }
             apply(told)
-            let now = DayStanding(told, at: moment)
+            let now = DayStanding(told, at: moment, edition: edition)
             standing = now
             guard inputs.hasMore else { return now }
             // A part with more after it that moves nothing on would be asked for for ever.

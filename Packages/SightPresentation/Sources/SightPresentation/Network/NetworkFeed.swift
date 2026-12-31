@@ -174,13 +174,7 @@ public final class NetworkFeed {
         self.connectivity = connectivity
         self.now = now
         shown = Masked(source == nil ? .unavailable(NetworkUnavailable(.notVisibleYet)) : nil)
-        source?.keeper.source.browsers.watch(self) { feed in
-            guard feed.shown.edition?.isCurrent == false else { return }
-            feed.publish(nil)
-            if feed.source?.reads.isOut == false {
-                feed.refresh()
-            }
-        }
+        source?.keeper.source.browsers.watch(self) { feed, _ in feed.dayBeganAgain() }
     }
 
     /// Whether Network can be seen (`SystemPresence.canBeSeen(_:)`). Coming into sight reads once, from no page when
@@ -232,7 +226,6 @@ public final class NetworkFeed {
     /// out by "Show all" or held any longer. While Network can be seen the day is read again from its start. Made while
     /// an erase is still to come, the call would read again what is about to go.
     public func dayBeganAgain() {
-        guard !isClosed else { return }
         beginAgain()
         refresh()
     }
@@ -267,14 +260,15 @@ public final class NetworkFeed {
         } else {
             remake()
         }
-        if reads.takeNewer() || result.edition?.isCurrent == false {
+        if reads.takeNewer() {
             read()
         }
     }
 
     /// Publishes a page the keeper made, unless it was made for the other choice or before the one shown.
     func show(_ made: LedgerKeeper.Read) {
-        guard made.isOpen == isOpen, made.number > lastShown, made.edition?.isCurrent != false else { return }
+        guard made.request == source?.reads.day, made.isOpen == isOpen,
+              made.number > lastShown, made.edition.isCurrent else { return }
         lastShown = made.number
         publish(made.page, made.edition)
     }
@@ -321,6 +315,7 @@ private extension NetworkFeed {
         guard let source else { return }
         source.reads.beginAgain()
         remaking?.cancel()
+        isOpen = false
         hasGivenUp = false
         let (keeper, day) = (source.keeper, source.reads.day)
         beginning = Task { await keeper.begin(day) }
