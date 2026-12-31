@@ -3,6 +3,12 @@
 @testable import SightStore
 
 extension StoreSQL {
+    /// The definitions Sight wrote. SQLite's implicit indexes have no text.
+    static let sightDefinitions = """
+    SELECT type || ' ' || name, CAST(sql AS BLOB) FROM main.sqlite_schema
+    WHERE sql IS NOT NULL AND name NOT IN ('sqlite_sequence', 'grdb_migrations')
+    """
+
     static let alteredDefinitions = """
     SELECT sql FROM main.sqlite_schema WHERE type = 'table' AND name IN ('session', 'process', 'metric_gap')
     ORDER BY name
@@ -45,6 +51,41 @@ extension StoreSQL {
     static let otherPredicate = """
     DROP INDEX flow_process;
     CREATE INDEX flow_process ON flow (process) WHERE process IS NULL;
+    """
+
+    /// The same columns and keys as process. Both leave out the CHECKs that the erase cannot see on this table.
+    /// Of what it checks, only the reference to session is missing here.
+    static let missingSessionReference = """
+    DROP TABLE process;
+    CREATE TABLE process (
+      id INTEGER PRIMARY KEY, pid INTEGER NOT NULL, start INTEGER NOT NULL,
+      path TEXT, path_truncated INTEGER NOT NULL DEFAULT 0, path_unknown INTEGER,
+      name TEXT, name_truncated INTEGER NOT NULL DEFAULT 0, name_unknown INTEGER,
+      signing_id TEXT, signing_id_truncated INTEGER NOT NULL DEFAULT 0,
+      team_id TEXT, team_id_truncated INTEGER NOT NULL DEFAULT 0,
+      platform INTEGER, ad_hoc INTEGER, validity INTEGER, signing_unknown INTEGER,
+      parent_pid INTEGER, parent_start INTEGER, parent_unknown INTEGER, account INTEGER, account_unknown INTEGER,
+      actor INTEGER NOT NULL REFERENCES actor (id), session INTEGER,
+      first_seen REAL NOT NULL, exit_time REAL, exit_exact INTEGER, signing_none INTEGER NOT NULL DEFAULT 0,
+      UNIQUE (pid, start)
+    ) STRICT;
+    """
+
+    /// Both references are here, but the table is no longer STRICT.
+    static let processWithoutStrict = """
+    DROP TABLE process;
+    CREATE TABLE process (
+      id INTEGER PRIMARY KEY, pid INTEGER NOT NULL, start INTEGER NOT NULL,
+      path TEXT, path_truncated INTEGER NOT NULL DEFAULT 0, path_unknown INTEGER,
+      name TEXT, name_truncated INTEGER NOT NULL DEFAULT 0, name_unknown INTEGER,
+      signing_id TEXT, signing_id_truncated INTEGER NOT NULL DEFAULT 0,
+      team_id TEXT, team_id_truncated INTEGER NOT NULL DEFAULT 0,
+      platform INTEGER, ad_hoc INTEGER, validity INTEGER, signing_unknown INTEGER,
+      parent_pid INTEGER, parent_start INTEGER, parent_unknown INTEGER, account INTEGER, account_unknown INTEGER,
+      actor INTEGER NOT NULL REFERENCES actor (id), session INTEGER REFERENCES session (id),
+      first_seen REAL NOT NULL, exit_time REAL, exit_exact INTEGER, signing_none INTEGER NOT NULL DEFAULT 0,
+      UNIQUE (pid, start)
+    );
     """
 
     /// Each differs from metrics-2 in just one respect. The samples fit all five definitions.
