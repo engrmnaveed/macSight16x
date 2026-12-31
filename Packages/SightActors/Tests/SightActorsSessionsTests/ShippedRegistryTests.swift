@@ -23,7 +23,7 @@ enum Repository {
 @Suite("The registry file bundled with the app")
 struct ShippedRegistryTests {
     static let path = "Resources/Registry/agents.json"
-    static let sequence = 3
+    static let sequence = 4
 
     /// The file exactly as architecture §11.1 describes it: UTF-8, no byte order mark, two spaces of indent, one field
     /// a line in the schema's order, each object and each item of a list on lines of its own, line feeds only, and a
@@ -34,7 +34,7 @@ struct ShippedRegistryTests {
       "schema": 1,
       "kind": "agents",
       "sequence": \(sequence),
-      "updated": "2026-12-29",
+      "updated": "2027-01-01",
       "agents": [
         {
           "key": "chatgpt-desktop",
@@ -99,6 +99,23 @@ struct ShippedRegistryTests {
               "kind": "codeSignature",
               "teamId": "2DC432GLL2",
               "signingId": "codex"
+            }
+          ],
+          "modelHosts": [],
+          "defaultScope": "coding-agent"
+        },
+        {
+          "key": "copilot-cli",
+          "name": "GitHub Copilot CLI",
+          "vendor": "GitHub",
+          "kind": "agent",
+          "surface": "cli",
+          "sessionRoot": true,
+          "match": [
+            {
+              "kind": "codeSignature",
+              "teamId": "VEKTX9H2N7",
+              "signingId": "copilot"
             }
           ],
           "modelHosts": [],
@@ -184,10 +201,13 @@ struct ShippedRegistryTests {
 
     /// The keys of the entries, in the order of the file, and those that start sessions.
     static let keys = [
-        "chatgpt-desktop", "claude-code", "claude-desktop", "codex", "cursor", "lm-studio", "ollama", "vscode",
+        "chatgpt-desktop", "claude-code", "claude-desktop", "codex", "copilot-cli", "cursor", "lm-studio",
+        "ollama", "vscode",
     ]
-    static let sessionRoots = ["claude-code", "codex"]
+    static let sessionRoots = ["claude-code", "codex", "copilot-cli"]
+}
 
+extension ShippedRegistryTests {
     @Test func `the shipped file is written exactly as the docs say`() throws {
         let bytes = try Repository.bytes(Self.path)
 

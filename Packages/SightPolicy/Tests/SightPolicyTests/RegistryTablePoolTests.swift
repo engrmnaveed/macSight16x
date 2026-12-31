@@ -40,7 +40,7 @@ struct RegistryTablePoolTests {
         #expect(cost(.assistantBot) == 0)
     }
 
-    @Test func `the bundled registry costs 20 bytes, and compiled alone puts 69 into the pool`() throws {
+    @Test func `the bundled registry costs 33 bytes, and compiled alone puts 82 into the pool`() throws {
         let root = URL(filePath: #filePath)
             .deletingLastPathComponent() // SightPolicyTests
             .deletingLastPathComponent() // Tests
@@ -49,9 +49,9 @@ struct RegistryTablePoolTests {
             .deletingLastPathComponent()
         let bytes = try Array(Data(contentsOf: root.appending(path: "Resources/Registry/agents.json")))
         let registry = try AgentRegistry(decoding: bytes)
-        #expect(registry.tablePoolBytes == 20)
-        // `claude-code` and `codex`, both on the Coding agent preset, and its three categories.
-        #expect(try Self.pool(registry, CompileCase.policy()) == 20 + 49)
+        #expect(registry.tablePoolBytes == 33)
+        // `claude-code`, `codex` and `copilot-cli` share the Coding agent preset and its three categories.
+        #expect(try Self.pool(registry, CompileCase.policy()) == 33 + 49)
     }
 
     /// For random registries of agents, bots and apps on every preset, with hosts shared between entries, what the
