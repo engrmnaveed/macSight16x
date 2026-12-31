@@ -10,11 +10,8 @@ import SightVitals
 /// Feeds the Now section of the main window (B1; docs/engineering/views.md §16.5): in demo mode from the sample day,
 /// and in live mode, where nothing reads connections yet, with "Connections aren't visible yet." over the vitals.
 ///
-/// **When it works.** Only while Now can be seen (`setShown(_:)`, from `SystemPresence.canBeSeen(_:)`, as every section
-/// follows it). It then claims the sources of its four tiles, reads them each second, and has the day read by the rules
-/// that Glance's agents have too (`ActorsReads`). Out of sight it claims nothing, reads nothing and has what it showed
-/// for a minute more; closed (`close()`), it lets go of all of it. There is one clock, the second's: whether the day is
-/// to be read again is asked at each of its turns, and the view need not ask.
+/// While visible, read vitals every second and let ActorsReads decide when to read the day.
+/// While hidden, keep the page for a minute. Closing the window drops it.
 ///
 /// Each read publishes the page and status together. The vitals change separately each second.
 /// Only an outstanding prompt gives a status while the day loads (`holdPromptStands(_:)`).
@@ -26,14 +23,15 @@ import SightVitals
 public final class NowFeed {
     /// What a read of the day told, or what stands in its place.
     struct Told {
-        var validity: ActivityWording.PageValidity?
+        var validity: BrowserSessions.Edition?
+        var budget: LookBudget?
         var header: GlanceActorsHeader?
         var newestNotable: Date?
         var content: NowPage.Content
     }
 
     /// The page and the vitals published last.
-    private var lastPage: NowPage
+    private var lastPage: Masked<NowPage>
     private var lastVitals: NowVitals
 
     /// When the day is read, and which read counts.
@@ -54,7 +52,8 @@ public final class NowFeed {
     /// The heading of the kind of day that was read last, which the rows that load have too.
     @ObservationIgnored private(set) var heading: NowActorsHeading
     @ObservationIgnored var told: Told
-    @ObservationIgnored var answered: Answer?
+    @ObservationIgnored var answered: LookBudget.Answer?
+    @ObservationIgnored var active: LookBudget?
     /// The numbers of the rows of the read published last.
     @ObservationIgnored var identities = AgentsIdentities()
 
@@ -85,20 +84,8 @@ public final class NowFeed {
 
     /// Makes a feed that reads nothing until Now shows. The app makes it with `VitalsWiring.makeNowFeed`.
     ///
-    /// - Parameters:
-    ///   - provider: Where the vitals are read from.
-    ///   - now: The clock of the vitals and of the day: the demo clock in demo mode.
-    ///   - claim: Tells what Now shows, for as long as it can be seen.
-    ///   - lastLook: When the person last looked, which outlives this feed.
-    ///   - isOfLooks: Whether the source only looks at connections now and then (`ListedDay.isOfLooks`), for the
-    ///     heading over what loads. Every read says so itself.
-    ///   - refresh: What makes the day be read again while Now stays in sight.
-    ///   - waitForTurn: Returns once the vitals are to be read again, or when its task is cancelled.
-    ///   - waitForLimit: Returns once a read's limit has passed, or when its task is cancelled.
-    ///   - waitForCall: The same for the first read's wait for a call.
-    ///   - waitForSoon: The same once so much time has passed, before a read that is soon again.
-    ///   - source: Where the day is read from, or `nil` where it cannot be: Now then says that connections aren't
-    ///     visible.
+    /// The window supplies its own clock, vitals and Activity feed, and the run's shared look.
+    /// Tests control the first call, refreshes and deadlines through the four waits.
     init(
         provider: any VitalsProvider,
         now: @escaping @Sendable () -> Date,
@@ -122,14 +109,14 @@ public final class NowFeed {
         self.source = source
         let moment = now()
         told = Told(content: source == nil ? Self.notVisible : .loading(heading))
-        lastPage = NowPage(status: nil, content: .loading(heading))
+        lastPage = Masked(nil)
         lastVitals = .notRead(at: moment)
         vitalsMoment = moment
         reads = ActorsReads(
             refresh: refresh, now: now, waitForLimit: waitForLimit, waitForCall: waitForCall, waitForSoon: waitForSoon
         )
         reads.page = self
-        lastPage = made
+        lastPage = Masked(made)
     }
 
     /// The status, and what stands between it and the vitals.
@@ -138,9 +125,8 @@ public final class NowFeed {
     /// minute old is not there any more, and that first frame says only what is known then.
     public var page: NowPage {
         // Read whatever is given, so that a view that draws now hears of the next one.
-        let last = lastPage
-        if told.validity?.isCurrent == false {
-            return NowPage(status: nil, content: .loading(heading))
+        guard let last = lastPage.current else {
+            return NowPage(status: nil, content: recording.map { .unavailable($0.line) } ?? .loading(heading))
         }
         return isAway ? made : last
     }
@@ -193,7 +179,10 @@ public extension NowFeed {
     /// After forgetting the four stored sources and the shared reader, reset all pages in the same turn.
     func dayBeganAgain() {
         answered = nil
-        lastLook.forget()
+        if active === lastLook.budget {
+            lastLook.forget()
+        }
+        active = nil
         identities.endRead()
         reads.dayBeganAgain()
     }
@@ -258,9 +247,13 @@ extension NowFeed {
         turns = nil
         claim(.none)
         reads.hide()
-        lastLook.ended()
+        guard let budget = active else { return }
+        active = nil
+        if budget.leave(self), budget === lastLook.budget {
+            lastLook.ended()
+        }
         if let activity = wording?.source.activity {
-            lettingGo = Task { await activity.letGoOfNewestLines() }
+            lettingGo = Task { await activity.letGoOfNewestLines(for: budget) }
         }
     }
 
@@ -269,8 +262,10 @@ extension NowFeed {
         guard let source else { return }
         self.source = nil
         wording = source().map { NowWording(source: $0, recording: recording) }
-        wording?.source.activity.wording?.source.browsers.watch(self) { @MainActor feed in
-            feed.reads.load()
+        wording?.source.activity.browsers?.watch(self) { feed in
+            if !feed.reads.isReading {
+                feed.reads.dayHasNewData()
+            }
         }
         if wording == nil {
             told = Told(content: recording.map { .unavailable($0.line) } ?? Self.notVisible)
@@ -374,21 +369,21 @@ extension NowFeed {
     /// Publishes the page where it changed.
     func say() {
         let next = made
-        guard next != lastPage else { return }
-        lastPage = next
+        guard next != lastPage.current else { return }
+        lastPage = Masked(next, told.validity)
         published += 1
     }
 
     /// Shows the words of a read in one turn.
     func say(_ read: NowWording.Read) {
         told = Told(
-            validity: read.activity?.validity, header: read.header,
+            validity: read.edition, budget: read.budget, header: read.header,
             newestNotable: read.newestNotable, content: read.content
         )
         if case let .listed(day) = read.content {
             heading = day.actors.heading.ofNow
-            if lastLook.moment != nil, lastLook.budget.exhausted, day.lines != nil {
-                replaceLines(for: lastLook.budget)
+            if read.budget.moment != nil, read.budget.exhausted, let lines = day.lines, lines.unavailable == nil {
+                replaceLines(for: read.budget)
                 return
             }
         }

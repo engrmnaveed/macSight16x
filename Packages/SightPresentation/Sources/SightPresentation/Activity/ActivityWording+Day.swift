@@ -140,13 +140,10 @@ extension ActivityWording {
         self.book = next
     }
 
-    func withdraw() async {
-        let ids = source.browsers.ids
-        hide(ids)
-        await sinceLook?.withdraw(ids)
-    }
-
-    private func hide(_ ids: Set<SessionID>) {
+    func hideBrowsers() {
+        let edition = source.browsers.edition
+        validity = edition
+        let ids = edition.ids
         guard let book, !ids.isSubset(of: book.browsers.sessions) else { return }
         whole.hide(ids)
         self.book?.include(TimelineBrowsers(sessions: ids))
@@ -154,13 +151,13 @@ extension ActivityWording {
     }
 
     func needsReplay(_: DayTelling) -> Bool {
-        whole.replay
+        hideBrowsers()
+        return whole.replay
     }
 
     func apply(_ told: DayTelling) {
-        let ids = source.browsers.ids
-        hide(ids)
-        whole.apply(told.hidingPlaces(of: ids))
+        hideBrowsers()
+        whole.apply(told.hidingPlaces(of: validity?.ids ?? []))
         book?.count(told)
     }
 

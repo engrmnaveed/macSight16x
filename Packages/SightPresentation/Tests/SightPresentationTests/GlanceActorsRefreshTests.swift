@@ -194,7 +194,7 @@ struct GlanceActorsRefreshTests {
             source: {
                 asked += 1
                 return GlanceActorsFeed.Source(
-                    AgentsSource { agents.reading(at: $0) }, context: ActivityDemoTests.context
+                    AgentsSource(browsers: .sampleDay) { agents.reading(at: $0) }, context: ActivityDemoTests.context
                 )
             }
         )

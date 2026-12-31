@@ -36,6 +36,7 @@ struct AgentsWording: Sendable {
     }
 
     struct Read: Sendable {
+        let edition: BrowserSessions.Edition
         let page: AgentsPage
         /// The session behind each of its rows that has one.
         let sessions: [AgentRow.Identity: Origin]
@@ -54,7 +55,7 @@ struct AgentsWording: Sendable {
     func read(
         at moment: Date, isOffline: Bool, identities: AgentsIdentities, recording: RecordingNotice? = nil
     ) async -> Read? {
-        guard let given = await source.reading(moment) else { return nil }
+        guard let (given, edition) = await source.reading(moment) else { return nil }
         let reading = recording == nil ? given : given.runsOnly
         var identities = identities
         let day = ListedDay(reading, at: moment)
@@ -97,7 +98,7 @@ struct AgentsWording: Sendable {
             warning: recording?.underRows(reading.goingOn, context.formatter)
         )
         return Read(
-            page: maker.page(),
+            edition: edition, page: maker.page(),
             sessions: sessions,
             identities: identities,
             refused: day.refused,

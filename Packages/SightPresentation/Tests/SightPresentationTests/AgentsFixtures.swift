@@ -35,7 +35,7 @@ enum AgentsDay {
         _ reading: @escaping @Sendable (Date) async -> AgentsReading?
     ) -> AgentsFeed {
         AgentsFeed(
-            source: AgentsSource(reading: reading),
+            source: AgentsSource(browsers: .sampleDay, reading: reading),
             context: ActivityDemoTests.context,
             refresh: refresh,
             connectivity: connectivity,

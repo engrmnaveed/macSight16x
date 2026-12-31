@@ -68,13 +68,15 @@ public extension DayKeeping {
     /// again would otherwise never be given up.
     func catchUp(at moment: Date, moved: @Sendable () async -> Void = {}) async -> DayStanding? {
         let day = day
+        let browserDay = source.browsers.edition.day
         var books = 0
-        while !Task.isCancelled {
+        while !Task.isCancelled, browserDay == source.browsers.edition.day {
             let asked = standing?.position
             guard let told = try? await source.tell(from: asked, at: moment) else { return nil }
             // While it waited, the read may have been dropped, the day may have begun again, and another read may have
             // gone on from the same position.
-            guard !Task.isCancelled, day == self.day, standing?.position == asked else { return nil }
+            guard !Task.isCancelled, day == self.day, browserDay == source.browsers.edition.day,
+                  standing?.position == asked else { return nil }
             let inputs = told.inputs
             guard inputs.follows == nil || inputs.follows == asked else {
                 // Nothing can be made of what goes on from somewhere else. The day is asked for from its start, once:

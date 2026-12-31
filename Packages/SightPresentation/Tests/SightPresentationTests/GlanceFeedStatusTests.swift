@@ -209,7 +209,10 @@ struct GlanceFeedStatusTests {
             isOfLooks: false, refresh: .everyMinute, now: wiring.now,
             waitForLimit: { await AgentsDay.untilCancelled() },
             source: {
-                GlanceActorsFeed.Source(AgentsSource { agents.reading(at: $0) }, context: ActivityDemoTests.context)
+                GlanceActorsFeed.Source(
+                    AgentsSource(browsers: .sampleDay) { agents.reading(at: $0) },
+                    context: ActivityDemoTests.context
+                )
             }
         )
         let glance = wiring.makeGlanceFeed(board: board, meter: { nil }, agents: feed)

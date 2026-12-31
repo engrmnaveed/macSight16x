@@ -66,7 +66,7 @@ final class ActorsReads<Page: ActorsPage> {
     private var hasNewer = false
     /// The number of the last read asked for, or a later one once it was dropped: a read with another is stale.
     private var latest = 0
-    private var isReading = false
+    private(set) var isReading = false
 
     /// Makes the reads of a page, which it is given next (`page`). Nothing is read until the page shows.
     ///

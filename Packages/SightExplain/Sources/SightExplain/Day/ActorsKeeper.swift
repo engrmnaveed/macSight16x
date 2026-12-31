@@ -27,7 +27,7 @@ actor ActorsKeeper: DayKeeping {
     private(set) var turns = DayTurns()
 
     init(source: DaySource, running: RunningSessions) {
-        self.source = source
+        self.source = source.separateCursor
         self.running = running
         coverage = source.coverage
     }

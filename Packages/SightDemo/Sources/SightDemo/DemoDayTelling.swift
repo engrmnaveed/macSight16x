@@ -31,6 +31,7 @@ public struct DemoDayTelling: Sendable {
     /// The day as a page's source. Its observer looks whenever it should and reads all it is meant to.
     public var source: DaySource {
         DaySource(
+            browsers: .sampleDay,
             coverage: coverage,
             tell: { tell(from: $0, at: $1) },
             state: { ObserverState(.observing, since: nil, processesNotRead: .known(0)) }

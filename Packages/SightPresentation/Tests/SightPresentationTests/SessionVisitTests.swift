@@ -24,7 +24,7 @@ struct SessionVisitTests {
         init(gate: Gate? = nil, limit: Gate? = nil, ended: Bool = false) async throws {
             let agents = try AgentsDay.agents()
             let clock = clock
-            let source = AgentsSource(session: { session, moment in
+            let source = AgentsSource(browsers: .sampleDay, session: { session, moment in
                 await gate?.pass()
                 return ended ? nil : agents.sessionReading(of: session, at: moment)
             }, reading: { agents.reading(at: $0) })

@@ -40,6 +40,7 @@ public actor StoredDays {
     private var asks = 0
     /// The tellings the page can go on from, the latest last.
     private var kept: [Kept] = []
+    private var positions: UUID?
 
     /// Makes the source of one page.
     ///
@@ -75,7 +76,14 @@ public actor StoredDays {
     ///
     /// It throws `CancellationError` when its task was cancelled or the page has asked again meanwhile, and nothing
     /// else.
-    public func tell(from position: LedgerPosition?, at moment: Date) async throws -> DayTelling {
+    public func tell(
+        from position: LedgerPosition?, at moment: Date, positionsOf owner: UUID? = nil
+    ) async throws -> DayTelling {
+        try Task.checkCancellation()
+        if positions != owner {
+            kept = []
+            positions = owner
+        }
         asks += 1
         let number = asks
         for _ in 0 ..< Self.tries {
@@ -96,16 +104,20 @@ public actor StoredDays {
     }
 
     /// The source a page reads, with the state of what gives the store its connections.
-    public nonisolated func source(state: @escaping @Sendable () async -> ObserverState) -> DaySource {
+    public nonisolated func source(
+        browsers: BrowserSessions, positionsOf owner: UUID? = nil, state: @escaping @Sendable () async -> ObserverState
+    ) -> DaySource {
         DaySource(
-            coverage: DayCoverage(sources),
-            tell: { try await self.tell(from: $0, at: $1) },
+            browsers: browsers, coverage: DayCoverage(sources),
+            tell: { try await self.tell(from: $0, at: $1, positionsOf: owner) },
             state: state, stored: self
         )
     }
 
     /// Drops the cursors and also revokes any answer still out.
-    public func forget() {
+    public func forget(positionsOf owner: UUID? = nil) {
+        guard owner == nil || owner == positions else { return }
+        positions = nil
         asks += 1
         kept = []
     }

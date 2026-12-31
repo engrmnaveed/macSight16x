@@ -9,21 +9,14 @@ import SightUI
 /// Feeds the main window's Agents list (B6, F3; docs/engineering/views.md §14.5) from a source of who runs, demo mode's
 /// sample day or the stored day and the session engine, and with none with the Unavailable state alone.
 ///
-/// **When it works.** Only while Agents can be seen (`setShown(_:)`, from `SystemPresence.canBeSeen(.agents)`): when it
-/// comes into sight, which catches up once on what it missed, and then by one clock (`DayRefresh`), the view's minute
-/// tick (`refresh()`) or being told of new data (`dayHasNewData()`); and soon again while Sight is still finding out
-/// who runs (`DaySoonAgain`). Hidden, it reads and words nothing and keeps the page it had; closed (`close()`), it
-/// publishes nothing more.
+/// Read while visible, on entry and on the one clock chosen by the source. Read again soon if
+/// Sight is still finding out who runs. A hidden list keeps the last page until its edition changes.
 ///
 /// `AgentsWording` reads off the main actor. Only the last request while visible can publish a changed page.
 /// `DayReads` drops superseded reads and those past `readLimit`. A timeout shows the read error until the
 /// next read or until the list reopens.
 ///
-/// **When the day begins again** (`dayBeganAgain()`), at an erase and at midnight, the page goes at once, whether the
-/// list can be seen or not, and nothing asked for before then is ever shown. A read finds out by itself that the date
-/// is another than at the last one.
-///
-/// The list reads the same at every depth (the lead's ruling Q18 on M2-12), so the feed has none.
+/// Reset also drops a hidden list and any visit. A read checks the date itself on reopening.
 @MainActor
 @Observable
 public final class AgentsFeed {
@@ -33,7 +26,11 @@ public final class AgentsFeed {
 
     /// What the Agents section shows: `nil` before the first page, `.unavailable` with no source and after a read that
     /// did not answer.
-    public private(set) var page: AgentsPage?
+    private var shown: Masked<AgentsPage>
+    public var page: AgentsPage? {
+        shown.current ?? recording.map { .unavailable(AgentsUnavailable(title: $0.title, detail: $0.detail)) }
+    }
+
     private(set) var visit: SessionVisit?
     @ObservationIgnored private var recording: RecordingNotice?
 
@@ -154,11 +151,8 @@ public final class AgentsFeed {
         self.source = source
         self.connectivity = connectivity
         self.now = now
-        page = source == nil ? .unavailable(AgentsUnavailable(.notVisibleYet)) : nil
-        source?.wording.source.browsers?.watch(self) { @MainActor feed in
-            feed.visit?.clear()
-            feed.source?.reads.beginAgain()
-            feed.publish(nil)
+        shown = Masked(source == nil ? .unavailable(AgentsUnavailable(.notVisibleYet)) : nil)
+        source?.wording.source.browsers.watch(self) { feed in
             feed.refresh()
         }
     }
@@ -184,7 +178,7 @@ public extension AgentsFeed {
         }
         if hasGivenUp, !isClosed {
             hasGivenUp = false
-            page = nil
+            publish(nil)
         }
         read()
     }
@@ -254,7 +248,10 @@ public extension AgentsFeed {
               let read = source.wording.source.session else { return }
         leaveSession()
         stop()
-        let visit = SessionVisit(row, origin, window: window, reads: source.sessionReads, read: read)
+        let visit = SessionVisit(
+            row, origin, window: window, reads: source.sessionReads,
+            browsers: source.wording.source.browsers, read: read
+        )
         self.visit = visit
         window.showAgentSession(origin.id) { [weak self, weak visit] in
             guard let self, let visit, self.visit === visit else { return }
@@ -359,11 +356,15 @@ private extension AgentsFeed {
             giveUp(request, "Agents list: the source could not read who runs")
             return
         }
+        guard result.edition.isCurrent else {
+            refresh()
+            return
+        }
         sessions = result.sessions
         identities = result.identities
         note(refused: result.refused)
         hasGivenUp = false
-        publish(result.page)
+        publish(result.page, result.edition)
         source.soon.shown(mayChangeSoon: result.mayChangeSoon) { [weak self] in self?.dayHasNewData() }
         if source.reads.takeNewer() {
             read()
@@ -381,11 +382,11 @@ private extension AgentsFeed {
         publish(.unavailable(.notRead))
     }
 
-    func publish(_ new: AgentsPage?) {
+    func publish(_ new: AgentsPage?, _ edition: BrowserSessions.Edition? = nil) {
         let fallback = recording.map { AgentsPage.unavailable(AgentsUnavailable(title: $0.title, detail: $0.detail)) }
         let new = hasGivenUp ? fallback ?? new : new ?? fallback
-        if new != page {
-            page = new
+        if new != shown.current || shown.edition?.isCurrent == false {
+            shown = Masked(new, edition)
             published += 1
         }
     }

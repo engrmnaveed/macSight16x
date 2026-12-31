@@ -66,7 +66,7 @@ struct DayReplyTests {
             closed: nil, session: replacement, commands: .notWatched, files: .notWatched, unkeptPlaces: .noReasonNow
         )
         let (calls, list, now) = (Counter(), AgentsDay.reading([run]), AgentsDay.now)
-        let source = AgentsSource(session: { _, _ in
+        let source = AgentsSource(browsers: .sampleDay, session: { _, _ in
             calls.add()
             return refresh && calls.value == 1 ? original : changed
         }, reading: { _ in list })

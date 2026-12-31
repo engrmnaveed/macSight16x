@@ -132,7 +132,8 @@ struct DaySoonAgainTests {
         let (source, pauses, whole) = try (Self.inTurn(), Pauses(), NowStage.sample())
         let stage = NowStage(refresh: .whenTold, pauses: pauses, source: {
             NowFeed.Source(
-                AgentsSource { _ in await source.next() }, activity: whole.activity, sinceLook: whole.sinceLook,
+                AgentsSource(browsers: .sampleDay) { _ in await source.next() }, activity: whole.activity,
+                sinceLook: whole.sinceLook,
                 context: whole.context
             )
         })

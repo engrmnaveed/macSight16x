@@ -39,12 +39,12 @@ public final class ActivityFeed {
     /// What the Activity section shows: `nil` before the first timeline, `.unavailable` with no source, while the
     /// source has no past connections to give and after a read that did not answer.
     public var page: ActivityPage? {
-        let current = shown
-        return pageValidity?.isCurrent == false ? nil : current
+        shown.current ?? recording.map { .unavailable($0.line) }
     }
 
-    private var shown: ActivityPage?
-    @ObservationIgnored private var pageValidity: ActivityWording.PageValidity?
+    nonisolated let browsers: BrowserSessions?
+    @ObservationIgnored var readingNow = 0
+    private var shown: Masked<ActivityPage>
     @ObservationIgnored private var recording: RecordingNotice?
 
     public func recordingChanged(_ notice: RecordingNotice?) {
@@ -158,18 +158,15 @@ public final class ActivityFeed {
     }
 
     private init(source: Source?, connectivity: ActivityConnectivity?, now: @escaping @Sendable () -> Date) {
+        browsers = source?.wording.source.browsers
         self.source = source
         self.connectivity = connectivity
         self.now = now
-        shown = source == nil ? ActivityPage(.notVisibleYet) : nil
-        source?.wording.source.browsers.watch(self) { [weak wording = source?.wording] feed in
-            // The getter already excludes an old page. Do not hold a timed read up behind drawing.
-            Task { @MainActor in
-                if feed.pageValidity?.isCurrent == false {
-                    feed.shown = nil
-                }
+        shown = Masked(source == nil ? ActivityPage(.notVisibleYet) : nil)
+        source?.wording.source.browsers.watch(self) { feed in
+            if feed.readingNow == 0 {
+                feed.discardOldWords()
             }
-            await wording?.withdraw()
         }
     }
 
@@ -185,7 +182,7 @@ public final class ActivityFeed {
         }
         if hasGivenUp, !isClosed {
             hasGivenUp = false
-            self.shown = nil
+            publish(nil)
         }
         showings += 1
         read()
@@ -245,9 +242,9 @@ public final class ActivityFeed {
 
 extension ActivityFeed {
     func discardOldWords(staleAnswer: Bool = false) {
-        guard staleAnswer || pageValidity?.isCurrent == false else { return }
+        guard staleAnswer || shown.edition?.isCurrent == false else { return }
         publish(nil)
-        if isShown {
+        if isShown, source?.reads.isOut == false {
             read(reword: true)
         }
     }
@@ -345,8 +342,7 @@ private extension ActivityFeed {
             return
         }
         hasGivenUp = false
-        pageValidity = result.validity
-        publish(result.page)
+        publish(result.page, result.validity)
         if reads.takeNewer() {
             read()
         }
@@ -360,14 +356,11 @@ private extension ActivityFeed {
         publish(ActivityPage(.notRead))
     }
 
-    func publish(_ new: ActivityPage?) {
-        if new == nil || hasGivenUp {
-            pageValidity = nil
-        }
+    func publish(_ new: ActivityPage?, _ edition: BrowserSessions.Edition? = nil) {
         let fallback = recording.map { ActivityPage.unavailable($0.line) }
         let new = hasGivenUp ? fallback ?? new : new ?? fallback
-        if new != shown {
-            shown = new
+        if new != shown.current || shown.edition?.isCurrent == false {
+            shown = Masked(new, edition)
             published += 1
         }
     }

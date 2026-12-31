@@ -26,7 +26,10 @@ import SightVitals
 @Observable
 public final class GlanceActorsFeed {
     /// What stands under the strip.
-    public private(set) var actors: GlanceActors
+    private var shown: Masked<GlanceActors>
+    public var actors: GlanceActors {
+        shown.current ?? recording.map { .unavailable($0.line) } ?? .loading(heading)
+    }
 
     /// Told that a read was published, in the same turn, so that the header never says less or more than the rows.
     @ObservationIgnored var onRead: (() -> Void)?
@@ -116,14 +119,17 @@ public final class GlanceActorsFeed {
         reads = ActorsReads(
             refresh: refresh, now: now, waitForLimit: waitForLimit, waitForCall: waitForCall, waitForSoon: waitForSoon
         )
-        actors = source == nil ? Self.notVisible : .loading(heading)
+        shown = Masked(source == nil ? Self.notVisible : .loading(heading))
         reads.page = self
     }
 
     /// What the header says, by the last read, the network path as the strip read it last and what waits for the
     /// person now.
     var status: GlanceStatus {
-        GlanceStatus(header, connectivity: connectivity, holds: holds, now: now(), context: wording?.context)
+        GlanceStatus(
+            shown.current == nil ? nil : header, connectivity: connectivity, holds: holds, now: now(),
+            context: wording?.context
+        )
     }
 }
 
@@ -137,7 +143,7 @@ public extension GlanceActorsFeed {
         if case let .row(row) = wanted, opened?.row != row {
             reads.readNow()
         } else {
-            publish(actors)
+            publish(actors, shown.edition)
         }
     }
 
@@ -193,11 +199,11 @@ extension GlanceActorsFeed {
             wording = source().map {
                 GlanceActorsWording(source: $0.agents, context: $0.context, recording: recording)
             }
-            wording?.source.browsers?.watch(self) { @MainActor feed in
-                feed.reads.dayBeganAgain()
+            wording?.source.browsers.watch(self) { feed in
+                feed.reads.dayHasNewData()
             }
             if wording == nil {
-                actors = recording.map { .unavailable($0.line) } ?? Self.notVisible
+                shown = Masked(recording.map { .unavailable($0.line) } ?? Self.notVisible)
             }
         }
         let wasOffline = isOffline
@@ -240,7 +246,9 @@ extension GlanceActorsFeed: ActorsPage {
         guard let wording else { return nil }
         let (day, row, isOffline, identities) = (read.day, wantedRow, isOffline, identities)
         return {
-            await wording.words(of: day, at: moment, isOffline: isOffline, opening: row, identities: identities)
+            await wording.words(
+                of: (day, read.edition), at: moment, isOffline: isOffline, opening: row, identities: identities
+            )
         }
     }
 
@@ -250,8 +258,8 @@ extension GlanceActorsFeed: ActorsPage {
 
     /// Lets go of what was shown, rows and header. The part the person opened stays asked for.
     func load() {
-        actors = recording.map { .unavailable($0.line) }
-            ?? (wording == nil && source == nil ? Self.notVisible : .loading(heading))
+        let fallback = recording.map { GlanceActors.unavailable($0.line) }
+        shown = Masked(fallback ?? (wording == nil && source == nil ? Self.notVisible : .loading(heading)))
         header = nil
         opened = nil
     }
@@ -281,17 +289,18 @@ extension GlanceActorsFeed: ActorsPage {
 
     /// Shows the words of a read, its rows and its header in one turn.
     private func say(_ read: GlanceActorsWording.Read) {
+        guard read.edition.isCurrent else { return }
         header = recording == nil ? read.header : nil
         opened = read.opened
         if case let .listed(list) = read.actors {
             heading = list.heading.ofNow
         }
-        publish(read.actors)
+        publish(read.actors, read.edition)
         onRead?()
     }
 
     /// Shows a list with the part open that was asked for, if it is there and can be.
-    private func publish(_ new: GlanceActors) {
+    private func publish(_ new: GlanceActors, _ edition: BrowserSessions.Edition? = nil) {
         var next = new
         if case let .listed(list) = new {
             let open: GlanceActorList.Opened? = switch wanted {
@@ -301,8 +310,8 @@ extension GlanceActorsFeed: ActorsPage {
             }
             next = .listed(list.opening(open))
         }
-        if next != actors {
-            actors = next
+        if next != shown.current {
+            shown = Masked(next, edition)
             published += 1
         }
     }

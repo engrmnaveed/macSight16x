@@ -15,6 +15,22 @@ final class LookBudget: Sendable {
     static let inputLimit = 80000
     static let byteLimit = 24 * 1024 * 1024
 
+    let moment: Date?
+
+    init(_ moment: Date? = nil) {
+        self.moment = moment
+    }
+
+    /// One reader's rows, ready for publication even if the whole day has yet to answer.
+    final class Answer: Sendable {
+        private let value = Mutex<NowWording.Read?>(nil)
+
+        var rows: NowWording.Read? {
+            get { value.withLock { $0 } }
+            set { value.withLock { $0 = newValue } }
+        }
+    }
+
     struct Used {
         var time = Duration.zero
         var inputs = 0
@@ -38,11 +54,11 @@ final class LookBudget: Sendable {
                 let actions = books.values.compactMap(\.revoke)
                 let pages = windows.values.map(\.replace)
                 ending = Task {
-                    for page in pages {
-                        await page()
-                    }
                     for action in actions {
                         await action()
+                    }
+                    for page in pages {
+                        await page()
                     }
                 }
             }
@@ -73,8 +89,19 @@ final class LookBudget: Sendable {
         }
     }
 
+    func leave(_ feed: NowFeed) -> Bool {
+        used.withLock {
+            $0.windows[ObjectIdentifier(feed)] = nil
+            return !$0.windows.values.contains { $0.feed != nil }
+        }
+    }
+
     func register(_ parts: LookParts, revoke: @escaping @Sendable () async -> Void) {
-        used.withLock { $0.books[ObjectIdentifier(parts)] = Book(revoke: revoke) }
+        used.withLock {
+            if !$0.exhausted {
+                $0.books[ObjectIdentifier(parts)] = Book(revoke: revoke)
+            }
+        }
     }
 
     func release(_ parts: LookParts) {
@@ -108,7 +135,7 @@ final class LookBudget: Sendable {
     func take(inputs: Int, source: Int = 0, for parts: LookParts? = nil) -> Bool {
         let key = parts.map(ObjectIdentifier.init)
         return used.withLock {
-            guard !$0.exhausted else { return false }
+            guard !$0.exhausted, key == nil || $0.books[key] != nil else { return false }
             $0.inputs += inputs
             $0.source += source - ($0.books[key]?.source ?? 0)
             $0.books[key, default: Book()].source = source
@@ -120,7 +147,7 @@ final class LookBudget: Sendable {
     func keep(bytes: Int, for parts: LookParts? = nil) -> Bool {
         let key = parts.map(ObjectIdentifier.init)
         return used.withLock {
-            guard !$0.exhausted else { return false }
+            guard !$0.exhausted, key == nil || $0.books[key] != nil else { return false }
             $0.bytes += bytes - ($0.books[key]?.bytes ?? 0)
             $0.books[key, default: Book()].bytes = bytes
             return $0.check()
@@ -128,9 +155,10 @@ final class LookBudget: Sendable {
     }
 
     /// The page's own deadline can expire first, while this read waits for a source.
-    func stopIfRunning() -> Bool {
+    @discardableResult
+    func stopIfRunning(atDeadline: Bool = false) -> Bool {
         used.withLock {
-            if $0.running > 0 {
+            if atDeadline || $0.running > 0 {
                 $0.stopped = true
             }
             return !$0.check()
@@ -174,19 +202,24 @@ final class LookBudget: Sendable {
             task.cancel()
             limit.cancel()
         }
-        for await answer in answers {
-            return answer
+        return await withTaskCancellationHandler {
+            for await answer in answers {
+                return answer
+            }
+            return nil
+        } onCancel: {
+            task.cancel()
         }
-        return nil
     }
 }
 
 extension DaySource {
     /// Reading up to the look costs time. Only inputs for the new interval count towards its work.
     func limited(by budget: LookBudget, after look: Date, parts: LookParts) -> DaySource {
-        DaySource(coverage: coverage, tell: { position, moment in
+        let cursor = stored?.source(browsers: browsers, positionsOf: parts.id, state: state) ?? self
+        return DaySource(browsers: browsers, coverage: coverage, tell: { position, moment in
             guard !budget.exhausted else { throw CancellationError() }
-            let told = try await parts.read(self, from: position, at: moment)
+            let told = try await parts.read(cursor, from: position, at: moment)
             let count = told.inputs.inputs.count { input in
                 switch input {
                 case let .connection(record): record.firstSeen > look
@@ -204,6 +237,6 @@ extension DaySource {
                 throw CancellationError()
             }
             return told
-        }, state: state).sharing(browsers)
+        }, state: state)
     }
 }

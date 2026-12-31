@@ -40,6 +40,7 @@ struct KeptDay {
         let days = DayPage.days(over: store, names: names, partSize: partSize)
         return AgentsReader(
             source: DaySource(
+                browsers: .sampleDay,
                 coverage: DayCoverage([.sampling]),
                 tell: { try await days.tell(from: $0, at: $1) },
                 state: { ObserverState(.observing, since: nil, processesNotRead: .known(0)) }

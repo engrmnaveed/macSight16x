@@ -131,7 +131,7 @@ final class NowStage {
         let agents = try DemoAgents(scenario: Demo.scenario, activity: activity)
         let now = AgentsDay.now
         return NowFeed.Source(
-            AgentsSource { moment in
+            AgentsSource(browsers: .sampleDay) { moment in
                 await gate?.pass()
                 return agents.reading(at: moment)
             },
@@ -148,7 +148,7 @@ final class NowStage {
     static func given(_ day: GivenDay) -> NowFeed.Source {
         let (reading, inputs) = (day.reading, day.inputs)
         return NowFeed.Source(
-            AgentsSource { _ in reading },
+            AgentsSource(browsers: .sampleDay) { _ in reading },
             activity: ActivitySampledDayTests.feed(.changes { _ in inputs }),
             sinceLook: .changes { _ in inputs },
             context: Demo.context
