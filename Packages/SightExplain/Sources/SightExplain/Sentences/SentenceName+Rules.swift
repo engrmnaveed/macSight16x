@@ -52,7 +52,7 @@ extension SentenceName {
     /// Steps 1 and 2: the text cleaned for display, with single spaces and no combining mark or joiner first or after
     /// white space, or `nil` when nothing readable is left.
     private static func cleaned(_ text: ObservedString) -> String? {
-        guard let cleaned = ObservedString(forSentence(text.untrusted)).displayText else { return nil }
+        guard let cleaned = ObservedString(forSentence(text.untrusted)).untrustedForSentence else { return nil }
         var scalars = String.UnicodeScalarView()
         var spaceWaiting = false
         for scalar in cleaned.unicodeScalars {

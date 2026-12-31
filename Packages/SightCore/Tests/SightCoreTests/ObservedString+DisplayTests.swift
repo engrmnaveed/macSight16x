@@ -39,6 +39,23 @@ struct ObservedStringDisplayTests {
         #expect(ObservedString("two\r\nlines").displayText == "two  lines")
     }
 
+    @Test func `only the first four marks on each letter are shown`() {
+        let four = "\u{300}\u{301}\u{20DD}\u{323}"
+        let name = "a\(four)\u{200B}\u{304}b\(four)" + String(repeating: "\u{331}", count: 1000)
+        let observed = ObservedString(name)
+        let shown = "a\(four)b\(four)"
+        #expect(observed.displayText == shown)
+        #expect(observed.untrusted.utf8.elementsEqual(name.utf8))
+        #expect(observed != ObservedString(shown))
+    }
+
+    @Test func `joiners and spacing marks do not start another letter`() {
+        let full = "က\u{103D}\u{200D}\u{103E}\u{903}\u{102D}\u{102F}"
+        #expect(ObservedString(full + "\u{200C}\u{20DE}").displayText == full)
+        let burmese = "လျှို့ဝှက်\u{300}\u{301}\u{302}"
+        #expect(ObservedString(burmese + "\u{303}").displayText == burmese)
+    }
+
     @Test func `emoji and their joiners are kept`() {
         let family = "\u{1F468}\u{200D}\u{1F469}\u{200D}\u{1F467}"
         #expect(ObservedString("Backup \(family)").displayText == "Backup \(family)")
