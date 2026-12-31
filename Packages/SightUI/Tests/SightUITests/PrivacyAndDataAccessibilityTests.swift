@@ -75,6 +75,16 @@ struct PrivacyAndDataAccessibilityTests {
         #expect(tree.button("Show the list…")?.help == PrivacyAndDataSamples.browsers.caption)
     }
 
+    @Test func `the list says why it cannot open both on the row and on its button`() throws {
+        let page = PrivacyAndDataSamples.page(PrivacyAndDataSamples.deleting)
+        let tree = tree(page)
+        let button = try #require(tree.button("Show the list…"))
+        let status = "You can't change this list while Sight is deleting everything."
+        #expect(!button.isEnabled)
+        #expect(button.help == "\(status) \(page.browsers.caption)")
+        #expect(tree.elements.map(\.words).contains("AXStaticText | Browsers | \(page.browsers.caption) \(status)"))
+    }
+
     @Test func `a copy that asks no server says so, with nothing under it where there is no more to say`() {
         let words = { (requests: PrivacyAndDataPage.Requests) in
             tree(PrivacyAndDataSamples.page(requests: requests)).elements.map(\.words)

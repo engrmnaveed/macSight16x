@@ -5,7 +5,7 @@ import SightCore
 
 /// The words about the list of browsers in Settings, Privacy and data (M6-16): its row, and the sheet it opens.
 ///
-/// All are proposals. An app's name is observed text, so what holds one is a `Sentence`.
+/// An app's name is observed text, so what holds one is a `Sentence`.
 public enum BrowserListText {
     /// The row's title.
     public static let rowTitle = String(
@@ -17,6 +17,12 @@ public enum BrowserListText {
     public static let rowButton = String(
         localized: "Show the list…",
         comment: "Settings, Privacy and data: button that opens the list of apps treated as browsers."
+    )
+
+    /// Why the list cannot be opened while the record is being deleted.
+    public static let deleting = String(
+        localized: "You can't change this list while Sight is deleting everything.",
+        comment: "Settings, Privacy and data: under the button that opens the list of browsers during deletion."
     )
 
     /// The sheet's title.

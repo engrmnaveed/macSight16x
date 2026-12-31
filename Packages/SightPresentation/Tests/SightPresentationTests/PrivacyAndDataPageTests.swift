@@ -45,10 +45,12 @@ struct PrivacyAndDataPageTests {
         await list.gate.began()
         browsers.closed()
         #expect(!page(deleting, browsers).yourData.isEnabled)
+        #expect(page(deleting, browsers).browsers.status == nil)
         list.gate.letGo()
         await browsers.task?.value
         deleting.ask()
         #expect(!browsers.canChange)
+        #expect(page(deleting, browsers).browsers.status == nil)
         eraser.gate.hold()
         deleting.confirm()
         await eraser.gate.began()
@@ -87,28 +89,22 @@ struct PrivacyAndDataPageTests {
         #expect(page(DeleteEverythingModel(eraser: ScriptedEraser(Self.never))) == Samples.page)
     }
 
-    @Test func `while everything is being deleted, and in a copy built from source`() async {
-        let eraser = ScriptedEraser(Self.never, afterErasing: Self.never)
-        let model = DeleteEverythingModel(eraser: eraser)
+    @Test(arguments: [false, true])
+    func `the list says why it is off only until deletion ends`(fails: Bool) async {
+        let eraser = ScriptedEraser(Self.never, afterErasing: fails ? nil : Self.never)
+        eraser.failure = .noRoom
+        let browsers = BrowserListModel(service: ScriptedBrowserList(BrowserListPageTests.known))
+        let model = DeleteEverythingModel(eraser: eraser, browsers: browsers)
         eraser.gate.hold()
         model.ask()
         model.confirm()
         await eraser.gate.began()
-        #expect(page(model, checks: .builtFromSource)
+        #expect(page(model, browsers) == Samples.page(Samples.deleting))
+        #expect(page(model, browsers, checks: .builtFromSource)
             == Samples.page(Samples.deleting, requests: Samples.requestsFromSource))
         eraser.gate.letGo()
         await model.task?.value
-        #expect(page(model) == Samples.page)
-    }
-
-    @Test func `after nothing could be deleted`() async {
-        let eraser = ScriptedEraser(Self.never)
-        eraser.failure = .noRoom
-        let model = DeleteEverythingModel(eraser: eraser)
-        model.ask()
-        model.confirm()
-        await model.task?.value
-        #expect(page(model) == Samples.page(Samples.deletedNothing))
+        #expect(page(model, browsers) == (fails ? Samples.page(Samples.deletedNothing) : Samples.page))
     }
 
     @Test func `with copies left, and the checks for updates off`() throws {

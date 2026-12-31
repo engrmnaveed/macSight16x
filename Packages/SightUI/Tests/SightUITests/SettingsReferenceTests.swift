@@ -23,6 +23,8 @@ struct SettingsReferenceTests {
         case "settings-menu-bar-arranged": AnyView(SettingsPreviewContent.menuBarArranged())
         case "settings-privacy", "settings-privacy-contrast": AnyView(SettingsPreviewContent.privacy())
         case "settings-privacy-states": AnyView(SettingsPreviewContent.privacyStates())
+        case "settings-privacy-deleting":
+            AnyView(SettingsPreviewContent.privacy(PrivacyAndDataSamples.page(PrivacyAndDataSamples.deleting)))
         case "settings-delete-question":
             AnyView(SettingsPreviewContent.question(PrivacyAndDataSamples.deleteQuestion))
         default: browsers(name) ?? AnyView(SettingsPreviewContent.general())
@@ -54,7 +56,8 @@ struct SettingsReferenceTests {
     nonisolated static let names = [
         "settings-general", "settings-general-contrast", "settings-login-lines", "settings-updates",
         "settings-notices", "settings-menu-bar", "settings-menu-bar-contrast", "settings-menu-bar-arranged",
-        "settings-privacy", "settings-privacy-contrast", "settings-privacy-states", "settings-delete-question",
+        "settings-privacy", "settings-privacy-contrast", "settings-privacy-states", "settings-privacy-deleting",
+        "settings-delete-question",
         "settings-browsers", "settings-browsers-refused", "settings-browsers-demo", "settings-browsers-adding",
         "settings-browsers-removing",
     ]

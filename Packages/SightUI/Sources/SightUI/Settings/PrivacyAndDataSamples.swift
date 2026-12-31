@@ -18,7 +18,7 @@ import SwiftUI
             Page(
                 keeping: keeping,
                 yourData: yourData,
-                browsers: browsers,
+                browsers: browsers(whileDeleting: yourData == deleting),
                 requests: requests,
                 footer: "No accounts, no telemetry, no advertising."
             )
@@ -117,17 +117,21 @@ import SwiftUI
 
         // MARK: Browsers
 
-        static let browsers = Page.Act(
-            title: "Browsers",
-            name: "Browsers",
-            caption: """
-            Sight doesn't keep what the apps on your list of browsers are connected to, unless an agent opened them. \
-            It treats 7 apps as browsers.
-            """,
-            status: nil,
-            button: "Show the list…",
-            isEnabled: true
-        )
+        static let browsers = browsers(whileDeleting: false)
+
+        static func browsers(whileDeleting: Bool) -> Page.Act {
+            Page.Act(
+                title: "Browsers",
+                name: "Browsers",
+                caption: """
+                Sight doesn't keep what the apps on your list of browsers are connected to, unless an agent opened \
+                them. It treats 7 apps as browsers.
+                """,
+                status: whileDeleting ? "You can't change this list while Sight is deleting everything." : nil,
+                button: "Show the list…",
+                isEnabled: !whileDeleting
+            )
+        }
 
         // MARK: What leaves this Mac
 

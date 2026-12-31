@@ -5047,7 +5047,7 @@ E5 as release 1.0 has it, from the lead's rulings on M6-16's plan (24 December 2
 
 ### 20.1 Rules of its words
 
-The words are in `SightExplain/PrivacyAndData`, and all but the footer, "Delete everything" and "What leaves this Mac" are proposals for the copy guide. `PrivacyAndDataRuleTests` reads all of them out of the files, so a new text is held to these rules without being added to a list. It goes by words, so it catches a claim in the words it knows and no other.
+The words are in `SightExplain/PrivacyAndData`, and all but the footer, "Delete everything", "What leaves this Mac" and the line under “Show the list…” during deletion (§20.7) are proposals for the copy guide. `PrivacyAndDataRuleTests` reads all of them out of the files, so a new text is held to these rules without being added to a list. It goes by words, so it catches a claim in the words it knows and no other.
 
 - **No sentence says that a program connected to a place, made a connection or reached a place.** Sight looks at which connections there are, and does not see who opened one. A program *was connected* to a place. An agent's session *ran in* a folder: whether the agent worked there is not seen either.
 - **No sentence says that the connections Sight kept are all there were.** 1.0 looks at intervals, and a connection that is over before the next look is never seen. So the rows speak of the connections *Sight saw*.
@@ -5141,7 +5141,7 @@ The footer is E5's: "No accounts, no telemetry, no advertising."
 
 - **The live row** reads `LiveRecord` for the last deletion and what is still owed to the files. The owner forgets sessions and begins the day again once, then tries the clean-up ([architecture.md](architecture.md) §17). The row asks how that ended after the erase and again when a retry ends.
 - **Opening the list** asks for the default browser. `LiveBrowsers` shows the list made for this Mac. Its open panel chooses one app. The service checks it again before saving and asks again about the default before taking an app off. A saved change can still be waiting for its clearing.
-- **The two controls wait for each other.** Give `DeleteEverythingModel` the tab's `BrowserListModel`. While a question about deletion stands or deletion is under way, the list cannot open, refresh or change. While it refreshes, chooses, asks or changes, the row cannot ask to delete. The controls are off without a line of explanation pending approved words.
+- **The two controls wait for each other.** Give `DeleteEverythingModel` the tab's `BrowserListModel`. While a question about deletion stands or deletion is under way, the list cannot open, refresh or change. Only while deletion is under way, the Browsers row in the tab says “You can't change this list while Sight is deleting everything.” under the disabled “Show the list…” button. VoiceOver reads it with the row. The list's sheet keeps the person from starting a deletion. While the list refreshes, chooses, asks or changes, the row cannot ask to delete and gets no extra line.
 
 **The height.** The page is 734 pt high with nothing to say of the record, and 780 with the longest line under “Delete everything”. It is the highest tab, and the one that the window's limit is there for on most displays (§17.4): past 700 pt, or less on a small one, it scrolls. In demo mode, where nothing leaves this Mac, it is 638 and stands whole on a display of 1440 × 900.
 
