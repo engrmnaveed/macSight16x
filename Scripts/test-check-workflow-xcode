@@ -1,0 +1,103 @@
+#!/usr/bin/env -S python3 -I
+# SPDX-License-Identifier: Apache-2.0
+"""Run Scripts/check-workflow-xcode here and in temporary repositories with one change at a time."""
+
+from pathlib import Path
+import shutil
+import subprocess
+import sys
+import tempfile
+
+CHECK = Path(__file__).resolve().with_name("check-workflow-xcode")
+DIRECTORY = "/Applications/Xcode_91.2.1.app/Contents/Developer"
+PIN = "      DEVELOPER_DIR: " + DIRECTORY
+VERSION = '      XCODE_VERSION: "91.2.1"'
+MAC = f"""jobs:
+  build:
+    runs-on: made-up-mac
+    env:
+{PIN}
+    steps:
+      - run: echo "$DEVELOPER_DIR" # xcode-select and /Applications/Xcode.app
+"""
+CI = MAC.replace(PIN, PIN + "\n" + VERSION)
+OTHER = "other.yaml"
+failures = []
+
+
+def check(name, script, error=""):
+    result = subprocess.run([sys.executable, "-I", script], cwd="/", env={"PATH": "/usr/bin:/bin"},
+                            capture_output=True, text=True, timeout=60)
+    said = result.stdout + result.stderr
+    if result.returncode != int(bool(error)) or error not in said:
+        failures.append(name)
+        print(f"FAIL {name} (exit {result.returncode}, expected {error or 'success'}) {said.strip()}")
+    else:
+        print("ok  ", name)
+
+
+def case(name, old, new, line=None, reason="", file=OTHER):
+    with tempfile.TemporaryDirectory() as folder:
+        root = Path(folder)
+        script = root / "Scripts" / CHECK.name
+        script.parent.mkdir()
+        shutil.copyfile(CHECK, script)
+        workflows = root / ".github" / "workflows"
+        workflows.mkdir(parents=True)
+        files = {"ci.yml": CI, OTHER: MAC}
+        if old:
+            if files[file].count(old) != 1:
+                raise ValueError(name)
+            files[file] = files[file].replace(old, new)
+        for path, text in files.items():
+            (workflows / path).write_text(text, encoding="utf-8")
+        check(name, script, f"{file}:{line}: {reason}" if line else "")
+
+
+check("the repository's workflows", CHECK)
+case("a different CI version and image", "", "")
+case("quotes and comments", PIN, f"      DEVELOPER_DIR: '{DIRECTORY}' # DEVELOPER_DIR: /other")
+case("a second Mac job", MAC, MAC + MAC.split("\n", 1)[1].replace("build:", "second:"))
+for image in ("ubuntu-latest", "windows-2025"):
+    case(image, MAC, f"jobs:\n  check:\n    runs-on: {image}\n    steps:\n      - run: echo ok\n")
+
+case("CI disagrees", VERSION, VERSION.replace("91", "92"), 5, "Set DEVELOPER_DIR", "ci.yml")
+case("CI lacks the version", VERSION, "", 2, "Set XCODE_VERSION", "ci.yml")
+case("CI lacks the directory", PIN, "", 2, "Set DEVELOPER_DIR", "ci.yml")
+case("no job environment", "    env:\n" + PIN, "", 2, "Set DEVELOPER_DIR")
+case("another directory", PIN, PIN.replace("91", "92"), 5, "Set DEVELOPER_DIR")
+case("only a nested setting", "    env:", "    defaults:", 5, "Set DEVELOPER_DIR")
+case("a continued directory", PIN, PIN + "\n        another", 6, "Write DEVELOPER_DIR")
+case("a second environment", PIN, PIN + "\n    env:\n      COLOR: no", 6, "Remove the second")
+case("a second Mac without a pin", MAC, MAC + "  more:\n    runs-on: made-up-mac\n", 8, "Set DEVELOPER_DIR")
+case("another image", "made-up-mac", "macos-latest", 3, "Use CI's")
+case("another version", PIN, PIN + "\n      XCODE_VERSION: 92", 6, "Use CI's")
+case("a second directory", PIN, PIN + "\n" + PIN, 6, "Remove the second")
+case("a step environment", "    steps:", "    steps:\n      - env:\n          DEVELOPER_DIR: /other\n        run: echo ok",
+     8, "Set DEVELOPER_DIR")
+case("only a step sets the directory", MAC,
+     "jobs:\n  build:\n    runs-on: made-up-mac\n    steps:\n    - env:\n  " + PIN + "\n      run: echo ok\n",
+     6, "Set DEVELOPER_DIR")
+case("a workflow environment", "jobs:", "env:\n  DEVELOPER_DIR: /other\njobs:", 2, "Set DEVELOPER_DIR")
+for name, command in (
+        ("a command", "DEVELOPER_DIR=/other swift build"),
+        ("a later step", 'echo "DEVELOPER_DIR=/other" >> "$GITHUB_ENV"'),
+        ("a block command", "|\n          export DEVELOPER_DIR=/other"),
+        ("a quoted hash", 'echo " # text" && xcode-select -s /other'),
+        ("a path", "ls /Applications/Xcode-beta.app"),
+        ("a selector", "sudo xcode-select --switch /other")):
+    case(name, 'echo "$DEVELOPER_DIR"', command, 7 + command.count("\n"), "Remove")
+case("an action", 'run: echo "$DEVELOPER_DIR"', "uses: example/setup-xcode@v1", 7, "Remove")
+
+for runner in ("${{ matrix.image }}", "ubuntu-${{ matrix.version }}", "[self-hosted, macOS]", "\n      - macOS"):
+    case("runner " + runner.strip(), "made-up-mac", runner, 3, "Write runs-on")
+case("a reusable workflow", MAC, "jobs:\n  call:\n    uses: ./.github/workflows/ci.yml\n", 3, "Write the job")
+case("a mapping in braces", "env:\n" + PIN, "env: { DEVELOPER_DIR: /other }", 4, "Expand")
+case("a step in braces", 'run: echo "$DEVELOPER_DIR"', "{run: echo ok}", 7, "Expand")
+case("a tab", PIN, PIN + "\t", 5, "Replace")
+case("no jobs", MAC, "name: Empty\n", 1, "Add")
+case("a job without an image", "    runs-on: made-up-mac", "", 2, "Write runs-on")
+
+if failures:
+    sys.exit(f"{len(failures)} case(s) failed.")
+print("Every case passed.")
