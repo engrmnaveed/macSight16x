@@ -32,11 +32,18 @@ extension FlowCore {
     /// revision that waits names the browser, the first record before it is cleared too.
     mutating func cleared(_ list: BrowserList) {
         var cleared: Set<ConnectionID> = []
+        // A write that failed can leave the first record waiting ahead of the signature that rules it out.
+        let listed = Set(queue.items.compactMap { item -> ConnectionID? in
+            guard case let .signature(word) = item,
+                  !list.keepsFarEnds(ofProgramAt: word.process.path, signing: word.process.signing) else { return nil }
+            return word.connection
+        })
         let isKept = { BrowserRule.decision(for: BrowserEvidence($0), in: list).isKept }
         queue.rewrite { item in
             guard case let .change(change, owner) = item, let connection = item.connection else { return item }
             let isBrowsers = switch change {
-            case let .opened(opening): !isKept(opening.attribution)
+            case let .opened(opening):
+                !isKept(opening.attribution) || (opening.attribution.session == nil && listed.contains(connection))
             case let .revised(revision): !isKept(revision.attribution)
             case .updated, .endedInsideGap: false
             }
@@ -78,7 +85,7 @@ extension FlowCore {
         tail.clear()
         effects = []
         nextEffect = 0
-        exitChecks = []
+        exitChecks = [:]
         leftovers = FlowLeftovers.none
         // The store is told the browsers again: whatever the erase did with its files, it must know them.
         owesScrub = true

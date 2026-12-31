@@ -21,6 +21,9 @@ struct OpenFlow: Sendable {
 
     /// How it was joined, as its row says.
     var joinFlags: JoinFlags
+
+    /// Whether its process's signature is still to be told, even if the answer stays provisional.
+    var needsSignature: Bool
 }
 
 /// The open connections handed over, by their identifiers.
@@ -47,6 +50,14 @@ struct FlowOpenMap: Sendable {
     /// Those of a process whose answer is provisional, the oldest first.
     func provisional(of process: ProcessKey) -> [ConnectionID] {
         provisional[process] ?? []
+    }
+
+    mutating func takeUnsigned(of process: ProcessKey) -> [ConnectionID] {
+        let ids = provisional(of: process).filter { flows[$0]?.needsSignature == true }
+        for id in ids {
+            flows[id]?.needsSignature = false
+        }
+        return ids
     }
 
     mutating func open(_ id: ConnectionID, _ flow: OpenFlow) {

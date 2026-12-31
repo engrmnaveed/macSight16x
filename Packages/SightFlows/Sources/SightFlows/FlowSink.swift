@@ -20,6 +20,10 @@ public enum FlowSinkError: Error, Sendable, Hashable {
 /// comes with its facts (`FlowBatch.sessions`), or is made from the first connection that names it, its project and
 /// host then not reported until its facts come. One that is not to be kept (`FlowBatch.sessionsNotKept`) leaves nothing
 /// but what a connection made in it says of it.
+///
+/// `FlowBatch.signatures` completes existing process rows after the changes in that batch. Only a matching
+/// program learns a missing signature. The sink clears places the current list now rules out, and leaves out
+/// the connection's place if its process row names another program. A sink that keeps nothing ignores these.
 public protocol FlowSink: Sendable {
     /// The current change, if batches are held.
     var hold: FlowHold? { get }
@@ -34,6 +38,10 @@ public protocol FlowSink: Sendable {
 
     /// Records only evidence of loss, with no progress or other rows.
     func writeLosses(_ gaps: [FlowGap]) async throws(FlowSinkError)
+
+    /// At a stop during a hold, complete programs already stored so the next start can find them. No new rows
+    /// or places and no run progress. A sink without a hold or without stored rows has nothing to do.
+    func writeSignaturesAtStop(_ signatures: [FlowSignature]) async throws(FlowSinkError)
 
     /// What the store holds with no end, for a start to end.
     func leftOpen() async throws(FlowSinkError) -> FlowLeftovers
@@ -71,6 +79,8 @@ public protocol FlowSink: Sendable {
 
 /// A sink that only models writes in memory, as in the traffic lab, has no hold.
 public extension FlowSink {
+    func writeSignaturesAtStop(_: [FlowSignature]) async throws(FlowSinkError) {}
+
     /// A sink without a hold has none to release.
     func resume(_: FlowClearance) -> Bool {
         false

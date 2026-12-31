@@ -8,6 +8,7 @@ import SightNet
 enum FlowItem: Sendable, Hashable {
     /// A change of a connection, and whose its row is just before it, or `nil` for a row of an earlier run of Sight.
     case change(FlowChange, owner: FlowOwner?)
+    case signature(FlowSignature)
     case exit(FlowProcessExit)
     case gap(FlowGap)
     case session(FlowSession)
@@ -18,6 +19,9 @@ enum FlowItem: Sendable, Hashable {
 
     /// The connection a change is about.
     var connection: ConnectionID? {
+        if case let .signature(signature) = self {
+            return signature.connection
+        }
         guard case let .change(change, _) = self else { return nil }
         switch change {
         case let .opened(opening): return opening.facts.connection
@@ -51,6 +55,14 @@ enum FlowItem: Sendable, Hashable {
     var takesBackFarEnd: Bool {
         guard case let .change(.revised(revision), _) = self else { return false }
         return !revision.keepsFarEnd
+    }
+
+    /// Like a revision that takes a far end back, a signature must not wait for room.
+    var isSignature: Bool {
+        if case .signature = self {
+            return true
+        }
+        return false
     }
 
     /// Whether what is stored of a session goes by it.
@@ -118,6 +130,9 @@ struct FlowQueue: Sendable {
     /// How many the next batch takes. Less than `batch` while the one item the store refuses is looked for.
     private var next: Int
 
+    /// A signature can sit alone at a batch boundary even before a refusal is narrowed down.
+    private var retriedSignature = false
+
     /// The processes found to be a browser's while a first record of theirs that says where it goes is being written.
     /// Should the store not take it, it waits again and is put right then.
     private var browsers: Set<ProcessKey> = []
@@ -144,7 +159,12 @@ struct FlowQueue: Sendable {
         inFlight = min(next, items.count)
         var takenBack = 0
         for index in 0 ..< inFlight {
-            takenBack += items[index].takesBackFarEnd ? 1 : 0
+            // Signatures are written last. Never let a later opening teach the row another program first.
+            if index > 0, items[index - 1].isSignature, !items[index].isSignature {
+                inFlight = index
+                break
+            }
+            takenBack += items[index].takesBackFarEnd || items[index].isSignature ? 1 : 0
             if takenBack == clearings || items[index].takesBackSession {
                 inFlight = index + 1
                 break
@@ -156,6 +176,7 @@ struct FlowQueue: Sendable {
     /// The items taken were written.
     mutating func finishWritten() {
         items.removeFirst(inFlight)
+        retriedSignature = false
         inFlight = 0
         next = min(batch, next * 2)
         browsers = []
@@ -174,6 +195,12 @@ struct FlowQueue: Sendable {
             next = inFlight / 2
             return nil
         }
+        if inFlight == 1, items.first?.isSignature == true, !retriedSignature {
+            retriedSignature = true
+            next = 1
+            return nil
+        }
+        retriedSignature = false
         return inFlight == 1 ? items.removeFirst() : nil
     }
 
@@ -186,7 +213,7 @@ struct FlowQueue: Sendable {
 
     /// Whether a revision that does not keep a far end waits.
     var takesBackFarEnd: Bool {
-        items.contains(where: \.takesBackFarEnd)
+        items.contains { $0.takesBackFarEnd || $0.isSignature }
     }
 
     /// The connections of which something waits to be written.

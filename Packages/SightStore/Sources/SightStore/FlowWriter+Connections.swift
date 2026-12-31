@@ -72,7 +72,7 @@ extension FlowWriter {
 
     /// Refuses to keep a far end that is a browser's, or may be one's, by a place on the list the store was told, or
     /// one whose answer names no session and may have lost one. An agent never is a browser by its key, which is the
-    /// agent's: whether its session is one's is asked of the session's row (`rowLetsKeepFarEnd(of:session:)`).
+    /// agent's. Its session's row is asked in `rowLetsKeepFarEnd(of:session:process:)`.
     private func refuseFarEnd(of attribution: FlowAttribution, isKept: Bool) throws {
         try memory.checkBrowsersNamed()
         guard isKept else { return }
@@ -207,6 +207,28 @@ extension FlowWriter {
         }
     }
 
+    /// A signature by itself changes no attribution. If the process has run another program, the first program
+    /// stands and cannot vouch for this connection. Otherwise a list that overtook the signature may now find it.
+    mutating func learn(_ signature: FlowSignature) throws -> Int64? {
+        let process = signature.process
+        guard process.signing.isKnown,
+              let id = try row(connection.cachedStatement(sql: StoreSQL.processFind), process.key.columns)
+        else { return nil }
+        try teachProgram(of: process, id: id)
+        if rowHasProgram(of: process, id: id), let stored = programs[id] {
+            return memory.browsers?.keepsFarEnds(ofProgramAt: stored.path, signing: stored.signing) == false ? id : nil
+        }
+        let key = signature.connection.rawValue
+        let open = try storedRow(connection.cachedStatement(sql: StoreSQL.flowOpenRow), ["connection": key])
+        guard let stored = try open ?? storedRow(
+                  connection.cachedStatement(sql: StoreSQL.flowEndedRow), ["connection": key, "process": id]
+              ), stored.process == id, stored.session == nil, stored.joinFlags.contains(.provisional),
+              stored.destination != Self.notKeptDestination else { return nil }
+        memory.farEndsLeftOut += 1
+        try forgetFarEnd(of: stored, revision: takeRevision())
+        return nil
+    }
+
     /// Gives a connection's contact and first contact to the actor a revision named.
     private mutating func move(_ row: StoredRow, to actor: Int64, at place: FlowPlace) throws {
         // New for this Mac is new for whoever it was.
@@ -226,9 +248,10 @@ extension FlowWriter {
 
     /// Clears where a connection goes, and all it left at that place, so that nothing stored for anyone else tells of
     /// it. A far end that was not known leaves nothing at a place, though its host and its local end may be known.
-    private mutating func forgetFarEnd(of row: StoredRow) throws {
+    private mutating func forgetFarEnd(of row: StoredRow, revision: Int64? = nil) throws {
         guard row.destination != Self.notKeptDestination else { return }
-        try connection.cachedStatement(sql: StoreSQL.flowForgetFarEnd).execute(arguments: ["id": row.id])
+        try connection.cachedStatement(sql: StoreSQL.flowForgetFarEnd)
+            .execute(arguments: ["id": row.id, "rev": revision])
         hasCleared = true
         guard let destination = row.keptDestination else { return }
         let place = place(destination)

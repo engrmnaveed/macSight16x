@@ -91,6 +91,13 @@ struct StoredProgram {
 
     init(_ row: FlowRow) throws {
         path = try row.optional("path")
+        guard try row.hasProgramMarks("") else {
+            // Keep the bytes to find the process, but let none of its program vouch for it.
+            found = FlowProgram(path: .unknown(.notReported), signing: .unknown(.notReported))
+            unread = found
+            isVouchedFor = false
+            return
+        }
         // A mark that is neither 0 nor 1 says that the path may have been cut.
         let mark: Int64 = try row.value("path_truncated")
         let signing: SigningIdentity?

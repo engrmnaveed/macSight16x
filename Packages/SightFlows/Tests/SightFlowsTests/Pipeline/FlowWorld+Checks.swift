@@ -159,6 +159,13 @@ extension FlowWorld {
         guard row.facts.isFarEndNotKept, !(process.isBrowserByLongerList && hasNewBrowsers),
               !(process.kind == .renamed && process.isSignatureRead)
         else { return 0 }
+        // A clearing also finds an unread copy if it has a signed one at the same path.
+        if process.kind == .renamed, bench.sink.processes.contains(where: { key, stored in
+            key != process.made.key && stored.path.value == ObservedString(process.made.path)
+                && stored.signing.value == process.made.signing
+        }) {
+            return 0
+        }
         // Nothing is asked before the store has taken the run, and while it is slow what is known now may be forgotten.
         guard process.made.rootForgottenAt == nil || allowed.isEmpty else { return 0 }
         return process.settlesInTime(for: entry.taken) ? 1 : 0

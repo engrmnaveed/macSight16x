@@ -40,6 +40,10 @@ final class WatchedStore: FlowSink {
         return try await note("write a batch") { () async throws(FlowSinkError) in try await store.submit(batch) }
     }
 
+    func writeSignaturesAtStop(_ signatures: [FlowSignature]) async throws(FlowSinkError) {
+        try await store.writeSignaturesAtStop(signatures)
+    }
+
     func writeLosses(_ gaps: [FlowGap]) async throws(FlowSinkError) {
         try await store.writeLosses(gaps)
     }

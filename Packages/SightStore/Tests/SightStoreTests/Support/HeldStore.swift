@@ -31,6 +31,10 @@ actor HeldStore: FlowSink {
         return true
     }
 
+    func writeSignaturesAtStop(_ signatures: [FlowSignature]) async throws(FlowSinkError) {
+        try await store.writeSignaturesAtStop(signatures)
+    }
+
     func writeLosses(_ gaps: [FlowGap]) async throws(FlowSinkError) {
         try await store.writeLosses(gaps)
     }

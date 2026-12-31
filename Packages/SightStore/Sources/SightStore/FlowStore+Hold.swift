@@ -42,6 +42,24 @@ public extension FlowStore {
         database.farEnds.withLock { $0.resume(clearance) }
     }
 
+    /// A stop loses the connections that wait. It must not lose how the next list can find those already stored.
+    func writeSignaturesAtStop(_ signatures: [FlowSignature]) async throws(FlowSinkError) {
+        let cleared = try await transaction("complete stored programs", recording: true) { [self] connection in
+            guard let memory = database.farEnds.withLock({ $0.hold != nil && $0.hasCleared ? $0.memory : nil })
+            else { return false }
+            var writer = try FlowWriter(connection, memory: memory, classifier: classifier)
+            try writer.finishConnections(signatures, room: room)
+            database.farEnds.withLock { $0.memory.take(writer) }
+            if writer.hasCleared {
+                database.debt.withLock { $0.owe(.cleared) }
+            }
+            return writer.hasCleared
+        }
+        if cleared {
+            await followClearing()
+        }
+    }
+
     /// Nothing of a batch passes here. A stop covers only the part not already saved by the reader.
     func writeLosses(_ gaps: [FlowGap]) async throws(FlowSinkError) {
         guard !gaps.isEmpty else { return }

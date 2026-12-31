@@ -118,10 +118,11 @@ extension FlowCore {
 
     /// A connection handed over is over. Its process may be gone too, which is looked for once.
     private mutating func ended(_ connection: ConnectionID, _ process: ProcessKey?, at moment: FlowMoment) {
-        if let flow = open.close(connection), flow.farEnd != nil {
-            remember(ended: connection, of: process, flow.owner, flow.joinFlags, at: moment)
+        let closed = open.close(connection)
+        if let flow = closed, flow.farEnd != nil {
+            remember(ended: connection, flow, at: moment)
         }
-        checkExit(of: process, at: moment)
+        checkExit(of: process, unsigned: closed?.needsSignature == true ? connection : nil, at: moment)
     }
 
     // MARK: - Writing one
@@ -177,19 +178,21 @@ extension FlowCore {
         if !decision.isKept {
             noteRecent(flow.facts, at: moment)
         }
-        guard facts.end == nil else {
-            if decision.isKept {
-                remember(ended: connection, of: flow.process, owner, attribution.joinFlags, at: moment)
-            }
-            return checkExit(of: flow.process, at: moment)
-        }
-        open.open(connection, OpenFlow(
+        let handed = OpenFlow(
             source: facts.source,
             farEnd: decision.isKept ? facts.farEnd : nil,
             process: flow.process,
             owner: owner,
-            joinFlags: attribution.joinFlags
-        ))
+            joinFlags: attribution.joinFlags,
+            needsSignature: attribution.process?.signing.isKnown == false
+        )
+        guard facts.end == nil else {
+            if decision.isKept {
+                remember(ended: connection, handed, at: moment)
+            }
+            return checkExit(of: flow.process, unsigned: handed.needsSignature ? connection : nil, at: moment)
+        }
+        open.open(connection, handed)
         if let end = flow.endInsideGap {
             endInsideGap(connection, end, at: moment)
         } else if let process = flow.process, attribution.joinFlags.contains(.provisional) {
@@ -198,9 +201,9 @@ extension FlowCore {
     }
 
     /// Asks once more about the process of a connection that is over, for its exit.
-    private mutating func checkExit(of process: ProcessKey?, at moment: FlowMoment) {
+    private mutating func checkExit(of process: ProcessKey?, unsigned: ConnectionID?, at moment: FlowMoment) {
         guard let process, exitChecks.count < limits.held else { return }
-        exitChecks.insert(process)
+        exitChecks[process] = ExitCheck(unsigned: unsigned ?? exitChecks[process]?.unsigned)
         asks.ask(process, at: moment.elapsed + limits.firstAsk)
     }
 

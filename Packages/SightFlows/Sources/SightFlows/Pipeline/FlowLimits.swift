@@ -25,9 +25,8 @@ struct FlowLimits: Sendable, Hashable {
     var held = 4096
 
     /// The most changes that wait to be written, those being written included. When there is no room for more, the
-    /// pipeline stops reading, and the provider's own way of falling behind takes over: a gap, then a resync. Only a
-    /// revision that takes a far end back goes in over it: one at most for each connection that is open, remembered or
-    /// being written.
+    /// pipeline stops reading, and the provider's own way of falling behind takes over. A late signature and a
+    /// revision that takes a far end back can go over it, at most one of each per provisional connection.
     var queue = 16384
 
     /// The most changes written in one transaction. As many waiting are written at once.

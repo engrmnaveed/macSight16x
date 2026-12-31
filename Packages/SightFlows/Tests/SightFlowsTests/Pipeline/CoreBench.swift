@@ -237,8 +237,8 @@ struct CoreBench {
     /// The ticket's caps, held to after every step.
     func checkCaps(_ location: SourceLocation = #_sourceLocation) {
         let limits = core.limits
-        // Only what takes a far end back may be over the limit: it never waits, and each connection has one at most.
-        let over = core.room >= 0 ? 0 : core.queue.items.filter(\.takesBackFarEnd).count
+        // A signature and a revision taking a far end back never wait for room.
+        let over = core.room >= 0 ? 0 : core.queue.items.count { $0.takesBackFarEnd || $0.isSignature }
         #expect(core.queue.items.count <= limits.queue + over, sourceLocation: location)
         #expect(core.room + over >= 0, sourceLocation: location)
         if core.ended.count > limits.ended {

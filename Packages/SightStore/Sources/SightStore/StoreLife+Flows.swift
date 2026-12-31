@@ -23,6 +23,7 @@ extension StoreLife {
             sessions: batch.sessions.map { try $0.moved(by: stored) },
             sessionsNotKept: batch.sessionsNotKept,
             changes: batch.changes.map(stored),
+            signatures: batch.signatures,
             exits: batch.exits.map { try FlowProcessExit(
                 process: $0.process,
                 time: stored($0.time),

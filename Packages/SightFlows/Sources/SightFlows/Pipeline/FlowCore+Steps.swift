@@ -304,12 +304,14 @@ extension FlowBatch {
         var sessions: [FlowSession] = []
         var notKept: [SessionRoot] = []
         var changes: [FlowChange] = []
+        var signatures: [FlowSignature] = []
         var exits: [FlowProcessExit] = []
         var gaps: [FlowGap] = []
         var ended: [FlowRunProgress] = []
         for item in items {
             switch item {
             case let .change(change, _): changes.append(change)
+            case let .signature(signature): signatures.append(signature)
             case let .exit(exit): exits.append(exit)
             case let .gap(gap): gaps.append(gap)
             case let .session(session):
@@ -326,6 +328,7 @@ extension FlowBatch {
             sessions: sessions,
             sessionsNotKept: notKept,
             changes: changes,
+            signatures: signatures,
             exits: exits,
             gaps: gaps,
             coverage: coverage

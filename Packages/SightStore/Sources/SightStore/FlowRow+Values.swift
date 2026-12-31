@@ -297,11 +297,22 @@ extension FlowRow {
     /// session, and one that is stored there is cleared.
     func rootProgramIfReadable(of session: SessionRoot) throws -> FlowRootProgram? {
         do {
+            guard try hasProgramMarks("root_") else { return nil }
             return try rootProgram(of: session)
         } catch is FlowValueRefusal {
             return nil
         } catch FlowRowRefusal.malformed {
             return nil
         }
+    }
+
+    /// NULL is permitted for the parts of an absent signature only. A missing column is still an error.
+    func hasProgramMarks(_ prefix: String) throws -> Bool {
+        func present(_ name: String) throws -> Bool {
+            try (optional(prefix + name) as DatabaseValue?) != nil
+        }
+        guard try present("path_truncated"), try present("signing_none"),
+              try present("signing_id_truncated"), try present("team_id_truncated") else { return false }
+        return try !present("signing_id") || (present("platform") && present("ad_hoc") && present("validity"))
     }
 }
