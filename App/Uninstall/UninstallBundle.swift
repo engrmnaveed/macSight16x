@@ -40,7 +40,8 @@ struct SystemTrash: UninstallTrash {
     }
 }
 
-/// Made with the running bundle's URL at launch. Another copy at that path, even of this version, must stay.
+/// Resolve the enclosing folders once at launch. An update in the same bundle is still the Sight the person
+/// asked to remove. A link at the bundle itself or another bundle replacing it must stay.
 struct UninstallBundle: Sendable {
     private let url: URL
     private let home: URL
@@ -48,10 +49,11 @@ struct UninstallBundle: Sendable {
     private let original: Identity?
 
     init(url: URL, home: URL, trash: any UninstallTrash) {
-        self.url = url
-        self.home = home
+        let parent = url.deletingLastPathComponent().resolvingSymlinksInPath()
+        self.url = parent.appending(component: url.lastPathComponent, directoryHint: .notDirectory)
+        self.home = home.resolvingSymlinksInPath()
         self.trash = trash
-        original = Identity(url)
+        original = Identity(self.url)
     }
 
     @concurrent

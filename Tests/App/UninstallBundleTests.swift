@@ -88,6 +88,37 @@ struct UninstallBundleTests {
         #expect(files.fileExists(atPath: url.path))
     }
 
+    @Test func `a link from home to a shared build warns every account and remembers the real place`() async throws {
+        defer { try? files.removeItem(at: root) }
+        let shared = root.appending(path: "shared/Copy.app")
+        try make(shared)
+        try files.createDirectory(at: home, withIntermediateDirectories: true)
+        let link = bundle.deletingLastPathComponent()
+        try files.createSymbolicLink(at: link, withDestinationURL: shared.deletingLastPathComponent())
+        let trash = Trash()
+        let part = UninstallBundle(url: bundle, home: home, trash: trash)
+        #expect(await part.app() == .movesForEveryAccount)
+        try files.removeItem(at: link)
+        try make(bundle)
+        #expect(await part.moveAppToTrash())
+        #expect(trash.calls.withLock { $0.map(\.path) } == [shared.path])
+        #expect(files.fileExists(atPath: bundle.path))
+        #expect(!files.fileExists(atPath: shared.path))
+    }
+
+    @Test func `a link in the bundle's own place at launch is refused`() async throws {
+        defer { try? files.removeItem(at: root) }
+        try make(bundle)
+        let link = home.appending(path: "Link.app")
+        try files.createSymbolicLink(at: link, withDestinationURL: bundle)
+        let trash = Trash()
+        let part = UninstallBundle(url: link, home: home, trash: trash)
+        #expect(await part.app() == .staysForThisAccount)
+        #expect(await !part.moveAppToTrash())
+        #expect(trash.calls.withLock { $0 }.isEmpty)
+        #expect(files.fileExists(atPath: bundle.path))
+    }
+
     @Test(arguments: [true, false])
     func `the Trash gets just the running copy and a refusal leaves it intact`(accepts: Bool) async throws {
         defer { try? files.removeItem(at: root) }
