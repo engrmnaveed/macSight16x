@@ -52,10 +52,10 @@ protocol LiveParts: Sendable {
     /// Reads the registry and the browsers, those that a person added to the record's own list among them, or gives
     /// `nil` where they do not make a pair that can be used. A start and a change wait for it for some seconds and no
     /// longer. A stop does not wait for it either, so the database can be closed under it: it then has nothing to give.
-    func readLists(in store: Store) async -> Reading?
+    func readLists(in store: Store, asking: @Sendable () async -> DefaultBrowser?) async -> Reading?
     func save(_ reading: Reading, in store: Store) async -> Lists?
-    func defaultBrowser() async -> DefaultBrowser?
-    func differs(_ named: DefaultBrowser, in store: Store) -> Bool
+    func defaultBrowser() async -> DefaultBrowser
+    func differs(_ named: DefaultBrowser, in store: Store, refreshing: Bool) -> Bool
     func unavailable()
 
     /// Starts the time that the pipeline runs by. `appStarted` is when the app started, on the clock of `elapsed()`:
@@ -176,9 +176,9 @@ struct LivePages: Sendable {
     var status: (@MainActor @Sendable (LiveReport) -> Void)?
 }
 
-/// Why nothing of what connects is being stored though everything looks: a change of the lists is known, and they could
-/// not be read. By the lists before it, where a browser connects could be kept.
+/// Why nothing of what connects is being stored though everything looks.
 enum LiveHold: Sendable, Equatable, CaseIterable {
+    case defaultBrowserUnknown
     /// It is tried again each minute, and most often comes to its end by itself.
     case forLists
     /// Many tries have come to nothing. It is still tried, and nobody can say that it will end while Sight runs.

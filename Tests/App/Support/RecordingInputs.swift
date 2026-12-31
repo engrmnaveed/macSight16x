@@ -59,6 +59,7 @@ final class RecordingApps: InstalledApps {
         var copies = 0
         var readings = 0
         var wait: RecordingWait?
+        var question: RecordingWait?
         var catalog = true
         var registry = true
     }
@@ -74,10 +75,12 @@ final class RecordingApps: InstalledApps {
     }
 
     func defaultBrowser() async -> DefaultBrowser {
-        answers.withLock {
+        let (answer, gate) = answers.withLock {
             $0.checked.append($0.named)
-            return $0.named
+            return ($0.named, $0.question.take())
         }
+        await gate?.wait()
+        return answer
     }
 
     func copies(of _: ObservedString) async -> [InstalledApp] {

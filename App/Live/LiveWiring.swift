@@ -28,7 +28,9 @@ actor LiveWiring<Parts: LiveParts> {
     /// The wait for the lists. A stop ends it: what the reading still gives has not to be ended.
     private var waitForLists: Task<Parts.Reading?, Never>?
     var saving: Task<Parts.Lists?, Never>?
-    var checking: Task<DefaultBrowser?, Never>?
+    var checking = false
+    var questions = 0
+    var retryWhenFree = false
     var edit: Task<Bool, Never>?
     private var failure: StoreError?
     private var failedToClose = false
@@ -41,6 +43,7 @@ actor LiveWiring<Parts: LiveParts> {
     private var isOpeningRuns = false
     private var isWriting = false
     private var isAtJobs = false
+    private(set) var firstMinuteEnded = false
     /// The pages are being told, and whether they are to be told once more after that.
     private var telling: Task<Void, Never>?
     private var isTellingOwed = false
@@ -149,7 +152,7 @@ actor LiveWiring<Parts: LiveParts> {
         let moment = limit.map { parts.elapsed() + $0 }
         while standing != .over {
             let number = changes.known
-            let reading = Task { await parts.readLists(in: store) }
+            let reading = Task { await readLists(in: store, for: number) }
             let wait = Task { await parts.value(of: reading, until: moment).flatMap(\.self) }
             waitForLists = wait
             let found = await wait.value
@@ -222,6 +225,7 @@ extension LiveWiring {
         await lookAgain()
         await makeOwedChanges()
         await openRuns()
+        firstMinuteEnded = true
     }
 
     /// A pipeline that was not open in time goes on trying, and may be by now.

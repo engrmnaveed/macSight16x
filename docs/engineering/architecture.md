@@ -1273,7 +1273,9 @@ No other step of a start is tried again in the same run of the app. `LiveStandin
 
 The store's own loop pulls the vitals each minute and calls the owner after each pull, also after one that failed ([store.md](store.md) §7). The loop begins after step 10, or where the start has ended before it with the database open. It waits for step 10 because a pull follows no correction of the Mac's clock until the pipeline has ended what the last start left open; the vitals wait in their sampler, which holds an hour.
 
-Each pull with a pipeline asks which app opens web links. There is at most one such question outstanding from the minute, wake and explicit checks together. A new answer starts a hold at once. A limited signature check in making the list calls for a fresh reading at the next minute.
+Each pull with a pipeline asks which app opens web links. The wait for an answer lasts thirty seconds. If none comes, connection writes are held until a timely answer, even the same one, goes through the ordinary change and clearing (§17.5). Each minute asks again. At most three calls to macOS can be outstanding, including those made while reading the lists. When all three are stuck the first to return lets a fresh question through. Its own late answer is discarded.
+
+A changed answer starts a hold at once. A limited signature check in making the list calls for a fresh reading at the next minute. While the change is still owed, the same answer lets a slow reading finish.
 
 The rest of each minute follows this order.
 
@@ -1309,7 +1311,7 @@ No pull and no job begins from then on. One that is under way is told to end bef
 2. The sessions.
 3. The sampler, including any look or fork watch round on its read queue.
 4. A pull or a job that has not ended by now is waited for, and pages that are being told, so that the database is not closed under them.
-5. The vitals history is withdrawn and outstanding rebuilds are joined. The database says whether every connection to it was closed.
+5. The vitals history is withdrawn. The owner retries saving any default it noticed but has yet to keep, using the last known copies of Sight's own browsers. Outstanding rebuilds are joined. The database says whether every connection to it was closed.
 6. The place of the copy that records is given back, at a quit. A removal keeps it until the process ends, so that no other copy begins to record meanwhile, and so does a quit that ran out of time, was cancelled or could not close the database.
 
 Whoever asks waits two seconds for a quit and ten for a removal, on one clock from the moment they ask. What is still under way then goes on until the process ends, and the next start finds what was stored, with a gap for the rest. Everything is ended once, however many ask, and each has its own limit: a quit during a removal is held no longer than another quit.
@@ -1330,7 +1332,7 @@ A rebuild of the store's files that is owed ([store.md](store.md) §15.8) is tri
 
 The registry is refreshed, another app becomes the default browser, or the person adds a browser that Sight does not know. Whoever knows of it says so at once (`listsChanged()`), with a browser that the person added as soon as it is saved, and the owner reads the lists again.
 
-The default is checked at the start, after minute pulls, on wake and on request. A write never asks. The two bundled files are checked against their compiled digests and as a pair. A missing or empty catalog gives no list. `BrowserLook` holds the answers about installed apps without saving anything. Only a current reading reaches `BrowserListMaker`, and each transaction checks the turn again inside the writer. A former default stays on the person's list. An addition is saved before it is announced. Taking an app off waits for any pending clearing and is refused while the newest change remains owed.
+The default is checked at the start, after minute pulls, on wake and on request. A write never asks. The two bundled files are checked against their compiled digests and as a pair. A missing or empty catalog gives no list. `BrowserLook` holds the answers about installed apps without saving anything. Only a current reading reaches `BrowserListMaker`, and each transaction for that reading checks the turn again inside the writer. A default already noticed by a check stays owed independently of the reading. The next accepted reading or the stop saves it, even if the default has changed again. An addition is saved before it is announced. Taking an app off waits for any pending clearing and is refused while the newest change remains owed.
 
 **When it goes through.** The pipeline has the new lists first. Only when it has taken them are the stored days read by them: a browser that only the pipeline knew would be shown with where it connects. The store clears where a new browser connected before. Changes are made one at a time, each with the lists as they are when its turn comes, so the last one asked for is the one that stays. Several that are known when a reading begins are made by it together.
 
@@ -1352,11 +1354,12 @@ The default is checked at the start, after minute pulls, on wake and on request.
 
 **What the pages are told of it** (`LiveHold`) comes with each telling, so that a day in which nothing is stored is not shown as a quiet one:
 
-- nothing while the first try is under way: most changes are in force a moment after they are known;
+- `defaultBrowserUnknown` while the question about the default has gone unanswered past its limit;
+- nothing while the first try at a known change is under way: most changes are in force a moment after they are known;
 - `forLists` once a try has come to nothing: connections are not being recorded, because the list of browsers could not be read;
 - `forListsSinceLong` after ten tries that came to nothing, about ten minutes with one each minute. The database can be busy for some minutes with a rebuild of its files, and that is no fault. After ten the pages say it more plainly: it may not end by itself. No notification is sent.
 
-The words for both come with M6-12.
+The words come with M6-12.
 
 ### 17.6 The parts behind the owner
 

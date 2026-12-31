@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
+import SightActorsCore
+
 // MARK: - Changes of the lists
 
 extension LiveWiring {
@@ -14,17 +16,71 @@ extension LiveWiring {
         await checkDefaultBrowser()
     }
 
-    /// One outstanding question to the system at most. A stop does not wait for its answer.
+    /// Count the system calls until they actually return, including those abandoned by a start or a list change.
+    private func askDefault() async -> DefaultBrowser? {
+        guard standing != .over else { return nil }
+        guard questions < 3 else {
+            retryWhenFree = true
+            return nil
+        }
+        let end = parts.elapsed() + Self.listsLimit
+        questions += 1
+        let question = Task {
+            let named = await parts.defaultBrowser()
+            questions -= 1
+            if retryWhenFree {
+                retryWhenFree = false
+                Task { await checkDefaultBrowser() }
+            }
+            return named
+        }
+        let answer = await parts.value(of: question, until: end)
+        guard parts.elapsed() < end, let answer else {
+            retryWhenFree = questions == 3
+            return nil
+        }
+        return answer
+    }
+
+    func readLists(in store: Parts.Store, for number: Int) async -> Parts.Reading? {
+        await parts.readLists(in: store) { await self.answerForReading(number) }
+    }
+
+    private func answerForReading(_ number: Int) async -> DefaultBrowser? {
+        guard changes.known == number else { return nil }
+        let named = await askDefault()
+        guard standing != .over, changes.known == number else { return nil }
+        guard let named else {
+            missedDefault(atStart: started.pipeline == nil)
+            return nil
+        }
+        changes.defaultUnknown = false
+        return named
+    }
+
+    /// Invalidate even a completed reading waiting for its next turn. A start with no answer looks at nothing.
+    private func missedDefault(atStart: Bool) {
+        if !changes.defaultUnknown {
+            changes.defaultUnknown = true
+            if !atStart {
+                _ = changes.oneMore()
+                parts.holdWriting(in: started.store)
+            }
+            changed()
+        }
+        noteFailedTry()
+    }
+
+    /// Only a timely answer can replace the hold with an ordinary list change, even for the same browser.
     func checkDefaultBrowser() async {
-        guard let store = started.store, standing != .over, checking == nil else { return }
-        let number = changes.known
-        let question = Task { await parts.defaultBrowser() }
-        checking = question
-        let answer = await parts.value(of: question, until: nil)
-        checking = nil
-        if case let .some(.some(named)) = answer, standing != .over, number == changes.known,
-           parts.differs(named, in: store)
-        {
+        guard let store = started.store, standing != .over, !checking else { return }
+        checking = true
+        let answer = await askDefault()
+        checking = false
+        guard standing != .over else { return }
+        guard let answer else { return missedDefault(atStart: false) }
+        if parts.differs(answer, in: store, refreshing: changes.defaultUnknown) {
+            changes.defaultUnknown = false
             _ = await listsChanged()
         }
     }
@@ -62,7 +118,7 @@ extension LiveWiring {
     /// Tries again to make the changes that are not in force, unless that is under way. A start that has no lists yet
     /// tries again by itself.
     func makeOwedChanges() async {
-        guard changes.isOwed, turnsUnderWay == 0, standing != .noLists else { return }
+        guard changes.isOwed, !changes.defaultUnknown, turnsUnderWay == 0, standing != .noLists else { return }
         changes.tryAgain()
         // Without a limit of its own, and no longer than the minute lasts: a stop ends that, and waits for it.
         _ = await parts.value(of: takeTurn(), until: nil)
@@ -78,7 +134,7 @@ extension LiveWiring {
             seen = steps
             await steps.value
         }
-        guard changes.isOwed, edit == nil else { return }
+        guard changes.isOwed, !changes.defaultUnknown, edit == nil else { return }
         guard standing != .noLists else {
             // The start goes on with them now, and not with the next minute.
             await lookAgain()
@@ -116,7 +172,7 @@ extension LiveWiring {
     /// gives is used by the next try, where no other change has come to be known since it began.
     private func listsForChange(in store: Parts.Store) async -> LiveChanges<Parts.Reading>.Numbered? {
         if let number = changes.beginReading() {
-            let reading = Task { await changes.readingEnded(number, with: parts.readLists(in: store)) }
+            let reading = Task { await changes.readingEnded(number, with: readLists(in: store, for: number)) }
             _ = await parts.value(of: reading, until: parts.elapsed() + Self.listsLimit)
         }
         return changes.takeLists()

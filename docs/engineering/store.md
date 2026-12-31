@@ -1463,7 +1463,7 @@ The erase and the weekly deletion write on a connection of their own (`writeUnch
 
 ## 19. The person's own browsers
 
-Migration `browsers-1` (M2-34) adds two tables to the same file, after `flows-2` (`../decisions.md` #185, #196). `persons_browser` holds the apps that are on the list of browsers by the person's hand: those they added, and those Sight saw as their default browser, which stay once another is. `own_browsers_used` holds one number. `PersonsBrowserStore` is their only reader and writer, and `BrowserListMaker` makes the list from it (below). **Nothing in the app calls either yet,** and nothing is cleared by them. The tables and every statement that names one are in `StoreSQL+PersonsBrowsers.swift`; `schema-after-browsers-1.sql` is the snapshot. In `persons_browser`:
+Migration `browsers-1` (M2-34) adds two tables to the same file, after `flows-2` (`../decisions.md` #185, #196). `persons_browser` holds the apps that are on the list of browsers by the person's hand: those they added, and those Sight saw as their default browser, which stay once another is. `own_browsers_used` holds one number. `PersonsBrowserStore` is their only reader and writer, and `BrowserListMaker` makes the list from it (below). The app's recording parts use both. Nothing starts those parts at launch yet. The tables and every statement that names one are in `StoreSQL+PersonsBrowsers.swift`; `schema-after-browsers-1.sql` is the snapshot. In `persons_browser`:
 
 | Column | Holds |
 |---|---|
@@ -1496,7 +1496,7 @@ Migration `browsers-1` (M2-34) adds two tables to the same file, after `flows-2`
 
 ### 19.1 The list as it is made
 
-`BrowserListMaker` (`SightFlows`) makes the list for this Mac each time it is asked, in the three ways of `../decisions.md` #175 and no other. It asks macOS through one seam, `InstalledApps`, and reads the table through another, `PersonsBrowserKeeper`. The app's own answer to the first is `MacApps` (`App/`), over `LiveAppReader` ([architecture.md](architecture.md) §16.9). It is asked at step 4 of a live start (architecture §17.1), which the app does not make yet.
+`BrowserListMaker` (`SightFlows`) makes the list for this Mac each time it is asked, in the three ways of `../decisions.md` #175 and no other. It asks macOS through one seam, `InstalledApps`, and reads the table through another, `PersonsBrowserKeeper`. At step 4 of a live start and on each change, the recording parts ask `MacApps` over `LiveAppReader` ([architecture.md](architecture.md) §16.9). They pass the answers to the maker through `BrowserLook` once the reading is accepted (§17.5).
 
 | On the list | By its signatures | By its place | The signer of that place |
 |---|---|---|---|
