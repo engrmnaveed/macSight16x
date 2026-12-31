@@ -135,15 +135,24 @@ private struct SnapshotReading {
     func table() -> SystemTopUsers {
         let groups = top(SystemTopUsers.maximumRows, by: .cpu)
         let rows = groups.map { group in
-            SystemTableRow(
+            let members = group.members(in: processes, by: \.cpu)
+            return SystemTableRow(
                 id: group.rowID,
                 name: group.rowName(in: processes),
                 processCount: group.processes.count,
                 cpu: share(group.cpu),
                 memory: group.memory,
                 power: group.energy,
-                members: group.rowID.isGroup ? members(of: group) : [],
-                moreMembers: 0
+                members: members.shown.map { process in
+                    SystemProcess(
+                        id: process.key,
+                        name: process.listName,
+                        cpu: share(process.cpu),
+                        memory: process.memory,
+                        power: process.energy
+                    )
+                },
+                moreMembers: members.more
             )
         }
         return SystemTopUsers(
@@ -166,29 +175,6 @@ private struct SnapshotReading {
         return groups
     }
 
-    /// An app's processes, the most CPU first, those with no known figure last, ties by pid and start.
-    private func members(of group: ProcessGroup) -> [SystemProcess] {
-        group.processes.compactMap { processes[$0] }
-            .sorted { first, second in
-                switch (known(first.cpu), known(second.cpu)) {
-                case let (one?, other?) where one != other: one > other
-                case (.some, nil): true
-                case (nil, .some): false
-                default: (first.key.pid, first.key.startMicroseconds)
-                    < (second.key.pid, second.key.startMicroseconds)
-                }
-            }
-            .map { process in
-                SystemProcess(
-                    id: process.key,
-                    name: process.name,
-                    cpu: share(process.cpu),
-                    memory: process.memory,
-                    power: process.energy
-                )
-            }
-    }
-
     /// A figure as a list shows it: CPU as a share of the Mac's, the others as measured.
     private func value(_ figure: Observed<Double>, _ measure: ProcessMeasure) -> Observed<Double> {
         measure == .cpu ? share(figure) : figure
@@ -201,10 +187,5 @@ private struct SnapshotReading {
         case let (.unknown(reason), _): .unknown(reason)
         case (.known, .unknown), (.known, .known): .unknown(.notReported)
         }
-    }
-
-    private func known(_ figure: Observed<Double>) -> Double? {
-        guard case let .known(value) = figure, value.isFinite else { return nil }
-        return value
     }
 }

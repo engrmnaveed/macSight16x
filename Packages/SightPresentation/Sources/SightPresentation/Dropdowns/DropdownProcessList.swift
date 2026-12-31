@@ -64,13 +64,19 @@ enum DropdownProcessList {
         let processes = Dictionary(pass.processes.map { ($0.key, $0) }, uniquingKeysWith: { first, _ in first })
         let rows = ranking.entries.compactMap { group -> ProcessList.Row? in
             guard case let .known(value) = figure(group.value(of: measure)) else { return nil }
-            let members = group.rowID.isGroup ? Self.members(of: group, processes, measure, figure) : []
+            let members = group.members(in: processes) { figure($0.value(of: measure)) }
             return ProcessList.Row(
                 id: group.rowID,
                 name: group.rowName(in: processes),
                 figure: value,
-                members: members,
-                moreMembers: 0
+                members: members.shown.map { process in
+                    ProcessList.Member(
+                        id: process.key,
+                        name: process.listName,
+                        figure: figure(process.value(of: measure))
+                    )
+                },
+                moreMembers: members.more
             )
         }
         return .known(ProcessList(
@@ -91,30 +97,5 @@ enum DropdownProcessList {
         case .disk: .disk
         case .energy: .power
         }
-    }
-
-    /// An app's processes, the largest figure first, those with no known figure last, ties by pid and start.
-    private static func members(
-        of group: ProcessGroup,
-        _ processes: [ProcessKey: ProcessUsage],
-        _ measure: ProcessMeasure,
-        _ figure: (Observed<Double>) -> Observed<Double>
-    ) -> [ProcessList.Member] {
-        let members = group.processes.compactMap { processes[$0] }.map { process in
-            ProcessList.Member(id: process.key, name: process.name, figure: figure(process.value(of: measure)))
-        }
-        return members.sorted { first, second in
-            switch (known(first.figure), known(second.figure)) {
-            case let (one?, other?) where one != other: one > other
-            case (.some, nil): true
-            case (nil, .some): false
-            default: (first.id.pid, first.id.startMicroseconds) < (second.id.pid, second.id.startMicroseconds)
-            }
-        }
-    }
-
-    private static func known(_ figure: Observed<Double>) -> Double? {
-        guard case let .known(value) = figure, value.isFinite else { return nil }
-        return value
     }
 }

@@ -1,6 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
 
+import SightCore
+
 extension SentenceName {
+    /// Only the macOS subtotal may bear its bare title. Keep all other observed names for the list's usual display.
+    public static func vitalsName(_ name: ObservedString) -> ObservedString {
+        guard let readable = readable(name),
+              ReservedNames.words(readable.text).map(\.text).joined() == systemTitle else { return name }
+        let observed = SentenceName(observed: name, reserved: .withoutRegistry)
+        return ObservedString(Sentence(body: observed.actorPhrase(atStart: true, slot: .actor)).text)
+    }
+
+    private static let systemTitle = ReservedNames.words(Sentence.macOSTitle.text).map(\.text).joined()
+
     /// The name's shown text between the markers that say where it stands, what it names, whether it was observed and
     /// whether each reading puts it in the package's quotation marks (`NameMarker`), or `nil` when nothing readable is
     /// left. A name inside the package's brackets (`bracketed`) is quoted in neither reading: the rulings N2 and G2 on
