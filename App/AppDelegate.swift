@@ -12,9 +12,10 @@ import SightVitals
 ///
 /// The main window never opens at launch (copy guide E1: "No window opens."). It opens from Glance ("Open 16x Sight" on
 /// the strip, "Open System" in a dropdown), from the item's menu, and by the app being opened again while it runs and
-/// none of its windows is open. The Settings window and the update window open by a press alone. Two windows come by
-/// themselves: the first run's, until a person has been through it (`FirstRunFlow` says when), and the hold prompt. For
-/// now both do so in demo mode alone, where a launch argument asks for each (`--demo-first-run`, `--demo-hold`).
+/// none of its windows is open. The Settings window, the help window and the update window open by a press alone. Two
+/// windows come by themselves: the first run's, until a person has been through it (`FirstRunFlow` says when), and the
+/// hold prompt. For now both do so in demo mode alone, where a launch argument asks for each (`--demo-first-run`,
+/// `--demo-hold`).
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate {
     /// How long quitting waits for updates to end, the sampler to stop and the history store to close.
@@ -29,6 +30,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var glance: GlanceController?
     private var mainWindow: MainWindowController?
     private var settingsWindow: SettingsWindowController?
+    private var helpWindow: HelpWindowController?
     private var updateWindow: UpdateWindowController?
     private var firstRunWindow: FirstRunWindowController?
     private var appearance: AppAppearance?
@@ -86,6 +88,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         glance.updates = updates
         controller.updates = updates
         settingsWindow = joined(SettingsWindowController(shared, updates, day, now: wiring.now), to: controller, glance)
+        helpWindow = Self.makeHelp(windows: shared.windows)
         let firstRunFeed = wiring.makeFirstRunFeed(board: board) { [weak presenter] in presenter?.picture }
         firstRunWindow = makeFirstRun(arguments, shared, updates, firstRunFeed)
         let holdPrompt = DemoMode.showsHold(in: arguments) ? Self.holdPrompt(day, under: controller) : nil
@@ -144,6 +147,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         updateWindow = updates.map { UpdateWindowController(updates: $0, now: wiring.now, windows: windows) }
         updatesHandle.updates = updates
         return updates
+    }
+
+    /// The help (M6-04), with its window: the same in demo mode as in live mode.
+    private static func makeHelp(windows: OpenWindows) -> HelpWindowController {
+        HelpWindowController(
+            facts: .ofTheApp(updateHost: AppUpdates.host), windows: windows,
+            openDownloadPage: { AppUpdates.openDownloadPage() }
+        )
     }
 
     /// Tells all that shows something when none of it can be seen, while the displays sleep or the session is switched
@@ -255,12 +266,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         settingsWindow?.show()
     }
 
+    /// Opens the help window, or brings it to the front: what the Help menu's item and Command-? do (`HelpCommands`).
+    func showHelp() {
+        helpWindow?.show()
+    }
+
     /// The app opened again while it runs (from Finder, Spotlight or its Dock icon): the window that was in front last
     /// comes forward, and only when no window of Sight's is open does the main one open. macOS's own answer about
     /// visible windows is not used, since it counts panels too.
     func applicationShouldHandleReopen(_: NSApplication, hasVisibleWindows _: Bool) -> Bool {
         switch mainWindow?.windows.front {
         case .settings: settingsWindow?.show()
+        case .help: helpWindow?.show()
         case .update: updateWindow?.show()
         case .firstRun: firstRunWindow?.show()
         case .main, nil: mainWindow?.show()

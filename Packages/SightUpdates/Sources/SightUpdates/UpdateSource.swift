@@ -43,4 +43,9 @@ public extension UpdateSetup {
             isInApplications: isInApplications, macOS: UpdateMacOS(ProcessInfo.processInfo.operatingSystemVersion)
         )
     }
+
+    /// The server that a copy of the app asks, from its own Info.plist, or `nil` for a copy that asks nobody.
+    static func host(info: [String: Any]) -> String? {
+        UpdateSource(info: info)?.address.host()
+    }
 }

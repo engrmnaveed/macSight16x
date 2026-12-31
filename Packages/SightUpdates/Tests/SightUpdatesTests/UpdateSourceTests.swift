@@ -20,6 +20,7 @@ struct UpdateSourceTests {
     @Test func `a release has an address and a key`() throws {
         let info = Self.info("https://updates.example.com/list.xml", Self.key)
         #expect(UpdateSource(info: info)?.address.absoluteString == "https://updates.example.com/list.xml")
+        #expect(UpdateSetup.host(info: info) == "updates.example.com")
         let setup = try #require(UpdateSetup(launch: .live, info: info, isInApplications: true))
         #expect(setup.mayAsk)
         #expect(setup.running == UpdateRelease(version: "1.0.0", build: "3"))
@@ -38,6 +39,7 @@ struct UpdateSourceTests {
         for (address, key) in wrong {
             let info = Self.info(address, key)
             #expect(UpdateSource(info: info) == nil)
+            #expect(UpdateSetup.host(info: info) == nil)
             let setup = UpdateSetup(launch: .live, info: info, isInApplications: true)
             #expect(setup?.limit == .builtFromSource)
         }

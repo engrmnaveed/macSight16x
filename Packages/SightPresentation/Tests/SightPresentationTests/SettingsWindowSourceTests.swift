@@ -283,11 +283,11 @@ struct SettingsWindowSourceTests {
     /// Nothing of these windows is kept, so nothing of them can come back after an uninstall. That the first run is
     /// done is its rules' to keep (`FirstRunModelTests`).
     @Test(arguments: ["UserDefaults", "AutosaveName", "saveFrame", "setFrameUsingName", "AppStorage", "SceneStorage"])
-    func `the windows of Settings, of updates and of the first run save nothing`(text: String) throws {
+    func `the windows of Settings, of the help, of updates and of the first run save nothing`(text: String) throws {
         for file in [
             "SettingsWindowController.swift", "GeneralSettings.swift", "MenuBarSettings.swift",
             "PrivacyAndDataSettings.swift", "SettingsRoom.swift", "SightWindow.swift", "UpdateWindowController.swift",
-            "OnePressWindow.swift", "FirstRunWindowController.swift",
+            "OnePressWindow.swift", "FirstRunWindowController.swift", "HelpWindowController.swift", "HelpWindow.swift",
         ] {
             #expect(try !HoldWindowSourceTests.code(file).contains { $0.contains(text) }, "\(file)")
         }
@@ -295,7 +295,7 @@ struct SettingsWindowSourceTests {
 
     /// Each window tells the shared count: once as it is shown, once as the person goes to it, once as it closes.
     @Test(arguments: [
-        ("MainWindowController.swift", "windows", ".main"),
+        ("MainWindowController.swift", "windows", ".main"), ("HelpWindowController.swift", "windows", ".help"),
         ("SettingsWindowController.swift", "shared.windows", ".settings"),
         ("UpdateWindowController.swift", "windows", ".update"),
         ("FirstRunWindowController.swift", "windows", ".firstRun"),
@@ -315,12 +315,11 @@ struct SettingsWindowSourceTests {
             "func applicationShouldHandleReopen(_: NSApplication, hasVisibleWindows _: Bool) -> Bool {",
             "switch mainWindow?.windows.front {",
             "case .settings: settingsWindow?.show()",
+            "case .help: helpWindow?.show()",
             "case .update: updateWindow?.show()",
             "case .firstRun: firstRunWindow?.show()",
             "case .main, nil: mainWindow?.show()",
-            "}",
-            "return false",
-            "}",
+            "}", "return false", "}",
         ], in: "AppDelegate.swift"))
     }
 
