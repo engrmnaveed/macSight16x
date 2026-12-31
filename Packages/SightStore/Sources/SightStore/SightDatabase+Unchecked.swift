@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import GRDB
+import SQLite3
 
 /// Deleting many rows that others may name, without SQLite looking for those row by row (store.md §15.11).
 ///
@@ -20,9 +21,14 @@ extension SightDatabase {
     ) async throws -> Value {
         // The pool was opened at the resolved path. A link in the original URL may now lead elsewhere.
         let path = pool.path
-        return try await pool.writeWithoutTransaction { [self] _ in
+        return try await pool.writeWithoutTransaction { [self] writer in
             // Looked at with the writer held: `close()` marks first and then waits for the writer.
-            guard !isClosed else { throw StoreError.closed }
+            guard !isClosed, let handle = writer.sqliteConnection else { throw StoreError.closed }
+            // The resolved path itself may now name another file. Only an explicit no permits a second opening.
+            var moved: CInt = -1
+            let code = sqlite3_file_control(handle, "main", SQLITE_FCNTL_HAS_MOVED, &moved)
+            guard code == SQLITE_OK, moved >= 0 else { throw DatabaseError(resultCode: .SQLITE_IOERR) }
+            guard moved == 0 else { throw DatabaseError(resultCode: .SQLITE_READONLY_DBMOVED) }
             let queue = try DatabaseQueue(path: path, configuration: Self.configuration(checksReferences: false))
             defer { try? queue.close() }
             return try queue.write(work)

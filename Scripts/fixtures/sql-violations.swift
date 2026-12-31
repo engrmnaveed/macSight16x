@@ -43,6 +43,7 @@ enum FixtureQueries {
         _ = SQL("SELECT 1") // expect: sql-builder-api
         _ = SQLRequest<Row>("SELECT 1") // expect: sql-builder-api
         _ = sqlite3_exec(nil, "DELETE FROM t", nil, nil, nil) // expect: sqlite-direct
+        _ = sqlite3_file_control(handle, "main", operation, &moved) // expect: sqlite-direct
     }
 }
 
