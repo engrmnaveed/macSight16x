@@ -62,7 +62,7 @@ struct AgentsReferenceTests {
     nonisolated static let listNotices = ["agents-notice", "agents-empty-notice"]
 
     @Test(.enabled(if: ReferenceImages.runs), arguments: listNotices, [ColorScheme.light, .dark])
-    func listedOnly(name: String, scheme: ColorScheme) throws {
+    func `listed only`(name: String, scheme: ColorScheme) throws {
         try ReferenceImages.check(name, image: Self.render(name, scheme: scheme), scheme: scheme)
     }
 

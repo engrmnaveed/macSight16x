@@ -30,16 +30,36 @@ struct RecordingReferenceTests {
             image: WindowCheck.image(of: NetworkPreviewContent.content(.list(network)), scheme: scheme),
             scheme: scheme
         )
-        let list = AgentsList(status: "", agents: AgentsSamples.list.agents, notice: actors)
+        let known = AgentsSamples.list.agents.map {
+            AgentRow(id: $0.id, kind: $0.kind, name: $0.name, project: $0.project)
+        }
+        let list = AgentsList(status: "", agents: known, notice: actors)
         try ReferenceImages.check(
             "agents-held", image: WindowCheck.image(of: AgentsPreviewContent.content(.list(list)), scheme: scheme),
             scheme: scheme
         )
-        let day = NowDay(actors: NowActorList(heading: .working, rows: NowSamples.rows), notice: actors)
+        let rows = NowSamples.rows.map {
+            NowActorRow(id: $0.id, kind: $0.kind, name: $0.name, project: $0.project, length: $0.length)
+        }
+        let day = NowDay(actors: NowActorList(heading: .working, rows: rows), notice: actors)
         let now = NowPreviewContent.content(.init(page: NowPage(status: live, content: .listed(day))))
         try ReferenceImages.check("now-held", image: WindowCheck.image(of: now, scheme: scheme), scheme: scheme)
-        let glance = GlanceActorList(heading: .active, rows: GlanceActorsSamples.rows, notice: actors)
+        let runs = GlanceActorsSamples.rows.map {
+            GlanceActorRow(id: $0.id, kind: $0.kind, name: $0.name, project: $0.project)
+        }
+        let glance = GlanceActorList(heading: .active, rows: runs, notice: actors)
         let strip = GlanceActorsPreviewContent.content(.init(status: live, actors: .listed(glance)))
         try ReferenceImages.check("glance-held", image: ReferenceImages.render(strip, scheme: scheme), scheme: scheme)
+    }
+
+    @Test(.enabled(if: ReferenceImages.runs), arguments: [ColorScheme.light, .dark])
+    func clearing(_ scheme: ColorScheme) throws {
+        let sample = SessionSamples.page
+        let page = AgentSessionPage(
+            id: sample.id, header: sample.header, notReadAgain: nil,
+            notice: "Today's connections can't be shown yet. Sight is clearing stored data first."
+        )
+        let image = try WindowCheck.image(of: SessionPreviewContent.content(page), scheme: scheme)
+        try ReferenceImages.check("session-clearing", image: image, scheme: scheme)
     }
 }
