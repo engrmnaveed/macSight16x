@@ -152,8 +152,15 @@ struct FlowStoreSignedByNobodyTests {
         #expect(try await fixture.contents() == once)
     }
 
-    /// Such a row vouches for nobody. The identifier may be a browser's, so the clearing asks about that.
-    @Test(arguments: [("signing_none = 2", [1, 2]), ("signing_none = 1", [2])])
+    /// Such a row vouches for nobody. The identifier may be a browser's, so the clearing asks about that. Without one,
+    /// any other part of a signature that is left says that somebody signed the program.
+    @Test(arguments: [
+        ("signing_none = 2", [1, 2]), ("signing_none = 1", [2]), ("signing_id = NULL, signing_none = 1", [2]),
+        ("signing_id = NULL, team_id = NULL, signing_none = 1", [2]),
+        ("signing_id = NULL, team_id = NULL, platform = NULL, ad_hoc = NULL, signing_none = 1", [2]),
+        ("team_id = 'BROWSERTEAM'", [1, 2]), ("platform = 0", [1, 2]), ("ad_hoc = 0", [1, 2]),
+        ("validity = 1", [1, 2]),
+    ] as [(String, [Int])])
     func `a damaged word that nobody signed hides no browser`(damage: String, cleared: [Int]) async throws {
         let fixture = try await FlowStoreFixture.make()
         let own = try MadeFlow.seen(2, at: 2, to: 2, PlaceProgram.own.attribution(as: .app, 5002))

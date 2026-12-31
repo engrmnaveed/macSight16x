@@ -178,17 +178,22 @@ extension FlowRow {
     /// A signature, from the columns whose names begin so: a process's begin with nothing. `checked` stands for how far
     /// its check went, where the row's own word for that is not to be asked.
     ///
-    /// Where the row says that nobody signed the program, that is what is known. A row that says so and has an
-    /// identifier is damaged, and nothing tells which of the two is true.
+    /// Where the row says that nobody signed the program, that is what is known. A row that says so and has any part of
+    /// a signature is damaged, and nothing tells which of the two is true: the team that is left may be a browser's.
     private func signature(
         named prefix: String,
         checked: SignatureValidity? = nil
     ) throws -> SigningIdentity? {
-        let isOfNobody = try flag(prefix + "signing_none")
-        guard let identifier = try text(prefix + "signing_id", truncated: prefix + "signing_id_truncated") else {
-            return isOfNobody ? .ofNobody : nil
+        if try flag(prefix + "signing_none") {
+            let isBare = try ["signing_id", "team_id", "platform", "ad_hoc", "validity"].allSatisfy {
+                try (optional(prefix + $0) as DatabaseValue?) == nil
+            }
+            guard isBare else { throw FlowRowRefusal.malformed }
+            return .ofNobody
         }
-        guard !isOfNobody else { throw FlowRowRefusal.malformed }
+        guard let identifier = try text(prefix + "signing_id", truncated: prefix + "signing_id_truncated") else {
+            return nil
+        }
         return try SigningIdentity(
             signingIdentifier: identifier,
             teamIdentifier: text(prefix + "team_id", truncated: prefix + "team_id_truncated"),
