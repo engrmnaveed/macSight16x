@@ -157,7 +157,11 @@ extension SessionEngine {
                 openSince = above.openSince
                 openIn = above.openIn
             }
-            passedIn = passedIn ?? (rememberedIn == nil ? nil : latest)
+            // After an eviction a later walk can find the parent in no session. That walk says nothing about
+            // a child already in a session, even if the parent still has earlier moments to pass on.
+            if passedIn == nil, let rememberedIn, let latest, latest <= rememberedIn {
+                passedIn = latest
+            }
             rememberedIn = capped(rememberedIn)
         }
     }
