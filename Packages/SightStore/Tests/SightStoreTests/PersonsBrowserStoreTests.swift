@@ -54,6 +54,19 @@ struct PersonsBrowserStoreTests {
 
     // MARK: - Keeping
 
+    @Test func `a superseded reading can save neither a default nor a signature nor a sequence`() async throws {
+        let fixture = try await Fixture()
+        let row = try await fixture.store.keep(Self.app("/Applications", "Example Web", nil), as: .added)
+        let stale = PersonsBrowserStore(database: fixture.flows.database, admitting: { false })
+        let app = try Self.app()
+        #expect(await Self.refusal { try await stale.noteOwnList(2) } == .notWritten)
+        #expect(await Self.refusal { try await stale.keep(app, as: .defaultBrowser) } == .notWritten)
+        #expect(await Self.refusal { try await stale.learn(app, for: row.id) } == .notWritten)
+        #expect(await Self.refusal { try await stale.takeOff(row.id) } == .notWritten)
+        #expect(try await fixture.store.browsers() == [row])
+        #expect(try await fixture.store.ownListUsed() == nil)
+    }
+
     @Test func `a new database has no app of the person's, and has used no list of Sight's own`() async throws {
         let fixture = try await Fixture()
         #expect(try await fixture.store.browsers() == [])

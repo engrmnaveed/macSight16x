@@ -72,8 +72,10 @@ public final class SightDatabase: Sendable {
     /// It reads the whole file once to check it, so it always runs away from the caller's actor, never on the main
     /// one.
     @concurrent
-    public static func open(at url: URL) async throws(StoreError) -> SightDatabase {
-        try await open(at: url, rebuild: rebuild)
+    public static func open(
+        at url: URL, onCloseFailure: @Sendable () -> Void = {}
+    ) async throws(StoreError) -> SightDatabase {
+        try await open(at: url, onCloseFailure: onCloseFailure, rebuild: rebuild)
     }
 
     /// Opens the database as `open(at:)` does, and rebuilds its files as the caller says, on a disk that has as much
@@ -82,6 +84,7 @@ public final class SightDatabase: Sendable {
     @concurrent
     static func open(
         at url: URL,
+        onCloseFailure: @Sendable () -> Void = {},
         rebuild: @escaping Rebuild,
         room: DiskRoom? = nil,
         migrator: DatabaseMigrator = StoreMigrations.migrator(),
@@ -102,7 +105,11 @@ public final class SightDatabase: Sendable {
             try migrator.migrate(pool)
         } catch {
             log.error("Could not bring the database schema up to date (code \(resultCode(error), privacy: .public))")
-            try? pool.close()
+            do {
+                try pool.close()
+            } catch {
+                onCloseFailure()
+            }
             throw .writeFailed
         }
         let compaction = await compactAtStart(pool, by: rebuild, room: room ?? DiskRoom(at: url))

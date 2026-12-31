@@ -42,6 +42,14 @@ extension FlowStore {
         compactionTimer = nil
     }
 
+    /// After the last write and any requested rebuild, join work begun by the retry timer before closing.
+    public func finishCompactions() async {
+        prepareToQuit(rebuilding: false)
+        for work in database.compactions.withLock(\.tasks).values {
+            _ = await work.value
+        }
+    }
+
     /// Rebuilds the files if it is still owed when the writer is free, and tries again later if they could not be. It
     /// does nothing where a quit has left it to the next start, and does not end when its caller is cancelled.
     func compact() async -> FlowCompaction {

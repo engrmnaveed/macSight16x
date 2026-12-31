@@ -22,11 +22,16 @@ public struct PersonsBrowserStore: PersonsBrowserKeeper {
     public let database: SightDatabase
 
     private let clock: any StoreClock
+    private let admitting: @Sendable () -> Bool
 
     /// Makes a store over an open database.
-    public init(database: SightDatabase, clock: any StoreClock = SystemStoreClock()) {
+    public init(
+        database: SightDatabase, clock: any StoreClock = SystemStoreClock(),
+        admitting: @escaping @Sendable () -> Bool = { true }
+    ) {
         self.database = database
         self.clock = clock
+        self.admitting = admitting
     }
 
     // MARK: - Reading
@@ -190,7 +195,11 @@ public struct PersonsBrowserStore: PersonsBrowserKeeper {
     ) async throws(PersonsBrowserRefusal) -> Value {
         guard !database.isClosed else { throw .notOpen }
         do {
-            return try await database.pool.write(work)
+            return try await database.pool.write { [admitting] connection in
+                // A list may have been superseded while waiting behind another writer.
+                guard admitting() else { throw PersonsBrowserRefusal.notWritten }
+                return try work(connection)
+            }
         } catch let refusal as PersonsBrowserRefusal {
             throw refusal
         } catch {

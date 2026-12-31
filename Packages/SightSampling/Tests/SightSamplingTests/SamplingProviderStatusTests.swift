@@ -78,6 +78,24 @@ struct SamplingProviderStatusTests {
         return status
     }
 
+    @Test func `both streams keep the original clock and shutdown joins a look already reading`() async throws {
+        let setup = Setup()
+        let events: AsyncStream<ProcessEvent> = setup.provider.events()
+        var iterator = events.makeAsyncIterator()
+        let stamp = setup.provider.streamTime
+        try #require(await setup.start(&iterator))
+        try #require(await setup.holdLook(at: 5))
+        #expect(stamp() == setup.provider.streamStart.addingTimeInterval(5))
+        let stopped = Task { await setup.provider.stopAndWait() }
+        while await setup.provider.status.isOn, !Task.isCancelled {
+            await Task.yield()
+        }
+        #expect(await setup.provider.status.lookUnderWaySince == stamp())
+        setup.reads.release()
+        await stopped.value
+        #expect(await setup.provider.status.lookUnderWaySince == nil)
+    }
+
     @Test func `a look whose reads do not return keeps its own begin and overdue time when turned off and on`() async {
         let setup = Setup()
         let events: AsyncStream<ProcessEvent> = setup.provider.events()

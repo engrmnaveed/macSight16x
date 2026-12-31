@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 
+import Foundation
 import SightActorsCore
 import SightCore
 import SightNet
@@ -76,6 +77,11 @@ public actor SamplingProvider: ConnectionProvider, ProcessProvider {
     /// round read a child within its short life.
     let roundQueue: any SamplingReadQueue
 
+    /// The origin and the synchronous stamp clock shared by the two streams.
+    public nonisolated let streamStart: Date
+    public nonisolated let streamTime: @Sendable () -> Date
+    private var draining: [CheckedContinuation<Void, Never>] = []
+
     /// How many looks have completed.
     public private(set) var looksCompleted = 0
 
@@ -93,9 +99,12 @@ public actor SamplingProvider: ConnectionProvider, ProcessProvider {
         forkWatchState: ForkWatchState = ForkWatchState(),
         roundQueue: (any SamplingReadQueue)? = nil
     ) {
+        let time = StreamTime(reading: clock)
+        streamStart = time.base
+        streamTime = { time.moment(at: clock.continuousTime()) }
         core = SamplingCore(
             configuration: configuration,
-            time: StreamTime(reading: clock),
+            time: time,
             socketLimit: socketLimit,
             forkWatch: forkWatchState,
             watchesForks: forkWatch.isAvailable
@@ -196,6 +205,14 @@ public extension SamplingProvider {
         disarm()
         disarmPoll()
     }
+
+    /// For shutdown. Nothing can begin again, but an admitted look or round can still be on its read queue.
+    func stopAndWait() async {
+        switchOff()
+        while core.isLookUnderWay || roundInFlight {
+            await withCheckedContinuation { draining.append($0) }
+        }
+    }
 }
 
 // MARK: - Looks
@@ -262,7 +279,7 @@ extension SamplingProvider {
         }
         let completion = core.completeLook(plan, read: read, signing: signing.results())
         signing.forget(completion.released)
-        if !completion.signingRequests.isEmpty {
+        if isOn, !completion.signingRequests.isEmpty {
             signing.plan(completion.signingRequests, budget: completion.signingBudget)
         }
         core.endLook(at: elapsed())
@@ -279,28 +296,6 @@ extension SamplingProvider {
 }
 
 // MARK: - Subscribers
-
-/// One subscriber's place with the provider, held by its stream: when the stream goes, so does the subscriber.
-final class Subscription: Sendable {
-    enum Stream: Sendable {
-        case connections
-        case processes
-    }
-
-    let provider: SamplingProvider
-    let stream: Stream
-
-    init(provider: SamplingProvider, stream: Stream) {
-        self.provider = provider
-        self.stream = stream
-    }
-
-    deinit {
-        let provider = provider
-        let key = ObjectIdentifier(self)
-        Task { await provider.release(key) }
-    }
-}
 
 extension SamplingProvider {
     /// A subscriber the provider knows: the subscription that owns it, while it lives, and its number in the core.
@@ -376,6 +371,8 @@ extension SamplingProvider {
 
     /// Lets every waiting subscriber that has an event go on.
     func wakeWaiters() {
+        draining.forEach { $0.resume() }
+        draining.removeAll()
         for id in waiters.keys where core.hasEvent(for: id) {
             resumeWaiter(id)
         }
