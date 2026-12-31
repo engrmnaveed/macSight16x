@@ -27,11 +27,16 @@ extension ActivityWording {
     ///
     /// It leaves how Activity's own page is told as it is: which form its days have is chosen as that page shows.
     func forNow(
-        through moment: Date, lastLook: Date?, agents: ActorsLedger, since source: DaySource, of day: Int = 0
+        through moment: Date, lastLook: Date?, agents: ActorsLedger, since source: DaySource, of day: Int = 0,
+        budget: LookBudget? = nil
     ) async -> NowActivity {
         do throws(DayNotTold) {
             guard begin(day) else { throw DayNotTold(notice: .notRead) }
             let standing = try await stand(at: moment, context.formatter)
+            if let lastLook, allowance?.look != lastLook || (budget != nil && allowance?.budget !== budget) {
+                allowance = (lastLook, budget ?? LookBudget())
+                sinceLook = nil
+            }
             return try await newest(standing, lastLook: lastLook, agents: agents, since: source)
         } catch {
             return NowActivity(error.notice)
@@ -51,18 +56,22 @@ extension ActivityWording {
         book?.count(of: agents)
         let moment = standing.moment
         var after: (Date, Worded)?
-        if let keeper = keeper(of: lastLook, toldBy: source), var browsers = book?.browsers {
-            let day = day
-            var result = try await keeper.lines(at: moment, without: browsers)
-            while true {
-                guard !Task.isCancelled, day == self.day, self.standing?.position.book == standing.position.book,
-                      let current = book?.browsers else { throw DayNotTold(notice: .notRead) }
-                if current == browsers { break }
-                browsers = current
-                result = try await keeper.word(at: moment, without: browsers)
+        let day = day
+        if let lastLook, let budget = allowance?.budget {
+            if !budget.exhausted {
+                after = try await readNewer(standing, look: lastLook, source: source, budget: budget)
             }
-            book?.include(result.1)
-            after = (keeper.look, result.0)
+            if budget.exhausted {
+                if allowance?.budget === budget { sinceLook = nil }
+                await source.stored?.forget()
+                guard day == self.day, !Task.isCancelled else { throw DayNotTold(notice: .notRead) }
+                return NowActivity(
+                    lines: .tooMuch(at: moment), newestNotable: nil, looking: nil,
+                    connectionsReadThrough: .unknown(.notReported), worded: 0
+                )
+            }
+        } else {
+            sinceLook = nil
         }
         guard let book else { throw DayNotTold(notice: .notRead) }
         let words = book.words(at: moment, depth: .glance)
@@ -94,16 +103,33 @@ extension ActivityWording {
         return activity
     }
 
-    /// What keeps the lines since a look: the one there is while the look is the same and the page in sight, or a new
-    /// one. With no look there is none.
-    ///
-    /// The page can go while its read is made, and nothing would let go of one that was kept after that. So none is
-    /// put by once the day was told, which a read that is dropped does not come to.
-    private func keeper(of look: Date?, toldBy source: DaySource) -> ActivitySinceLook? {
-        if sinceLook?.look != look {
-            sinceLook = look.map { ActivitySinceLook($0, source: source, context: context) }
+    private func readNewer(
+        _ standing: DayStanding, look: Date, source: DaySource, budget: LookBudget
+    ) async throws(DayNotTold) -> (Date, Worded)? {
+        guard var browsers = book?.browsers else { throw DayNotTold(notice: .notRead) }
+        let day = day
+        let keeper = sinceLook ?? ActivitySinceLook(
+            look, source: source.limited(by: budget, after: look), context: context
+        )
+        sinceLook = keeper
+        let first = browsers
+        let answer = await budget.read {
+            await keeper.answer(at: standing.moment, without: first)
         }
-        return sinceLook
+        if budget.exhausted { return nil }
+        guard let answer else { throw DayNotTold(notice: .notRead) }
+        var result = try answer.get()
+        while true {
+            guard !Task.isCancelled, day == self.day, self.standing?.position.book == standing.position.book,
+                  let current = book?.browsers else { throw DayNotTold(notice: .notRead) }
+            if current == browsers { break }
+            browsers = current
+            let start = ContinuousClock.now
+            result = try await keeper.word(at: standing.moment, without: browsers)
+            budget.use(ContinuousClock.now - start)
+        }
+        book?.include(result.1)
+        return (look, result.0)
     }
 
     /// Lines and gaps as a timeline at 1×, which is what the page picks from.

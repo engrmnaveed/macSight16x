@@ -101,6 +101,12 @@ struct DayTeller {
         (followed.capacity, followed.count)
     }
 
+    var retainedBytes: Int {
+        let records = followed.capacity * 4096 + apps.capacity * 1024
+        let counts = done.capacity + refused.capacity + readAhead.capacity + gaps.capacity
+        return records + counts * 256 + (runs.capacity + stretches.capacity) * 1024
+    }
+
     /// The watermark that says how far the day was told, at a moment of the Mac's clock.
     func watermark(at now: Date) -> BurstGrouper.Input {
         .watermark(Watermark(

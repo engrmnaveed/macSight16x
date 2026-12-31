@@ -370,7 +370,9 @@ extension NowFeed: ActorsPage {
     }
 
     private var given: NowWording.Given {
-        NowWording.Given(isOffline: isOffline, identities: identities, lastLook: lastLook.moment)
+        NowWording.Given(
+            isOffline: isOffline, identities: identities, lastLook: lastLook.moment, budget: lastLook.budget
+        )
     }
 
     func load() {
@@ -400,6 +402,18 @@ extension NowFeed: ActorsPage {
     }
 
     func gaveUp() {
+        if lastLook.budget.stopIfRunning() {
+            let empty = NowActorList(heading: heading, rows: [], more: nil)
+            told = Told(content: .listed(NowDay(actors: empty, lines: .tooMuch(at: now()))))
+            if let source = wording?.source {
+                lettingGo = Task {
+                    await source.activity.letGoOfNewestLines()
+                    await source.sinceLook.stored?.forget()
+                }
+            }
+            say()
+            return
+        }
         NowLog.readDropped()
         told = Told(content: .unavailable(GlanceNotice.notRead.text.text))
         say()

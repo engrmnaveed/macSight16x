@@ -99,8 +99,23 @@ public actor StoredDays {
         DaySource(
             coverage: DayCoverage(sources),
             tell: { try await self.tell(from: $0, at: $1) },
-            state: state
+            state: state, stored: self
         )
+    }
+
+    /// Drops the cursors and also revokes any answer still out.
+    public func forget() {
+        asks += 1
+        kept = []
+    }
+
+    /// Conservative storage allowance for both saved positions of the source of Now's lines.
+    public var retainedBytes: Int {
+        kept.reduce(0) { sum, saved in
+            let frame = saved.frame
+            return sum + saved.teller.retainedBytes + frame.runs.count * 1024
+                + frame.gaps.count * 256 + frame.sessions.sessions.count * 16384
+        }
     }
 }
 

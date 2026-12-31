@@ -3395,6 +3395,8 @@ Before there was a limit, 50,000 places held 99 MB. One more connection takes ab
 
 ### 15.2 The ledger's words (N2)
 
+The same set of notices has one proposal for Now alone, “Sight saw too much activity to sum up here.” (§16.5).
+
 `SightExplain/Sentences/Ledger/`: the ledger's facts (§15.1) as B9 and F4 say them. It reads a `LedgerDay` and nothing else, decides no color and no layout. §15.4 makes N3's rows of it, and N5 places the sentences around the card.
 
 | For | Made by | Reads, for example |

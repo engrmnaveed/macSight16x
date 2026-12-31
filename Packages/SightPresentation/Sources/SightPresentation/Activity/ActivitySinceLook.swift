@@ -34,11 +34,15 @@ actor ActivitySinceLook: DayKeeping {
 
     /// The lines at 1× at a moment, each worded once, with no place of `browsers` nor of those that the day itself
     /// tells of.
-    func lines(
+    func answer(
         at moment: Date, without browsers: TimelineBrowsers
-    ) async throws(DayNotTold) -> (ActivityWording.Worded, TimelineBrowsers) {
-        _ = try await stand(at: moment, context.formatter)
-        return try word(at: moment, without: browsers)
+    ) async -> Result<(ActivityWording.Worded, TimelineBrowsers), DayNotTold> {
+        do throws(DayNotTold) {
+            _ = try await stand(at: moment, context.formatter)
+            return try .success(word(at: moment, without: browsers))
+        } catch {
+            return .failure(error)
+        }
     }
 
     func word(

@@ -94,7 +94,7 @@ struct NowSinceLookCostTests {
         return getloadavg(&loads, 1) == 1 ? loads[0] : -1
     }
 
-    @Test(arguments: [1000, 30000, 100_000], [false, true])
+    @Test(arguments: [250, 1000, 2000], [false, true])
     func `the lines since a look at the day's start`(count: Int, isCounted: Bool) async throws {
         let day = try Long(count, isCounted: isCounted)
         let coverage: DayCoverage = isCounted ? .names(.exact) : .looks
@@ -126,7 +126,9 @@ struct NowSinceLookCostTests {
         let again = try await measure(since: Long.start.addingTimeInterval(-1))
         await feed.letGoOfNewestLines()
         let after = Self.held() - before
-        #expect(whole.worded == count && look.worded == count && again.worded == 0)
+        let measured = try #require(await feed.wording?.allowance?.budget.measured)
+        #expect(whole.worded == count && look.worded == (count == 250 ? count : 0) && again.worded == 0)
+        print("look allowance used (time, inputs, bytes): \(measured)")
         print("""
         | \(count), \(isCounted ? "counted" : "looked at") | first \(whole.seconds) | look adds \(look.seconds) \
         | again \(again.seconds) | day \(whole.held) MB | look \(look.held - whole.held) MB \

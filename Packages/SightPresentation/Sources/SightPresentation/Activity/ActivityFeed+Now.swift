@@ -11,9 +11,11 @@ extension ActivityFeed {
     ///
     /// It is the one place where the Now page asks for them, and it changes nothing else of what Activity shows.
     func newestLines(
-        through moment: Date, lastLook: Date?, agents: ActorsLedger, since source: DaySource
+        through moment: Date, lastLook: Date?, agents: ActorsLedger, since source: DaySource, budget: LookBudget? = nil
     ) async -> NowActivity? {
-        await wording?.forNow(through: moment, lastLook: lastLook, agents: agents, since: source, of: day)
+        await wording?.forNow(
+            through: moment, lastLook: lastLook, agents: agents, since: source, of: day, budget: budget
+        )
     }
 
     /// The Now page went out of sight: what was kept for its lines alone is let go of.

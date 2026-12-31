@@ -56,3 +56,9 @@ extension NowActivity: PlaceholderPrinting {
     /// A fixed placeholder. No name and no moment is ever printed.
     static let placeholder = "<Now's activity>"
 }
+
+extension NowLines {
+    static func tooMuch(at moment: Date) -> NowLines {
+        NowLines(unavailable: Sentence.tooMuchActivity.text, at: moment)
+    }
+}

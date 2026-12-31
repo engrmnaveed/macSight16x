@@ -39,6 +39,7 @@ struct NowWording: Sendable {
         let isOffline: Bool
         let identities: AgentsIdentities
         let lastLook: Date?
+        let budget: LookBudget
     }
 
     /// The day at a moment, or `nil` where who runs could not be read.
@@ -47,7 +48,8 @@ struct NowWording: Sendable {
         // The agents first: a line has no place of a session that their day treats as a browser's.
         guard let day = await source.agents.reading(moment) else { return nil }
         let activity = await source.activity.newestLines(
-            through: moment, lastLook: given.lastLook, agents: day.ledger, since: source.sinceLook
+            through: moment, lastLook: given.lastLook, agents: day.ledger, since: source.sinceLook,
+            budget: given.budget
         )
         return words(of: day, activity, at: moment, given)
     }
