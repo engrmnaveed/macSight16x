@@ -9,7 +9,7 @@ import SightSampling
 @testable import SightSamplingLive
 import Testing
 
-/// `/bin/sleep` for Intel processors, in a temporary folder, with its signature taken off by `codesign`. macOS starts a
+/// `/bin/cat` for Intel processors, in a temporary folder, with its signature taken off by `codesign`. macOS starts a
 /// program for the Mac's own processor only with a signature, and one for Intel processors without any.
 struct UnsignedIntelProgram {
     /// Whether Rosetta is there to run it. Where it isn't, starting one would ask the person to install it.
@@ -20,12 +20,12 @@ struct UnsignedIntelProgram {
     let folder: URL
 
     var url: URL {
-        folder.appending(path: "sleep")
+        folder.appending(path: "cat")
     }
 
     /// `nil` where the Mac's own program has no Intel half any more, or its signature cannot be taken off.
     init?() throws {
-        let whole = try Data(contentsOf: URL(filePath: "/bin/sleep"))
+        let whole = try Data(contentsOf: URL(filePath: "/bin/cat"))
         guard let half = Self.intelHalf(of: whole) else { return nil }
         folder = FileManager.default.temporaryDirectory.appending(path: "sight-unsigned-" + UUID().uuidString)
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: false)
@@ -53,7 +53,7 @@ struct UnsignedIntelProgram {
     }
 }
 
-/// A copy of `/bin/sleep`, or of its half for Intel processors alone, that `codesign` signed ad hoc, and what its file
+/// A copy of `/bin/cat`, or of its half for Intel processors alone, that `codesign` signed ad hoc, and what its file
 /// holds with that signature and without any.
 struct SignedProgram {
     let url: URL
@@ -66,7 +66,7 @@ struct SignedProgram {
             guard let half = try UnsignedIntelProgram() else { return nil }
             (folder, url) = (half.folder, half.url)
         } else {
-            guard let copy = AdHocCopy(of: "/bin/sleep", identifier: "com.example.sleep") else { return nil }
+            guard let copy = AdHocCopy(of: "/bin/cat", identifier: "com.example.cat") else { return nil }
             (folder, url) = (copy.folder, URL(filePath: copy.path))
             guard try ChildProcess(AdHocCopy.signer, ["--remove-signature", copy.path]).exitStatus() == 0 else {
                 copy.remove()
@@ -74,7 +74,7 @@ struct SignedProgram {
             }
         }
         unsigned = try Data(contentsOf: url)
-        guard AdHocCopy.sign(url.path, identifier: "com.example.sleep") else {
+        guard AdHocCopy.sign(url.path, identifier: "com.example.cat") else {
             try? FileManager.default.removeItem(at: folder)
             return nil
         }
@@ -177,9 +177,10 @@ struct SignedByNobodyTests {
             try Test.cancel("An unsigned program for Intel processors could not be made here")
         }
         defer { program.remove() }
-        let child = try ChildProcess(program.url.path, [ChildProcess.outlastingTheTest])
+        // It waits for its standard input, which the test holds.
+        let child = try ChildProcess(program.url.path, [])
         defer { child.stop() }
-        try await child.waitUntilRead("the child runs its program") { $0.name == .known(ObservedString("sleep")) }
+        try await child.waitUntilRead("the child runs its program") { $0.name == .known(ObservedString("cat")) }
         let facts = try #require(LiveSigningReaderTests.facts(child.pid))
         let reading = try LiveSigningReaderTests.reader.readSigning(of: facts.key).get()
         expectQuietly(reading.identity == .ofNobody, "it is read, and names nobody")
@@ -249,9 +250,11 @@ struct SignedByNobodyTests {
             try Test.cancel("A copy could not be signed ad hoc here")
         }
         defer { program.remove() }
-        let child = try ChildProcess(program.url.path, [ChildProcess.outlastingTheTest])
+        let child = try ChildProcess(program.url.path, [], keepingOutput: true)
         defer { child.stop() }
-        try await child.waitUntilRead("the child runs the copy") { $0.name == .known(ObservedString("sleep")) }
+        // The kernel names it before it has begun to run. One whose file goes while it is being launched ends there.
+        child.send("runs")
+        try await child.waitForLine("runs", "the copy has begun to run")
         let facts = try #require(LiveSigningReaderTests.facts(child.pid))
         let content = unfinished.content(of: program.whole, unsigned: program.unsigned)
         try content.write(to: program.url, options: update.isInPlace ? [] : .atomic)
