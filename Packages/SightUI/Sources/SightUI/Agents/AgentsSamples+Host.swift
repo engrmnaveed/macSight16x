@@ -5,7 +5,7 @@
 
     extension AgentsSamples {
         /// Where an agent works and the app it runs inside ("acme-api · Inside Terminal"), as the list's feed gives
-        /// it. `SessionSamplesTests` holds these to the words the app makes.
+        /// it. `AgentHostTests` holds these to the words the app makes.
         static func place(_ project: String, inside app: String) -> AgentWords {
             let lead = project + " · Inside "
             let start = lead.unicodeScalars.count

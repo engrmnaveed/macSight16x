@@ -160,7 +160,7 @@ There is no release yet. For 1.0 this is decided (`../decisions.md` #171, #172, 
 ## 11. Security reports
 
 - Private channel only: GitHub's private vulnerability reporting (`../decisions.md` #14). A security e-mail address is added only once a monitored one exists.
-- First response within three working days. A fix or a plan within thirty.
+- First response within ten days. A fix or a plan within thirty.
 - Coordinated disclosure, with credit to the reporter if they want it.
 - Published advisories for anything that affected a release.
 - No bounty unless the owner decides to fund one.

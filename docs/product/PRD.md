@@ -298,7 +298,7 @@ Budgets are targets to validate in the M0 spikes, measured on a base-model Apple
 | People still in Guard or Lockdown 30 days after enabling it | 70% or more |
 | Resource and stability budgets NFR-1 to NFR-4 | Met |
 | Outside contributions merged to the registry or knowledge base in the first three months after going public | 10 or more |
-| First response to a privately reported vulnerability | Within 3 working days |
+| First response to a privately reported vulnerability | Within 10 days |
 | The maintainer runs it daily, on working machines and projects | From Beta 1 |
 
 ## 11. Main risks
