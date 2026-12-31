@@ -56,6 +56,10 @@ struct UnsignedIntelProgram {
 /// A file that names nobody: whether that says that nobody signed the program that runs, or only that the file is not
 /// whole (docs/engineering/store.md §15.9). Nothing here is signed by hand. What stands in place of a running program's
 /// file is read and never started.
+///
+/// **The two tests that start a program are off unless they are asked for,** as `HandSignedRunTests` is and by the same
+/// word. On one Mac (macOS 27.2) the live tests were run again and again with these among them, and then no program
+/// started any more. Whether these brought that about is not known. GitHub's machine is asked for them in each run.
 struct SignedByNobodyTests {
     private static func signature(_ identifier: String?, team: String? = nil) -> AppleAnchorCheck.Signature {
         AppleAnchorCheck.Signature(
@@ -91,6 +95,7 @@ struct SignedByNobodyTests {
 
     @Test(
         .tags(.live), .timeLimit(.minutes(10)),
+        .enabled(if: HandSignedRuns.areAskedFor, "starts an unsigned program: SIGHT_START_HAND_SIGNED=1"),
         .enabled(if: UnsignedIntelProgram.canRun, "needs Rosetta to run a program for Intel processors"),
         .enabled(if: FileManager.default.isExecutableFile(atPath: AdHocCopy.signer), "needs codesign")
     )
@@ -129,6 +134,7 @@ struct SignedByNobodyTests {
     /// browse would be stored until the browser is opened again.
     @Test(
         .tags(.live), .timeLimit(.minutes(10)),
+        .enabled(if: HandSignedRuns.areAskedFor, "changes the file of what it starts: SIGHT_START_HAND_SIGNED=1"),
         .enabled(if: FileManager.default.isExecutableFile(atPath: AdHocCopy.signer), "needs codesign to sign a copy"),
         arguments: Unfinished.allCases
     )
