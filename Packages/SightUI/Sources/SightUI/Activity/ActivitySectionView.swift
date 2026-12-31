@@ -3,6 +3,11 @@
 import SightCore
 import SwiftUI
 
+extension EnvironmentValues {
+    /// Only tests shorten the minute between requests for a newer Activity page.
+    @Entry var activityRefreshInterval = Duration.seconds(60)
+}
+
 /// The Activity section's content (B3, F2; views.md §13.5, §13.8), in the F2 state `ActivityState` chooses: the
 /// Unavailable banner while the day's connections cannot be shown; otherwise the Offline banner while the Mac has no
 /// network path, the chips, and under them skeleton rows until the feed's first page, what there is to say of a day
@@ -23,12 +28,10 @@ public struct ActivitySectionView: View {
 
     @Environment(\.sightDepth) private var depth
     @Environment(\.sightFormatter) private var formatter
+    @Environment(\.activityRefreshInterval) private var refreshInterval
     @State private var filter = ActivityFilter.all
     @State private var sort = ActivitySort.newestFirst
     @State private var opened: ActivityOpened
-
-    /// How often the section asks for a newer page while it is shown: once a minute, as System does.
-    static let refreshInterval = Duration.seconds(60)
 
     /// Makes the section's content from the feed's page, or `nil` before its first, the row selected in its table at
     /// 4× and whether its strip's explanation is open, and what to call once a minute while it is shown.
@@ -63,7 +66,7 @@ public struct ActivitySectionView: View {
         content(ActivityState.of(page, depth: depth, filter: filter, calendar: formatter.calendar))
             .task(id: onRefresh != nil) {
                 guard let onRefresh else { return }
-                await SystemRefresh.every(Self.refreshInterval, perform: onRefresh)
+                await SystemRefresh.every(refreshInterval, perform: onRefresh)
             }
     }
 

@@ -7,6 +7,9 @@ extension EnvironmentValues {
     /// Whether the overview scrolls when it is taller than its room. Previews and frame checks set `false` to draw
     /// every part at once, since a `ScrollView` does not render into an image (views.md §5.1).
     @Entry var systemOverviewScrolls = true
+
+    /// The overview and CPU detail share a minute. Only tests shorten it.
+    @Entry var systemRefreshInterval = Duration.seconds(60)
 }
 
 /// The System section's overview (B16, with F7's states): a panel for each metric the Mac can read, in a grid that
@@ -32,7 +35,7 @@ public struct SystemOverviewView: View {
     /// How often the view asks for its words to be worked out again while it is shown: at least once a minute
     /// (M1-13's review of chart history). What a chart says about a source that has stopped, or a break that has
     /// lasted longer, depends on the time as well as on new readings, so it must not wait for a reading.
-    static let refreshInterval = Duration.seconds(60)
+    @Environment(\.systemRefreshInterval) private var refreshInterval
 
     @State private var open: Set<ProcessList.RowID>
 
@@ -111,7 +114,7 @@ public struct SystemOverviewView: View {
         }
         .task(id: onRefresh != nil) {
             guard let onRefresh else { return }
-            await SystemRefresh.every(Self.refreshInterval, perform: onRefresh)
+            await SystemRefresh.every(refreshInterval, perform: onRefresh)
         }
     }
 

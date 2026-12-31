@@ -2,6 +2,11 @@
 
 import SwiftUI
 
+extension EnvironmentValues {
+    /// Only tests shorten the minute between requests for a newer Agents page.
+    @Entry var agentsRefreshInterval = Duration.seconds(60)
+}
+
 /// The Agents section's content (B6, F3; views.md §14.4), in the F3 state `AgentsState` chooses from the page: the
 /// skeleton before the first page, the Unavailable card, "No agents found.", B6's list, or F3's crowded form, with the
 /// Offline banner above the last three while this Mac is offline.
@@ -23,8 +28,7 @@ public struct AgentsSectionView: View {
         var showsAll = false
     }
 
-    /// How often the section asks for a newer page while it is shown: once a minute, as Activity and System do.
-    static let refreshInterval = Duration.seconds(60)
+    @Environment(\.agentsRefreshInterval) private var refreshInterval
 
     private let page: AgentsPage?
     private var session: AgentSessionPage?
@@ -81,7 +85,7 @@ public struct AgentsSectionView: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .task(id: onRefresh != nil) {
             guard let onRefresh else { return }
-            await SystemRefresh.every(Self.refreshInterval, perform: onRefresh)
+            await SystemRefresh.every(refreshInterval, perform: onRefresh)
         }
     }
 }
