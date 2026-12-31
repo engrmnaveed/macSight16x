@@ -60,6 +60,7 @@ final class ScriptedUninstall: UninstallParts {
     /// Where the app is, as the look finds it.
     var place = UninstallApp.moves
     var hasAnotherCopy = false
+    var firstLoginReadingUnknown = false
     /// What of the record is a link. A record behind one is never deleted.
     var link: UninstallRecordLink?
     /// Whether the folder above the record's can be looked into. A record that is out of reach is never deleted.
@@ -158,6 +159,9 @@ final class ScriptedUninstall: UninstallParts {
     func turnOffLoginItem() async -> UninstallLoginItem {
         let wasOn = mac.opensAtLogin
         guard take(.turnOffLoginItem, { $0.opensAtLogin = false }) else { return .stillOn }
+        if firstLoginReadingUnknown {
+            return .wasUnknown
+        }
         return wasOn ? .turnedOff : .wasOff
     }
 

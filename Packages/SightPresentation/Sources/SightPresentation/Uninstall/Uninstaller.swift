@@ -177,7 +177,7 @@ public final class Uninstaller {
         state = .removing
         return switch await parts.turnOffLoginItem() {
         case .turnedOff: .ready(loginItemWasOn: true)
-        case .wasOff: .ready(loginItemWasOn: false)
+        case .wasOff, .wasUnknown: .ready(loginItemWasOn: false)
         case .stillOn: .stopped(.loginItemStillOn)
         }
     }

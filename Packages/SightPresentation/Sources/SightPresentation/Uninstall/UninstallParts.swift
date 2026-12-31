@@ -80,8 +80,8 @@ public protocol UninstallParts: AnyObject {
     ///   Settings reads as off while Sight is still on macOS's list, and would stay there after the uninstall. So this
     ///   calls the service and not the model of the Settings row, which does nothing where the switch is off already.
     /// - Such a one is answered `.wasOff`, so that nothing turns it on again later.
-    /// - The answer is what macOS says of Sight afterwards, and never whether the call threw. `.stillOn` is only for a
-    ///   Sight that would still open at login.
+    /// - The answer is what macOS says afterwards, never whether the call threw. An unfamiliar answer then stops
+    ///   the uninstall as `.stillOn`. An unfamiliar first answer alone gives no reason to turn the item back on.
     func turnOffLoginItem() async -> UninstallLoginItem
 
     /// Puts Sight back among the login items, and says whether it is, by what macOS says afterwards.
@@ -152,7 +152,9 @@ public enum UninstallLoginItem: Sendable, Hashable, CaseIterable {
     case turnedOff
     /// It was not on, or the person had turned it off in System Settings.
     case wasOff
-    /// It is still on.
+    /// It is off now. Its earlier state was unknown, so there is nothing to restore.
+    case wasUnknown
+    /// It is still on, or the new reading is unknown.
     case stillOn
 }
 

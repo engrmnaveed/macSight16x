@@ -42,6 +42,7 @@ struct LoginItemModelTests {
                 askedNothing: onRow, askedOn: onRow, askedOff: notRemoved
             ),
             Rows(status: .off, isInPlaceThatLasts: true, askedNothing: offRow, askedOn: notAdded, askedOff: offRow),
+            Rows(status: .unknown, isInPlaceThatLasts: true, askedNothing: offRow, askedOn: notAdded, askedOff: offRow),
             Rows(
                 status: .offInSystemSettings, isInPlaceThatLasts: true,
                 askedNothing: offThere, askedOn: offThere, askedOff: offThere
@@ -53,6 +54,10 @@ struct LoginItemModelTests {
             ),
             Rows(
                 status: .off, isInPlaceThatLasts: false,
+                askedNothing: moveFirst, askedOn: moveFirst, askedOff: moveFirst
+            ),
+            Rows(
+                status: .unknown, isInPlaceThatLasts: false,
                 askedNothing: moveFirst, askedOn: moveFirst, askedOff: moveFirst
             ),
             Rows(

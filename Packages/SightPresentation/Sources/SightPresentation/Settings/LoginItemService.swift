@@ -8,6 +8,8 @@ public enum LoginItemStatus: Sendable, Hashable, CaseIterable {
     case off
     /// Sight is among them, and off until the person turns it on in System Settings.
     case offInSystemSettings
+    /// macOS gave a status this version of Sight does not know. The Settings switch still shows off.
+    case unknown
 }
 
 /// One look at the login item: what macOS says, and whether Sight runs from a place that lasts.
