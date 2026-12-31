@@ -52,7 +52,8 @@ final class RecordingRig: Sendable {
             location: { [file] in file }, build: "1", home: home, person: 501,
             makeSampler: { [reads, time] in reads.make(at: time) },
             apps: apps, files: { [apps, registry, catalog] in
-                apps.answers.withLock {
+                apps.answers.withLock { $0.asFilesAreRead.take() }?()
+                return apps.answers.withLock {
                     $0.readings += 1
                     return ($0.registry ? registry : [], $0.catalog ? catalog : [])
                 }

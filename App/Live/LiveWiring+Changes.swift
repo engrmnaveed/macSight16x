@@ -58,9 +58,10 @@ extension LiveWiring {
         return named
     }
 
-    /// Invalidate even a completed reading waiting for its next turn. A start with no answer looks at nothing.
+    /// Invalidate even a completed reading waiting for its next turn. A start with no answer looks at nothing, so it
+    /// holds nothing. The next silence after such a start still has to, though the default is not known already.
     private func missedDefault(atStart: Bool) {
-        if !changes.defaultUnknown {
+        if !changes.defaultUnknown || (!atStart && !changes.isOwed) {
             changes.defaultUnknown = true
             if !atStart {
                 _ = changes.oneMore()
