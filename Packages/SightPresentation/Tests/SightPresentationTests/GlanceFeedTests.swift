@@ -78,6 +78,30 @@ struct GlanceFeedTests {
 
     // MARK: - Tiles
 
+    /// The watched CPU reads every second, but its slowest interval is five seconds. Nine seconds still join,
+    /// ten or more do not, even though the sampler reported no gap.
+    @Test func `a quiet stretch breaks the line in both the tile and the dropdown`() async throws {
+        let world = await DropdownFeedTests.world(minute: false)
+        let now = DropdownFeedTests.now
+        await world.feed.open()
+        await world.board.settle()
+        for second in [-30.0, -21, -11, 0] {
+            await world.provider.record(SystemSample.cpu(at: now.addingTimeInterval(second), SystemValues()))
+        }
+        await world.feed.refresh()
+        let tile = try #require(world.feed.model?.tiles.first.map(GlanceTileText.metrics)?.first)
+        await world.feed.show(.cpu)
+        let dropdown = try #require(DropdownFeedTests.cpu(world.feed))
+        for (metric, span) in [(tile, 60.0), (dropdown.user, 3600)] {
+            let window = DateInterval(start: now.addingTimeInterval(-span), end: now)
+            #expect(metric.series.readInterval == 1)
+            #expect(metric.lines(in: window).map(\.count) == [2, 1, 1])
+            let data = try JSONEncoder().encode(metric.series)
+            let decoded = try JSONDecoder().decode(VitalSeries.self, from: data)
+            #expect(decoded.runs(as: .fraction).map(\.count) == [2, 1, 1])
+        }
+    }
+
     @Test func `the tiles are CPU, memory, network and battery, each with its value and trend`() async throws {
         let provider = ScriptedProvider(table: GlanceTable.laptop)
         await Self.calmMinute(provider)
