@@ -25,11 +25,9 @@ import Testing
 /// separated by commas; all but the last by default). The figures in docs/engineering/architecture.md §16.9 come from
 /// here.
 ///
-/// The last load, 8, is an agent's ordinary work and not a flood: `traffic-lab pace`'s, two commands a second, each a
-/// `curl` whose connection a listener of the test's own on 127.0.0.1 holds 180 ms. It takes ten minutes without the
-/// watch and ten with it (`SIGHT_MEASURE_SECONDS`, 600), so it runs only when named, and it alone has bounds, for a
-/// quiet Mac: the watch adds at most 1% of a core over the whole run, 2% in the worst ten seconds and 10% in the worst
-/// second.
+/// Load 8 runs only when named. Each half takes `SIGHT_MEASURE_SECONDS` (default 600, positive) at two commands a
+/// second, each held 180 ms on 127.0.0.1. On a quiet Mac the watch may add 1% of a core overall, 2% in the worst ten
+/// seconds when there are ten, and 10% in the worst second.
 @Suite(.serialized, .tags(.live))
 struct ForkWatchLoadTests {
     /// One load: what the shell runs once told to go, and whether it runs long enough to judge the worst ten seconds.
@@ -98,6 +96,102 @@ struct ForkWatchLoadTests {
         var children = 0
         var firstReadMilliseconds: [Double] = []
         var loadAverage: Double = 0
+        var sent = 0
+        var connected = 0
+        var before = ForkWatchCounts()
+    }
+
+    /// The same number of active seconds is required on each side of the comparison.
+    struct Pace {
+        let seconds: Int
+        let commands: Int
+
+        init?(seconds: Int) {
+            let count = seconds.multipliedReportingOverflow(by: Int(Duration.seconds(1) / apart))
+            guard seconds > 0, !count.overflow else { return nil }
+            self.seconds = seconds
+            commands = count.partialValue
+        }
+
+        func missing(in outcome: Outcome, watched: Bool) -> String? {
+            guard outcome.sent == commands, outcome.connected == commands else {
+                return "Expected \(commands) commands, sent \(outcome.sent), connected \(outcome.connected)."
+            }
+            if watched, outcome.counts.reads <= outcome.before.reads || outcome.counts.rounds <= outcome.before.rounds {
+                return "The watch showed no new round with reads during the commands."
+            }
+            return nil
+        }
+
+        func cost(without: Outcome, with: Outcome) -> Cost? {
+            guard with.perSecond.count >= seconds, without.perSecond.count >= seconds else { return nil }
+            return Cost(difference: (0 ..< seconds).map { with.perSecond[$0] - without.perSecond[$0] })
+        }
+    }
+
+    struct Cost {
+        let difference: [Double]
+
+        var added: Double {
+            difference.reduce(0, +)
+        }
+
+        var worstSecond: Double {
+            difference.max() ?? 0
+        }
+
+        var worstTen: Double? {
+            guard difference.count >= 10 else { return nil }
+            return (10 ... difference.count).map { end in
+                difference[(end - 10) ..< end].reduce(0, +) / 10
+            }.max()
+        }
+
+        var tenSeconds: String {
+            worstTen.map { String(format: "%.2f%%", $0 * 100) } ?? "not judged"
+        }
+    }
+
+    @Test func `paced work needs commands and new reads`() throws {
+        #expect(Pace(seconds: 0) == nil)
+        #expect(Pace(seconds: -1) == nil)
+        let pace = try #require(Pace(seconds: 20))
+        var complete = Outcome(sent: 40, connected: 40)
+        complete.before.reads = 9
+        complete.before.rounds = 1
+        complete.counts.reads = 10
+        complete.counts.rounds = 2
+        #expect(pace.missing(in: complete, watched: true) == nil)
+        for count in [0, 39] {
+            var short = complete
+            short.connected = count
+            #expect(pace.missing(in: short, watched: false) != nil)
+            short.sent = count
+            short.connected = 40
+            #expect(pace.missing(in: short, watched: true) != nil)
+        }
+        complete.counts.reads = complete.before.reads
+        #expect(pace.missing(in: complete, watched: true) != nil)
+        #expect(pace.missing(in: complete, watched: false) == nil)
+    }
+
+    @Test func `paced cost uses matching active seconds`() throws {
+        let pace = try #require(Pace(seconds: 11))
+        var without = Outcome(perSecond: Array(repeating: 0.25, count: 11) + [20])
+        var with = without
+        with.perSecond[10] += 0.5
+        with.perSecond[11] += 10
+        let cost = try #require(pace.cost(without: without, with: with))
+        #expect(cost.added == 0.5)
+        #expect(cost.worstSecond == 0.5)
+        #expect(cost.worstTen == 0.05)
+        without.perSecond = Array(without.perSecond.prefix(9))
+        #expect(pace.cost(without: without, with: with) == nil)
+        #expect(pace.cost(without: with, with: without) == nil)
+        let short = try #require(Pace(seconds: 9))
+        let trial = try #require(short.cost(without: without, with: with))
+        #expect(trial.worstTen == nil)
+        #expect(trial.tenSeconds == "not judged")
     }
 
     @Test(.enabled(if: Measure.asked == "forkwatch-load"), .timeLimit(.minutes(90)))
@@ -107,23 +201,42 @@ struct ForkWatchLoadTests {
         let chosen = ForkWatchMeasureTests.list("SIGHT_MEASURE_LOADS", default: floods)
         for number in chosen where Self.loads.indices.contains(number - 1) {
             let load = Self.loads[number - 1]
+            var pace: Pace?
+            if load.isPaced {
+                pace = Pace(seconds: Measure.setting("SIGHT_MEASURE_SECONDS", default: 600))
+                try #require(pace != nil, "Load 8 needs a positive number of seconds.")
+            }
             for run in 1 ... runs {
-                let without = try await Self.run(load, forkWatch: false)
-                let with = try await Self.run(load, forkWatch: true)
-                Self.report(load, number: number, run: run, without: without, with: with)
+                let without = try await Self.run(load, forkWatch: false, pace: pace)
+                let with = try await Self.run(load, forkWatch: true, pace: pace)
+                try Self.report(number: number, run: run, without: without, with: with, pace: pace)
             }
         }
     }
 
     /// Prints one run of one load, with the fork watch less without it.
-    static func report(_ load: Load, number: Int, run: Int, without: Outcome, with: Outcome) {
-        let added = with.cpu - without.cpu
+    static func report(number: Int, run: Int, without: Outcome, with: Outcome, pace: Pace?) throws {
+        let load = loads[number - 1]
+        let cost: Cost
+        if let pace {
+            if let missing = pace.missing(in: without, watched: false) ?? pace.missing(in: with, watched: true) {
+                Issue.record("\(missing)")
+                return
+            }
+            cost = try #require(
+                pace.cost(without: without, with: with), "Both runs need a sample for every active second."
+            )
+        } else {
+            cost = Cost(difference: zip(with.perSecond, without.perSecond).map(-))
+        }
+        let added = pace == nil ? with.cpu - without.cpu : cost.added
+        let wall = pace.map { Double($0.seconds) } ?? max(with.wall, 0.001)
         let counts = with.counts
         print(String(
             format: "forkwatch-load: %d. %@, run %d | CPU added %.3f s (%.2f%% of a core over %.1f s) | rounds %llu "
                 + "| polls %llu | process reads %d (%d gone) | listings %d | socket reads %d | watch starts %d "
                 + "| children read %llu | children seen %d of the shell's | left to the pass %llu | first read %@",
-            number, load.name, run, added, added / max(with.wall, 0.001) * 100, with.wall, counts.rounds, counts.polls,
+            number, load.name, run, added, added / wall * 100, wall, counts.rounds, counts.polls,
             with.reads.processReads, with.reads.gone, with.reads.listings, with.reads.socketReads,
             with.reads.watchStarts, counts.childrenRead, with.children, counts.childrenLeftToPass,
             ForkWatchMeasureTests.spread(with.firstReadMilliseconds)
@@ -136,56 +249,49 @@ struct ForkWatchLoadTests {
             counts.noticesHeldBack, Measure.milliseconds(counts.noticesHeldBackFor), with.events, with.reads.timings
         ))
         guard load.isEndless else { return }
-        let seconds = min(with.perSecond.count, without.perSecond.count)
-        let difference = (0 ..< seconds).map { with.perSecond[$0] - without.perSecond[$0] }
-        let worstSecond = difference.max() ?? 0
-        let worstTen = (0 ... max(0, seconds - 10)).map { start in
-            difference[start ..< min(seconds, start + 10)].reduce(0, +) / 10
-        }.max() ?? 0
         print(String(
             format: "forkwatch-load: %d, run %d: added in the worst second %.1f%% of a core, in the worst ten seconds "
-                + "%.2f%% (over %d seconds); the load average at the end %.1f without the watch, %.1f with it",
-            number, run, worstSecond * 100, worstTen * 100, seconds, without.loadAverage, with.loadAverage
+                + "%@ (over %d seconds); the load average at the end %.1f without the watch, %.1f with it",
+            number, run, cost.worstSecond * 100, cost.tenSeconds, cost.difference.count,
+            without.loadAverage, with.loadAverage
         ))
         guard load.isPaced else { return }
-        #expect(added / max(with.wall, 0.001) <= 0.01, "the bound, on a quiet Mac: 1% of a core over the whole run")
-        #expect(worstTen <= 0.02, "the bound, on a quiet Mac: 2% of a core in the worst ten seconds")
-        #expect(worstSecond <= 0.1, "the bound, on a quiet Mac: 10% of a core in the worst second")
+        #expect(added / wall <= 0.01, "the bound, on a quiet Mac: 1% of a core over the whole run")
+        if let worstTen = cost.worstTen {
+            #expect(worstTen <= 0.02, "the bound, on a quiet Mac: 2% of a core in the worst ten seconds")
+        }
+        #expect(cost.worstSecond <= 0.1, "the bound, on a quiet Mac: 10% of a core in the worst second")
     }
+}
 
-    /// One run of a load: the provider over the shell, the shell told to go, and the CPU sampled each second until it
-    /// has finished and the last children have been polled.
-    static func run(_ load: Load, forkWatch: Bool) async throws -> Outcome {
+extension ForkWatchLoadTests {
+    /// Runs the load with the provider over the shell and samples CPU each second.
+    static func run(_ load: Load, forkWatch: Bool, pace: Pace?) async throws -> Outcome {
         let shell = try ChildProcess("/bin/sh", ["-c", "read x; " + load.script + "; read y"])
         defer { shell.stop() }
         try await Task.sleep(for: .milliseconds(100))
-        let listener = load.isPaced ? try HoldingListener(hold: hold) : nil
+        let listener = try pace.map { _ in try HoldingListener(hold: hold) }
         defer { listener?.stop() }
-        let commands = listener.map { listener in
-            let count = Int(.seconds(Measure.setting("SIGHT_MEASURE_SECONDS", default: 600)) / apart)
-            return (count: count, url: "http://127.0.0.1:\(listener.port)/")
-        }
+        let commands = listener.map { (count: pace?.commands ?? 0, url: "http://127.0.0.1:\($0.port)/") }
         let tally = ReadTally()
         let collector = Collector(remote: Endpoint(address: .ipv4(127, 0, 0, 1), port: 9))
         let (provider, shellKey) = try await start(
-            shell: shell,
-            forkWatch: forkWatch,
-            tally: tally,
-            collector: collector
+            shell: shell, forkWatch: forkWatch, tally: tally, collector: collector
         )
         tally.reset()
+        var outcome = Outcome()
+        outcome.before = await provider.forkWatchCounts
         let before = Usage.now()
         let started = ContinuousClock.now
         shell.send("go")
         let samples = try await sampleUntilDone(shell, from: before.cpu, started: started, handing: commands)
-        let after = Usage.now()
-        #expect(listener?.accepted == commands?.count, "every command connected")
-        var outcome = Outcome()
-        outcome.loadAverage = ForkWatchLateTests.load
-        outcome.cpu = after.cpu - before.cpu
+        outcome.cpu = Usage.now().cpu - before.cpu
         outcome.wall = (ContinuousClock.now - started).seconds
-        outcome.perSecond = samples
+        outcome.sent = samples.sent
+        outcome.connected = listener?.accepted ?? 0
+        outcome.perSecond = samples.cpu
         outcome.counts = await provider.forkWatchCounts
+        outcome.loadAverage = ForkWatchLateTests.load
         outcome.reads = tally.counts
         outcome.events = tally.events
         let seen = collector.outcome(parent: shellKey)
@@ -199,31 +305,39 @@ struct ForkWatchLoadTests {
     /// The CPU the test process took in each second from `started`, until the shell has had no children for a second
     /// and a half (the last are polled up to a second after they were found), or two minutes have passed.
     ///
-    /// With commands, the shell is handed so many meanwhile, one for each `apart`, and has two minutes more than they
-    /// take. A turn of the loop hands one over up to 50 ms late, so they begin at every moment between two looks.
+    /// The paced load stops sampling at the last active second. The 50 ms loop adds jitter around two starts per
+    /// second. It does not cover every point between looks.
     static func sampleUntilDone(
         _ shell: ChildProcess,
         from cpu: Double,
         started: ContinuousClock.Instant,
         handing commands: (count: Int, url: String)? = nil
-    ) async throws -> [Double] {
+    ) async throws -> (cpu: [Double], sent: Int) {
         var samples: [Double] = []
         var last = cpu
         var nextSample = started + .seconds(1)
         var idleSince: ContinuousClock.Instant?
         var handed = 0
         let count = commands?.count ?? 0
-        while ContinuousClock.now < started + apart * count + .seconds(120) {
-            try await Task.sleep(for: .milliseconds(50))
-            if let commands, handed < count, ContinuousClock.now >= started + apart * handed {
-                shell.send(commands.url)
-                handed += 1
-            }
+        let end = started + (commands == nil ? .seconds(120) : apart * count)
+        while ContinuousClock.now < end {
+            try await Task.sleep(until: min(ContinuousClock.now + .milliseconds(50), nextSample), clock: .continuous)
             if ContinuousClock.now >= nextSample {
+                // A missed sample leaves the run short. Never fill the hole with a second taken back to back.
+                if commands != nil, ContinuousClock.now >= nextSample + .seconds(1) {
+                    break
+                }
                 let now = Usage.now().cpu
                 samples.append(now - last)
                 last = now
                 nextSample += .seconds(1)
+            }
+            if let commands {
+                if handed < count, ContinuousClock.now < end, ContinuousClock.now >= started + apart * handed {
+                    shell.send(commands.url)
+                    handed += 1
+                }
+                continue
             }
             let busy = (try? LiveProcessCalls().childIDs(of: shell.pid).get().isEmpty == false) ?? false
             if busy {
@@ -237,7 +351,7 @@ struct ForkWatchLoadTests {
                 break
             }
         }
-        return samples
+        return (samples, handed)
     }
 
     /// The provider over the test's own processes, the shell its focus and a look every second, once it has looked
