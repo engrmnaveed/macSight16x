@@ -120,8 +120,9 @@ public struct ProgramAnswerStore: PersonsAnswers {
     /// Forgets everything the person said.
     ///
     /// It throws only when nothing was erased. The result says whether the files may still hold a copy: after `failed`
-    /// they may, though the table is empty. The clean-up is then owed until the next write of an answer, this call
-    /// again included, or the next opening; no timer tries it. `notOwed` means there was nothing to erase.
+    /// they may, though the table is empty. The live owner retries the clean-up each minute. The next write of an
+    /// answer (including this call again) and the next opening also try while it is owed. `notOwed` means there was
+    /// nothing to erase.
     @discardableResult
     public func eraseAll() async throws(AnswerRefusal) -> FlowCompaction {
         try await write("erase the answers", Self.erase)
