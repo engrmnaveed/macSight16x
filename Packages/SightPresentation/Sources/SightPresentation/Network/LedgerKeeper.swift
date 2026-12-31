@@ -102,6 +102,7 @@ actor LedgerKeeper: DayKeeping {
     // MARK: - The ledger
 
     func open(_ book: LedgerBook) {
+        browsers = source.browsers.ids
         ledger = DestinationLedger(start: book.start)
     }
 
@@ -122,7 +123,6 @@ actor LedgerKeeper: DayKeeping {
 
     func apply(_ told: DayTelling) {
         sessions = told.sessions
-        browsers.formUnion(source.browsers.ids)
         ledger?.hasUnreadable = told.unreadable > 0
         ledger?.apply(told.hidingPlaces(of: browsers))
     }

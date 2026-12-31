@@ -7,7 +7,12 @@ import Synchronization
 /// even one that will be dropped. A reset also excludes answers still in flight.
 public final class BrowserSessions: Sendable {
     private let state = Mutex((day: 0, ids: Set<SessionID>()))
-    @MainActor private var pages: [ObjectIdentifier: @MainActor () -> Task<Void, Never>?] = [:]
+    private struct Page {
+        weak var owner: AnyObject?
+        let withdraw: @MainActor () -> Task<Void, Never>?
+    }
+
+    @MainActor private var pages: [ObjectIdentifier: Page] = [:]
 
     public init() {}
 
@@ -27,10 +32,11 @@ public final class BrowserSessions: Sendable {
     }
 
     @MainActor
-    public func watch<Page: AnyObject>(
-        _ page: Page, change: @escaping @MainActor (Page) -> Task<Void, Never>
+    public func watch<Owner: AnyObject>(
+        _ owner: Owner, change: @escaping @MainActor (Owner) -> Task<Void, Never>?
     ) {
-        pages[ObjectIdentifier(page)] = { [weak page] in page.map(change) }
+        pages = pages.filter { $0.value.owner != nil }
+        pages[ObjectIdentifier(owner)] = Page(owner: owner) { [weak owner] in owner.flatMap(change) }
     }
 
     public func include(_ sessions: Set<SessionID>, of day: Int? = nil) async {
@@ -48,12 +54,7 @@ public final class BrowserSessions: Sendable {
     /// Drop every published page in the same main-actor turn, then wait for caches to be cleared.
     @MainActor
     private func withdraw() async {
-        var work: [Task<Void, Never>] = []
-        pages = pages.filter { _, change in
-            guard let task = change() else { return false }
-            work.append(task)
-            return true
-        }
+        let work = pages.values.compactMap { $0.withdraw() }
         for task in work {
             await task.value
         }
