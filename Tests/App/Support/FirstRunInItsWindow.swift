@@ -38,7 +38,7 @@ final class FirstRunInItsWindow {
         windows = OpenWindows { _ in }
         loginItem = item
         model = FirstRunModel(
-            mode: .live, isTrueOfLiveMode: true, isInPlaceThatLasts: true, storage: storage, loginItem: row,
+            mode: .live, ready: { true }, isInPlaceThatLasts: true, storage: storage, loginItem: row,
             updates: updates, feed: app.wiring.makeFirstRunFeed(board: app.board) { meter },
             acts: FirstRunModel.Acts(
                 showWindow: { hooks.owner?.make() },

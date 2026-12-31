@@ -24,6 +24,37 @@ struct FirstRunModelTests {
 
     // MARK: The start
 
+    @Test(arguments: [true, false], [true, false])
+    func `a late live start acts only once and only if the window has not closed`(
+        ready: Bool, closed: Bool
+    ) async throws {
+        let (asked, asking) = AsyncStream<Void>.makeStream()
+        let (answers, answer) = AsyncStream<Bool>.makeStream()
+        let stage = Stage {
+            asking.finish()
+            for await value in answers {
+                return value
+            }
+            return false
+        }
+        let model = try #require(stage.model)
+        let start = Task { await model.begin() }
+        for await _ in asked {}
+        #expect(stage.did.isEmpty && stage.mac.reads == 0)
+        if closed {
+            model.windowClosed()
+        }
+        if ready {
+            answer.yield(true)
+        }
+        answer.finish()
+        await start.value
+        await model.begin()
+        #expect(stage.did == (ready && !closed ? [.keep(0), .showWindow] : []))
+        #expect(stage.mac.reads == (ready && !closed ? 1 : 0))
+        #expect(stage.updater.calls.isEmpty)
+    }
+
     @Test func `the first start opens the window on the first screen`() async throws {
         let (stage, model) = try await Self.begun(Stage())
         #expect(stage.did == [.keep(0), .showWindow])

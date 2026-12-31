@@ -56,7 +56,7 @@ final class FirstRunStage {
 
     init(
         on mac: FirstRunMac = FirstRunMac(), _ mode: FirstRunStart.Mode = .live, isTrue: Bool = true,
-        lasts: Bool = true, setup: UpdateSetup = UpdateFixtures.setup()
+        lasts: Bool = true, setup: UpdateSetup = UpdateFixtures.setup(), ready: (@MainActor () async -> Bool)? = nil
     ) {
         let updater = ScriptedUpdater(isAutomatic: mac.isAutomatic)
         let isLive = mode == .live
@@ -69,7 +69,7 @@ final class FirstRunStage {
         )
         loginItem = LoginItemModel(service: isLive ? mac.login : nil)
         model = FirstRunModel(
-            mode: mode, isTrueOfLiveMode: isTrue, isInPlaceThatLasts: lasts, storage: isLive ? mac : nil,
+            mode: mode, ready: ready ?? { isTrue }, isInPlaceThatLasts: lasts, storage: isLive ? mac : nil,
             loginItem: loginItem, updates: updates, feed: feed.feed,
             acts: FirstRunModel.Acts(
                 showWindow: { [unowned self] in did.append(.showWindow) },

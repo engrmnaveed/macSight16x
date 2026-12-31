@@ -49,7 +49,9 @@ public final class FirstRunModel {
     @ObservationIgnored private var lastScreenAt: ContinuousClock.Instant?
 
     @ObservationIgnored private let mode: FirstRunStart.Mode
-    @ObservationIgnored private let isTrueOfLiveMode: Bool
+    @ObservationIgnored private let ready: @MainActor () async -> Bool
+    @ObservationIgnored private var began = false
+    @ObservationIgnored private var closed = false
     @ObservationIgnored private let isInPlaceThatLasts: Bool
     @ObservationIgnored private let storage: (any SettingsStorage)?
     @ObservationIgnored private let loginItem: LoginItemModel
@@ -67,7 +69,7 @@ public final class FirstRunModel {
     ///
     /// - Parameters:
     ///   - mode: What Sight runs on.
-    ///   - isTrueOfLiveMode: Whether live mode does what the screens say. A test gives its own.
+    ///   - ready: Waits for live mode to do what the screens say. Demo mode never asks.
     ///   - isInPlaceThatLasts: Whether Sight runs from a place that lasts.
     ///   - storage: Where it is kept that the first run is done, or `nil` in demo mode, which keeps nothing.
     ///   - loginItem: The row for opening at login, which Settings has too.
@@ -76,12 +78,12 @@ public final class FirstRunModel {
     ///   - acts: What the app does itself.
     ///   - time: The time, for how long the last screen was there.
     public init(
-        mode: FirstRunStart.Mode, isTrueOfLiveMode: Bool = FirstRunModel.isTrueOfLiveMode, isInPlaceThatLasts: Bool,
+        mode: FirstRunStart.Mode, ready: @escaping @MainActor () async -> Bool, isInPlaceThatLasts: Bool,
         storage: (any SettingsStorage)?, loginItem: LoginItemModel, updates: AppUpdates?, feed: FirstRunFeed,
         acts: Acts, time: @escaping @MainActor () -> ContinuousClock.Instant = { .now }
     ) {
         self.mode = mode
-        self.isTrueOfLiveMode = isTrueOfLiveMode
+        self.ready = ready
         self.isInPlaceThatLasts = isInPlaceThatLasts
         self.storage = storage
         self.loginItem = loginItem
@@ -96,8 +98,14 @@ public final class FirstRunModel {
     /// Finds out what is known at this start, and does what follows: opens the window, or tells the updates that the
     /// person was told before. The app calls it once, when everything else stands.
     public func begin() async {
-        let start = await start()
-        guard flow == nil else { return }
+        guard !began, !closed else { return }
+        began = true
+        let isLive = mode == .live
+        if isLive {
+            guard await ready(), !closed, !Task.isCancelled else { return }
+        }
+        let start = await start(isTrueOfLiveMode: isLive)
+        guard !closed, !Task.isCancelled else { return }
         let flow = FirstRunFlow(start)
         self.flow = flow
         page = flow.page
@@ -112,7 +120,7 @@ public final class FirstRunModel {
     ///
     /// Where another look at the login item begins meanwhile, as when Settings opens in the same moment, this one gets
     /// no answer and takes it for off. The first run then opens for someone who need not see it, and no harm is done.
-    private func start() async -> FirstRunStart {
+    private func start(isTrueOfLiveMode: Bool) async -> FirstRunStart {
         let isAsked = mode == .live && isTrueOfLiveMode
         let kept = isAsked ? storage.flatMap(Self.kept) : nil
         let known = { [mode, isTrueOfLiveMode, isInPlaceThatLasts, updates] (opensAtLogin: Bool) in
@@ -153,6 +161,7 @@ public final class FirstRunModel {
     /// The window closed, whatever closed it: "Done", the person in another way, or AppKit as the app quits. It means
     /// nothing by itself, on any screen.
     public func windowClosed() {
+        closed = true
         handle(.closed)
     }
 
