@@ -158,4 +158,17 @@ struct LookLifetimeTests {
         await budget.discardBooks()
         #expect(cleared.value == 1 && budget.measured.source == 0)
     }
+
+    /// A look that fell back to the real clock would make every test of a later one lean on the machine's speed.
+    @Test func `each look that follows keeps the clock of the one before`() {
+        let instant = ContinuousClock.now - .seconds(600)
+        let look = NowLastLook(LookBudget(clock: LookBudget.Clock(now: { instant }, wait: { _ in })))
+        look.showed(connectionsReadThrough: .known(NowSinceLookTests.look), at: AgentsDay.now)
+        look.ended()
+        #expect(look.moment == NowSinceLookTests.look && look.budget.clock.now() == instant)
+        look.begin(keepingLook: true)
+        #expect(look.moment == NowSinceLookTests.look && look.budget.clock.now() == instant)
+        look.forget()
+        #expect(look.moment == nil && look.budget.clock.now() == instant)
+    }
 }
