@@ -7,6 +7,8 @@ import SightUI
 
 /// What the Now page takes of Activity's day at one moment (docs/engineering/views.md §16.5).
 struct NowActivity: Sendable {
+    var validity: ActivityWording.PageValidity?
+    var browsers: Set<SessionID> = []
     /// Why the day cannot be told, as Activity's page says it, or `nil` when it was told. With it nothing else is
     /// known: no line here does not mean that nothing happened.
     let notice: LedgerNotice?

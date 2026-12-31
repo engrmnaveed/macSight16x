@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import Foundation
+import SightCore
 
 /// What a source of a day gives when a page asks it (`DaySource`): a book of the day from its start, or what the book
 /// has gained since the page asked last, and what the page has to know of the day besides.
@@ -26,6 +27,17 @@ public struct DayTelling: Sendable {
 
     /// What the store has of the day's sessions, for who goes on now (`RunningSessions`).
     public let sessions: DaySessions
+
+    /// Removes the place before it can contribute to a group, a first contact or a count.
+    public func hidingPlaces(of browsers: Set<SessionID>) -> [BurstGrouper.Input] {
+        guard !browsers.isEmpty else { return inputs.inputs }
+        return inputs.inputs.map { input in
+            guard case let .connection(record) = input,
+                  let id = record.subject.session, browsers.contains(id) else { return input }
+            let destination: Destination = record.subject.account == .person ? .ofBrowsersSession : .notKept
+            return .connection(ConnectionActivity(hidingPlaceOf: record, as: destination))
+        }
+    }
 
     /// Makes a telling that says of the day's sessions only which of them started in it, as demo mode's does.
     public init(

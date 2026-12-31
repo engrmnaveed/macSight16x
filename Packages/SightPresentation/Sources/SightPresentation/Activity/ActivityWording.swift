@@ -4,6 +4,7 @@ import Foundation
 import SightCore
 import SightExplain
 import SightUI
+import Synchronization
 
 /// Words the lines of the day's timeline, off the main actor (views.md §12.3, §13.5, §13.8). What is kept of the day it
 /// words, and how another book takes its place, is `ActivityWording+Day.swift`'s.
@@ -70,7 +71,23 @@ actor ActivityWording: DayKeeping {
     var day = 0
     var standing: DayStanding?
     var whole: Connections
-    var book: Told?
+    var book: Told? {
+        didSet {
+            if oldValue?.browsers != book?.browsers || oldValue?.start != book?.start {
+                validity.invalidate()
+                validity = PageValidity()
+            }
+        }
+    }
+
+    /// The main actor checks this after wording, including a page reworded from an earlier read.
+    final class PageValidity: Sendable {
+        private let current = Mutex(true)
+        var isCurrent: Bool { current.withLock { $0 } }
+        func invalidate() { current.withLock { $0 = false } }
+    }
+
+    private(set) var validity = PageValidity()
 
     /// The connections since the person last looked at the Now page, while that page is in sight
     /// (`ActivityWording+Now.swift`).
@@ -98,6 +115,7 @@ actor ActivityWording: DayKeeping {
 
     /// One read: the page, and how many bursts and events were worded for it.
     struct Read: Sendable {
+        var validity: PageValidity?
         let page: ActivityPage
         let worded: Int
         let eventsWorded: Int
@@ -205,6 +223,7 @@ actor ActivityWording: DayKeeping {
         )
         let isWatched = standing.existence != nil || !timeline.isEmpty
         return Read(
+            validity: validity,
             page: isWatched ? .timeline(timeline) : ActivityPage(.notVisibleYet),
             worded: worded.count,
             eventsWorded: events.made

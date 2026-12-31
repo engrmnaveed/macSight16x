@@ -8,10 +8,15 @@ import SightCore
 /// It is the rule of the day's list by program (`LedgerDay.browsers`), by the same key, so the two pages say one thing
 /// of a day: a program is a browser once any of its connections is known as a browser's, whatever else was seen of it.
 /// The timeline does not wait for the store to clear what was seen before Sight knew.
-public struct TimelineBrowsers: Sendable {
+public struct TimelineBrowsers: Sendable, Equatable {
     private var programs: Set<LedgerProgram.Key> = []
     /// The sessions that Sight treats as a browser's.
-    private var sessions: Set<SessionID> = []
+    public private(set) var sessions: Set<SessionID> = []
+
+    public mutating func include(_ other: TimelineBrowsers) {
+        programs.formUnion(other.programs)
+        sessions.formUnion(other.sessions)
+    }
 
     /// No browser known yet.
     public init() {}

@@ -1,0 +1,96 @@
+// SPDX-License-Identifier: Apache-2.0
+
+import Foundation
+import SightCore
+import SightDemo
+@testable import SightExplain
+@testable import SightPresentation
+@testable import SightUI
+import Testing
+
+@Suite(.hangCeiling)
+@MainActor
+struct BrowserDayTests {
+    typealias Programs = NetworkProgramsTests
+
+    @Test(arguments: [true, false])
+    func `Network counts only places of other sessions, even after the first telling`(fromStart: Bool) async throws {
+        let agent = try LookedDay.subject("Claude Code", isAgent: true)
+        let session = try #require(agent.session)
+        let other = try Subject(
+            id: agent.id, session: SessionID(rawValue: UUID()), kind: .agent, name: agent.name, basis: agent.basis
+        )
+        let inputs = try [
+            Programs.connection(by: agent),
+            Programs.connection(by: agent, to: Programs.port(80)),
+            Programs.connection(by: agent, to: Programs.address(2), isOpen: true),
+            Programs.connection(by: other, to: Programs.address(2)),
+            Programs.connection(by: other, to: Programs.address(3)),
+        ]
+        let calls = NowSinceLookTests.Asks()
+        let source = DaySource.telling(coverage: .looks) { position, moment in
+            await calls.note(position)
+            let turn = await calls.from.count
+            let browsers: Set<SessionID> = fromStart || turn == 2 ? [session] : []
+            return DayTelling(
+                inputs: LedgerInputs(
+                    of: NetworkDay.book(), after: position, mark: 1,
+                    inputs: (position == nil ? inputs : []) + [.watermark(DemoActivity.watermark(at: moment))], .looks
+                ),
+                begun: [], sessions: DaySessions(browsers: browsers), coverage: .looks, closed: nil, unreadable: 0
+            )
+        }
+        let feed = NetworkDay.feed(of: source)
+        feed.setShown(true)
+        await feed.settle()
+        if !fromStart {
+            let first = try NetworkDay.list(feed.page)
+            #expect(first.headline?.contains("3 different addresses") == true)
+            #expect(try NetworkDay.programs(feed.page).thisMac != nil)
+            feed.refresh()
+            await feed.settle()
+            #expect(await calls.fromStart == [true, false, true])
+        }
+        for _ in 0 ..< 2 {
+            let list = try NetworkDay.list(feed.page)
+            let programs = try NetworkDay.programs(feed.page)
+            #expect(programs.thisMac == nil)
+            #expect(list.headline?.contains("2 different addresses") == true)
+            let row = try #require(programs.rows.first)
+            #expect(programs.rows.count == 1)
+            #expect(Set(row.lines.map(\.text.spoken)) == ["203.0.113.2", "203.0.113.3"])
+            for open in [true, false] {
+                #expect(!NetworkSpoken.program(row, isOpen: open).label.contains("203.0.113.1"))
+            }
+            feed.refresh()
+            await feed.settle()
+        }
+    }
+
+    @Test func `a session learned while Now waits changes both readings, details and speech`() async throws {
+        let agent = try LookedDay.subject("Claude Code", isAgent: true)
+        let session = try #require(agent.session)
+        let gate = Gate()
+        let plain = try ActivityBrowserSessionTests.source(of: agent, saying: [])
+        let hidden = try ActivityBrowserSessionTests.source(of: agent, saying: [session])
+        let source = DaySource.telling { position, moment in
+            try await (position == nil ? plain : hidden).tell(from: position, at: moment)
+        }
+        let since = DaySource.telling { position, moment in
+            await gate.pass()
+            return try await plain.tell(from: position, at: moment)
+        }
+        let feed = NowSinceLookTests.feed(source)
+        let pending = Task {
+            try await NowActivityTests.newest(feed, lastLook: NowSinceLookTests.look, since: since)
+        }
+        await gate.waitForArrivals(1)
+        let current = try await ActivitySampledDayTests.read(feed)
+        await gate.letOneThrough()
+        let now = try await pending.value
+        #expect(current.lines.map(\.spoken) == ["Claude Code was online."])
+        #expect(now.lines?.entries.compactMap(\.line?.spoken) == current.lines.map(\.spoken))
+        let details = try await ActivityBrowserSessionTests.opened(feed, at: .detail)
+        #expect(!ActivityBrowserSessionTests.namesPlace(details))
+    }
+}

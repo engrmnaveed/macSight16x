@@ -49,8 +49,22 @@ extension ActivityWording {
         _ standing: DayStanding, lastLook: Date?, agents: ActorsLedger, since source: DaySource
     ) async throws(DayNotTold) -> NowActivity {
         book?.count(of: agents)
-        guard let book else { throw DayNotTold(notice: .notRead) }
         let moment = standing.moment
+        var after: (Date, Worded)?
+        if let keeper = keeper(of: lastLook, toldBy: source), var browsers = book?.browsers {
+            let day = day
+            var result = try await keeper.lines(at: moment, without: browsers)
+            while true {
+                guard !Task.isCancelled, day == self.day, self.standing?.position.book == standing.position.book,
+                      let current = book?.browsers else { throw DayNotTold(notice: .notRead) }
+                if current == browsers { break }
+                browsers = current
+                result = try await keeper.word(at: moment, without: browsers)
+            }
+            book?.include(result.1)
+            after = (keeper.look, result.0)
+        }
+        guard let book else { throw DayNotTold(notice: .notRead) }
         let words = book.words(at: moment, depth: .glance)
         let events = events(through: moment, depth: .glance, starts: standing.begun, verb: words.verb).lines
         let gaps = gapLines(book.gaps, through: moment, with: words)
@@ -58,13 +72,7 @@ extension ActivityWording {
         let told = Self.newestFirst(worded.lines + events)
         let calendar = context.formatter.calendar
         var (since, count): (NowLines?, Int) = (nil, worded.count)
-        if let keeper = keeper(of: lastLook, toldBy: source) {
-            let (day, look) = (day, keeper.look)
-            let newer = try await keeper.lines(at: moment, without: book.browsers)
-            // While it waited, the day may have begun again, as at an erase: then all of this is of the one before.
-            guard day == self.day, self.standing?.position.book == standing.position.book else {
-                throw DayNotTold(notice: .notRead)
-            }
+        if let (look, newer) = after {
             count += newer.count
             since = NowLines(
                 Self.timeline(
@@ -74,13 +82,16 @@ extension ActivityWording {
                 calendar: calendar
             )
         }
-        return NowActivity(
+        var activity = NowActivity(
             lines: since ?? NowLines(Self.timeline(told, gaps, at: moment), lastLook: nil, calendar: calendar),
             newestNotable: told.first { $0.line.notice != nil }?.line.time,
             looking: book.coverage.looking(source: standing.existence, context: context),
             connectionsReadThrough: words.watermark.observedThrough(.connections),
             worded: count
         )
+        activity.validity = validity
+        activity.browsers = book.browsers.sessions
+        return activity
     }
 
     /// What keeps the lines since a look: the one there is while the look is the same and the page in sight, or a new

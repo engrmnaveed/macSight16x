@@ -12,11 +12,11 @@ extension ConnectionActivity {
 
     /// It copies the parts one by one, and refuses nothing: a connection whose destination is not kept agrees with any
     /// other part.
-    private init(hidingPlaceOf other: ConnectionActivity) {
+    init(hidingPlaceOf other: ConnectionActivity, as destination: Destination = .notKept) {
         id = other.id
         subject = other.subject
         tool = other.tool
-        destination = .notKept
+        self.destination = destination
         remote = .unknown(.notReported)
         direction = other.direction
         bytes = other.bytes

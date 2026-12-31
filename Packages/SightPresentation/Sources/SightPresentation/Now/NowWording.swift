@@ -64,6 +64,16 @@ struct NowWording: Sendable {
         at moment: Date,
         _ given: Given
     ) -> Read {
+        var reading = reading
+        if let browsers = activity?.browsers, !browsers.isEmpty {
+            var ledger = reading.ledger
+            ledger.apply([], treatedAsBrowsers: browsers)
+            reading = AgentsReading(
+                ledger: ledger, connectionsCountedSince: reading.connectionsCountedSince,
+                connections: reading.connections, closed: reading.closed, sessions: reading.goingOn,
+                possibleAgents: reading.possibleAgents, recognizesBots: reading.recognizesBots, notices: reading.notices
+            )
+        }
         let day = ActorsDay(reading, at: moment, identities: given.identities)
         // A line's time is shown against the moment of the page, and one of the day before is none of today's.
         let lines = activity?.lines?.asOf(moment, calendar: source.context.formatter.calendar)

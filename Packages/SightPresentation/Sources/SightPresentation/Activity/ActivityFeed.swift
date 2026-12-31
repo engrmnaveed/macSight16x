@@ -294,6 +294,11 @@ private extension ActivityFeed {
             giveUp(request, "Activity: the source gave what it was not asked for, and the read was dropped")
             return
         }
+        if result.validity?.isCurrent == false {
+            publish(nil)
+            refresh()
+            return
+        }
         hasGivenUp = false
         publish(result.page)
         if reads.takeNewer() {

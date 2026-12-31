@@ -40,6 +40,7 @@ actor LedgerKeeper: DayKeeping {
     var standing: DayStanding?
     private var ledger: DestinationLedger?
     private var sessions: DaySessions?
+    private var browsers: Set<SessionID> = []
     private var agentsInside = AgentsInside.none
 
     /// One page of the day, and what the feed goes by when it publishes it.
@@ -100,16 +101,27 @@ actor LedgerKeeper: DayKeeping {
         ledger = DestinationLedger(start: book.start)
     }
 
+    func needsReplay(_ told: DayTelling) -> Bool {
+        guard !told.sessions.browsers.isSubset(of: browsers) else { return false }
+        // Ended connections are already summed by place. Drop the sums before asking again.
+        let all = browsers.union(told.sessions.browsers)
+        letGo()
+        browsers = all
+        return true
+    }
+
     func apply(_ told: DayTelling) {
         sessions = told.sessions
+        browsers.formUnion(told.sessions.browsers)
         ledger?.hasUnreadable = told.unreadable > 0
-        ledger?.apply(told.inputs.inputs)
+        ledger?.apply(told.hidingPlaces(of: browsers))
     }
 
     /// Lets go of the ledger, the rows and their places. The rows' numbers go on, so none is given twice.
     func letGo() {
         ledger = nil
         sessions = nil
+        browsers = []
         agentsInside = .none
         words.forget()
     }

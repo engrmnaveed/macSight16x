@@ -381,6 +381,10 @@ extension NowFeed: ActorsPage {
 
     /// The numbers of the rows are kept for the next read, and the person has seen as far as this one goes.
     func finished(_ read: NowWording.Read) {
+        guard read.activity?.validity?.isCurrent != false else {
+            reads.dayBeganAgain()
+            return
+        }
         identities = read.identities
         say(read)
         lastLook.showed(connectionsReadThrough: read.shownThrough, at: read.moment)
@@ -388,6 +392,10 @@ extension NowFeed: ActorsPage {
 
     /// It is of a read that was shown already, so it is no look of its own.
     func wordedAgain(_ read: NowWording.Read) {
+        guard read.activity?.validity?.isCurrent != false else {
+            reads.dayBeganAgain()
+            return
+        }
         say(read)
     }
 
