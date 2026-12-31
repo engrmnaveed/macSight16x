@@ -34,10 +34,14 @@ struct FlowStoreFixture: Sendable {
     static func make(
         clock: any Clock<Duration> = ContinuousClock(),
         rebuild: @escaping SightDatabase.Rebuild = SightDatabase.rebuild,
-        room: DiskRoom? = nil
+        room: DiskRoom? = nil,
+        writeLog: FlowWriteLog = FlowWriteLog()
     ) async throws -> FlowStoreFixture {
         let flows = try await FlowsDatabase.make(withGraph: false)
-        let store = FlowStore(database: flows.database, clock: clock, rebuild: rebuild, room: room)
+        let store = FlowStore(
+            database: flows.database, classifier: MadeServices.classifier, clock: clock,
+            rebuild: rebuild, room: room, writeLog: writeLog
+        )
         try await store.scrubFarEnds(of: Made.unrelated)
         return try await FlowStoreFixture(
             flows: flows,

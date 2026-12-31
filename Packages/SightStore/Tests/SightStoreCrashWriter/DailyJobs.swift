@@ -15,9 +15,12 @@ struct DailyJobs {
         )
         try await store.scrubFarEnds(of: .init(
             own: [], defaultBrowser: [], added: [],
-            signaturesOf: .init(bundledBytes: [], accepted: .init(), bundledBrowsers: [
-                .init(teamIdentifier: nil, signingIdentifier: "test.unrelated", programName: "Unrelated"),
-            ])
+            signaturesOf: .init(
+                bundledBytes: [], compiledDigest: StoreDigests.agents, accepted: .init(),
+                bundledBrowsers: [
+                    .init(teamIdentifier: nil, signingIdentifier: "test.unrelated", programName: "Unrelated"),
+                ]
+            )
         ))
     }
 

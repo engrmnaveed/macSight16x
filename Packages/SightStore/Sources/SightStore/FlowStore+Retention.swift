@@ -112,14 +112,15 @@ extension FlowStore {
 
     /// Reads in a snapshot, while the writer is free.
     func look<Value: Sendable>(
-        _ job: StaticString?,
+        _ job: StaticString,
+        recording: Bool = false,
         _ work: @escaping @Sendable (Database) throws -> Value
     ) async throws(FlowSinkError) -> Value {
         guard !database.isClosed else { throw .notOpen }
         do {
             return try await database.pool.read(work)
         } catch {
-            throw Self.sinkError(error, job)
+            throw Self.sinkError(error, job, reporting: recording ? writeLog : nil)
         }
     }
 }

@@ -56,7 +56,7 @@ public struct AgentsAndBrowsers: Sendable {
     /// refreshed copy. A refreshed one comes in only by `use`, so none is ever in use that was not asked about.
     public init(
         bundledBytes: [UInt8],
-        compiledDigest: CompiledDigest = CompiledDigests.agents,
+        compiledDigest: CompiledDigest,
         accepted: AcceptedDataFiles,
         bundledBrowsers: [BrowserSignature]
     ) {
