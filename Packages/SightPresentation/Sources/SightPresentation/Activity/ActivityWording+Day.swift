@@ -22,6 +22,7 @@ extension ActivityWording {
     struct Told {
         /// When the book's day began.
         let start: Date
+        let identity: LedgerBook
 
         /// The gaps of the connection stream.
         private(set) var gaps: [StreamGap] = []
@@ -42,6 +43,7 @@ extension ActivityWording {
         /// Begins a book. `browsers` are those of the book before: its programs are counted from the first again, and
         /// its sessions stay, since no connection of the new one says them, and its source may not either.
         init(_ book: LedgerBook, after browsers: TimelineBrowsers = TimelineBrowsers()) {
+            identity = book
             start = book.start
             ledger = DestinationLedger(start: book.start)
             self.browsers = browsers
@@ -128,19 +130,27 @@ extension ActivityWording {
     func open(_ book: LedgerBook) {
         let forms = self.book?.start == book.start ? forms : ActivityDayForms()
         let next = Told(book, after: self.book?.browsers ?? TimelineBrowsers())
-        letGo()
+        if whole.replay, self.book?.identity == book {
+            // The same day regrouped under a new key does not supersede a pending Now read.
+            whole.letGo()
+        } else {
+            letGo()
+        }
         self.forms = forms
         self.book = next
     }
 
     func withdraw() async {
         let ids = source.browsers.ids
-        if let book, !ids.isSubset(of: book.browsers.sessions) {
-            whole.hide(ids)
-            self.book?.include(TimelineBrowsers(sessions: ids))
-            hourPrograms = [:]
-        }
-        await sinceLook?.withdraw()
+        hide(ids)
+        await sinceLook?.withdraw(ids)
+    }
+
+    private func hide(_ ids: Set<SessionID>) {
+        guard let book, !ids.isSubset(of: book.browsers.sessions) else { return }
+        whole.hide(ids)
+        self.book?.include(TimelineBrowsers(sessions: ids))
+        hourPrograms = [:]
     }
 
     func needsReplay(_: DayTelling) -> Bool {
@@ -149,7 +159,7 @@ extension ActivityWording {
 
     func apply(_ told: DayTelling) {
         let ids = source.browsers.ids
-        book?.include(TimelineBrowsers(sessions: ids))
+        hide(ids)
         whole.apply(told.hidingPlaces(of: ids))
         book?.count(told)
     }

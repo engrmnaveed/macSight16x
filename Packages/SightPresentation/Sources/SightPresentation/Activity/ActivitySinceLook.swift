@@ -78,8 +78,7 @@ actor ActivitySinceLook: DayKeeping {
         self.book = ActivityWording.Told(book)
     }
 
-    func withdraw() {
-        let ids = source.browsers.ids
+    func withdraw(_ ids: Set<SessionID>) {
         if let book, !ids.isSubset(of: book.browsers.sessions) {
             newer.hide(ids)
             self.book?.include(TimelineBrowsers(sessions: ids))
@@ -92,7 +91,7 @@ actor ActivitySinceLook: DayKeeping {
 
     func apply(_ told: DayTelling) {
         let ids = source.browsers.ids
-        book?.include(TimelineBrowsers(sessions: ids))
+        withdraw(ids)
         newer.apply(told.hidingPlaces(of: ids))
         book?.count(told, after: look)
         let gaps = (book?.gaps.capacity ?? 0) * 256

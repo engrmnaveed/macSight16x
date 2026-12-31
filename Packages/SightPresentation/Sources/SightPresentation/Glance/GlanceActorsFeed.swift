@@ -195,7 +195,7 @@ extension GlanceActorsFeed {
             }
             wording?.source.browsers?.watch(self) { feed in
                 feed.reads.dayBeganAgain()
-                return Task {}
+                return nil
             }
             if wording == nil {
                 actors = recording.map { .unavailable($0.line) } ?? Self.notVisible

@@ -160,7 +160,7 @@ public final class AgentsFeed {
             feed.source?.reads.beginAgain()
             feed.publish(nil)
             feed.refresh()
-            return Task {}
+            return nil
         }
     }
 
