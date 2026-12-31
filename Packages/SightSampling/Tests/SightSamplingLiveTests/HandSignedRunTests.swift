@@ -7,7 +7,7 @@ import SightSampling
 @testable import SightSamplingLive
 import Testing
 
-/// When the programs of `HandSignedRunTests` may be started.
+/// When the programs of `HandSignedRunTests` may be started, and those of `SignedByNobodyTests`.
 enum HandSignedRuns {
     /// Whether they were asked for (`SIGHT_START_HAND_SIGNED=1`).
     static var areAskedFor: Bool {
