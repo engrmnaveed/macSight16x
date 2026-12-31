@@ -186,9 +186,12 @@ actor ActivityWording: DayKeeping {
         showing: Int = 1,
         of day: Int = 0,
         recording: RecordingNotice? = nil,
+        reword: Bool = false,
         moved: @Sendable () async -> Void = {}
     ) async -> Read? {
-        guard begin(day), let standing = await catchUp(at: moment, moved: moved), let book else { return nil }
+        guard begin(day) else { return nil }
+        let latest = reword && standing?.isWhole == true ? standing : await catchUp(at: moment, moved: moved)
+        guard let standing = latest, let book else { return nil }
         if let closed = standing.closed {
             let page = ActivityPage(LedgerNotice(closed, formatter: context.formatter))
             return Read(page: page, worded: 0, eventsWorded: 0)
