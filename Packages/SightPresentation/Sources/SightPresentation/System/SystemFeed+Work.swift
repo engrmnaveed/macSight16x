@@ -93,10 +93,26 @@ extension SystemFeed: HourHolder {
     /// Whether each of these sources is watched, and since when there can be readings of it: since it was set to be
     /// watched, or since the hour was erased, if that was later. So a figure of which the erase left nothing is on its
     /// way, as at a first look, and is not given up as one that stopped (`UndocumentedFigure`).
-    func watches(of sources: Set<MetricSourceID>) -> [MetricSourceID: MeterWatch] {
-        Dictionary(uniqueKeysWithValues: sources.map { source in
+    ///
+    /// When the clock goes back past the erase or a watch, count from this round. Keep that start while the
+    /// board gives the same date, or a silent source would be on its way anew at every wakeup.
+    func watches(of sources: Set<MetricSourceID>, at time: Date) -> [MetricSourceID: MeterWatch] {
+        if let erasedAt, erasedAt > time {
+            self.erasedAt = time
+        }
+        return Dictionary(uniqueKeysWithValues: sources.map { source in
             var watch = board.watch(of: [source])
-            watch.since = watch.since.map { max($0, erasedAt ?? $0) }
+            watch.since = watch.since.map { original in
+                var start = original
+                if let adjusted = adjustedWatches[source], adjusted.original == original {
+                    start = adjusted.start
+                }
+                if start > time {
+                    start = time
+                    adjustedWatches[source] = (original, start)
+                }
+                return max(start, erasedAt ?? start)
+            }
             return (source, watch)
         })
     }

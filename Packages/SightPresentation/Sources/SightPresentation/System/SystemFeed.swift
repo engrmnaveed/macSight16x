@@ -44,8 +44,9 @@ public final class SystemFeed {
     @ObservationIgnored var epoch = 0
     /// Whether the hour was erased since the model shown was made: such a model is not kept to show again.
     @ObservationIgnored var isFromBeforeErase = false
-    /// When the hour was last erased: every look begins anew then (`watches(of:)`).
+    /// When the hour was last erased. A look dated after now begins again once (`watches(of:at:)`).
     @ObservationIgnored var erasedAt: Date?
+    @ObservationIgnored var adjustedWatches: [MetricSourceID: (original: Date, start: Date)] = [:]
     @ObservationIgnored private var tasks: [Task<Void, Never>] = []
 
     @ObservationIgnored private var sourceList: Set<MetricSourceID> = []
@@ -347,7 +348,7 @@ extension SystemFeed {
             range: range,
             sources: sourceList,
             capabilities: capabilities,
-            watches: watches(of: page.sources(at: depth)),
+            watches: watches(of: page.sources(at: depth), at: time),
             lists: lists?.shown(at: time),
             showsPartPower: page.showsPartPower(at: depth)
         )
