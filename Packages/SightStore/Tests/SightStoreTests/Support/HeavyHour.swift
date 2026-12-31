@@ -46,12 +46,10 @@ struct HeavyHour {
 
     init(count: Int) {
         let programs = Self.programs()
-        self.programs = programs
         let looks = (0 ... 3600).filter { second in
             (Self.watched.contains(second) || second.isMultiple(of: 5))
                 && !Self.breaks.contains { $0.span.lowerBound < second && second < $0.span.upperBound }
         }
-        self.looks = looks
         var lives: [Life] = []
         var events: [Int: [ConnectionEvent]] = [:]
         func add(_ index: Int, _ start: Int, _ last: Int, _ end: Int, exact: Bool = false, inGap: Bool = false) {
@@ -97,8 +95,8 @@ struct HeavyHour {
                 : programs.indices.randomElement(using: &random)!
             add(index, looks[start], looks[end - 1], looks[end], exact: random.next().isMultiple(of: 10))
         }
-        self.lives = lives
-        self.events = events
+        (self.programs, self.looks) = (programs, looks)
+        (self.lives, self.events) = (lives, events)
     }
 
     /// Forty independent programs and sixty sessions of three agents. Many sessions run the same tools.

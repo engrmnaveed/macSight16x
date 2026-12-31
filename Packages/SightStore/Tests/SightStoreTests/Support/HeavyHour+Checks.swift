@@ -28,7 +28,8 @@ extension HeavyHour {
         try #require(sessions.unreadable == 0 && !sessions.isCut && sessions.sessions.count == 60)
         let roots = Dictionary(uniqueKeysWithValues: sessions.sessions.map { ($0.id, $0.session.root) })
         for life in lives {
-            let row = try #require(rows.removeValue(forKey: life.first.id))
+            let stored = rows.removeValue(forKey: life.first.id)
+            let row = try #require(stored)
             try #require(life.matches(row), "connection \(life.first.id)")
             try #require(row.sessionID.flatMap { roots[$0] } == life.program.made.session)
         }
@@ -46,7 +47,9 @@ extension HeavyHour {
         for pause in breaks {
             for source in sources {
                 let resync = pause.reason == .subscriberFellBehind
-                if resync, source.provider != .sampling { continue }
+                if resync, source.provider != .sampling {
+                    continue
+                }
                 let streams: [FlowStream] = source.provider == .sampling && !resync
                     ? [.connections, .processes] : [.connections]
                 for stream in streams {
@@ -65,7 +68,9 @@ extension HeavyHour {
             let gaps = seen.gaps.filter { $0.source == source.provider && $0.stream == .connections }
             for second in 0 ..< 3600 {
                 let time = Made.time(Double(second))
-                if gaps.contains(where: { $0.from <= time && time < $0.to }) { continue }
+                if gaps.contains(where: { $0.from <= time && time < $0.to }) {
+                    continue
+                }
                 let run = try #require(runs.first { $0.run.started <= time && time < $0.progress.readThrough })
                 let minute = Made.minute + Int64(second / 60 * 60)
                 let reading = try #require(seen.coverage.first { $0.run == run.id && $0.minute == minute })
@@ -121,14 +126,16 @@ extension HeavyHour {
                 start: minute.minute, source: minute.source, actor: minute.actorID,
                 session: minute.sessionID, place: .known(place)
             )
-            try #require(totals.removeValue(forKey: key) == minute.tally)
+            let tally = totals.removeValue(forKey: key)
+            try #require(tally == minute.tally)
         }
         for hour in hours.entries {
             let key = try Group(
                 start: hour.hour, source: hour.source, actor: hour.actorID,
                 session: hour.sessionID, place: #require(PlainRollUps.Place(hour.destinations))
             )
-            try #require(hour.serviceKey == nil && totals.removeValue(forKey: key) == hour.tally)
+            let tally = totals.removeValue(forKey: key)
+            try #require(hour.serviceKey == nil && tally == hour.tally)
         }
         #expect(totals.isEmpty)
     }
@@ -144,7 +151,8 @@ extension HeavyHour {
         #expect(told.sessions.browsers.count == 2)
         var left = Dictionary(uniqueKeysWithValues: rows.map { ($0.facts.connection, $0) })
         for record in page.connections where record.end != nil {
-            let row = try #require(left.removeValue(forKey: record.id))
+            let stored = left.removeValue(forKey: record.id)
+            let row = try #require(stored)
             try #require(record.subject.id == row.actorID && record.subject.session == row.sessionID)
             try #require(record.bytes == row.facts.bytes.observed && record.end?.time == row.facts.end?.time)
             try #require(record.remote == (row.facts.remote.observed ?? .unknown(.notReported)))
