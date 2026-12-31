@@ -137,7 +137,8 @@ struct SystemTableView: View {
     // MARK: Rows
 
     private func appRow(_ row: SystemTableModel.Row, index: Int) -> some View {
-        HStack(spacing: SystemLayout.columnGap) {
+        let toggle = toggle(row)
+        return HStack(spacing: SystemLayout.columnGap) {
             // The name and figures are one element for VoiceOver; the chevron is a button of its own.
             HStack(spacing: SystemLayout.columnGap) {
                 HStack(spacing: SightSpacing.space2) {
@@ -168,10 +169,11 @@ struct SystemTableView: View {
             }
             .accessibilityElement(children: .ignore)
             .spoken(row.spoken)
-            chevron(row)
+            chevron(row, press: toggle)
         }
         .padding(.horizontal, SystemLayout.panelPaddingAcross)
         .frame(minHeight: SystemLayout.rowHeight)
+        .rowClick("table.row.\(index)", shape: .band, press: toggle)
         .topHairline()
         .frameProbe("table.row.\(index)")
     }
@@ -181,18 +183,24 @@ struct SystemTableView: View {
             .frame(width: width, alignment: .trailing)
     }
 
+    /// The row and its chevron share one action, or neither acts.
+    private func toggle(_ row: SystemTableModel.Row) -> (@MainActor () -> Void)? {
+        guard row.canOpen else { return nil }
+        return {
+            if open.contains(row.id) {
+                open.remove(row.id)
+            } else {
+                open.insert(row.id)
+            }
+        }
+    }
+
     /// The chevron that opens or closes an app's row, or its empty column for a row with nothing to open.
     @ViewBuilder
-    private func chevron(_ row: SystemTableModel.Row) -> some View {
-        if row.canOpen {
+    private func chevron(_ row: SystemTableModel.Row, press: (@MainActor () -> Void)?) -> some View {
+        if let press {
             let isOpen = open.contains(row.id)
-            Button {
-                if isOpen {
-                    open.remove(row.id)
-                } else {
-                    open.insert(row.id)
-                }
-            } label: {
+            Button(action: press) {
                 Image(systemName: isOpen ? "chevron.up" : "chevron.down")
                     .font(TypeStyle.caption.font)
             }
