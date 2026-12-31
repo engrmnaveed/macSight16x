@@ -35,8 +35,24 @@ struct ActorsKeeperErasedTests {
         #expect(await Self.holdsNothing(kept.keeper))
     }
 
-    /// The store gives what it had before the erase to a read that was out then. It is let go of, and the day is asked
-    /// for again.
+    @Test func `a queued session read loses its turn when the day changes`() async throws {
+        let kept = try KeptDay([5])
+        await kept.engine.hold()
+        async let first = kept.reader.reading(at: Clock.at(100))
+        try await StoredDaysTests.eventually { await kept.engine.waiting == 1 }
+        async let waiting = kept.reader.reading(of: KeptDay.id(5), at: Clock.at(100))
+        try await StoredDaysTests.eventually { await kept.keeper.turns.waitingCount == 1 }
+        await kept.reader.dayBeganAgain()
+        #expect(await kept.keeper.turns.waitingCount == 0)
+        let session = await waiting
+        #expect(session == nil)
+        await kept.engine.release()
+        let list = await first
+        #expect(list == nil)
+        #expect(await Self.holdsNothing(kept.keeper))
+    }
+
+    /// Only a new ask may get the day after the erase.
     @Test func `a read that is out at an erase gives nothing and the next gives the new day`() async throws {
         let kept = try KeptDay([5])
         await kept.store.hold()
@@ -47,7 +63,8 @@ struct ActorsKeeperErasedTests {
         await kept.reader.dayBeganAgain()
         #expect(await Self.holdsNothing(kept.keeper))
         await kept.store.release()
-        #expect(await reading == nil)
+        let late = await reading
+        #expect(late == nil)
         #expect(await Self.holdsNothing(kept.keeper))
         let read = try await kept.reader.read(at: 210)
         #expect(read.ledger.dayStart == Clock.at(101) && read.listed == [KeptDay.id(6)])
@@ -66,7 +83,8 @@ struct ActorsKeeperErasedTests {
         #expect(await Self.holdsNothing(kept.keeper))
         try await kept.engine.say(KeptDay.word([6], through: 201))
         await kept.engine.release()
-        #expect(await reading == nil)
+        let late = await reading
+        #expect(late == nil)
         let read = try await kept.reader.read(at: 210)
         #expect(read.ledger.dayStart == Clock.at(101) && read.listed == [KeptDay.id(6)])
         #expect(read.facts(at: 210).actors.count == 2)
@@ -95,7 +113,8 @@ struct ActorsKeeperErasedTests {
         try await kept.store.set(Self.erased())
         await kept.reader.dayBeganAgain()
         await kept.store.release()
-        #expect(await reading == nil)
+        let late = await reading
+        #expect(late == nil)
         let read = try await kept.reader.read(at: 100)
         #expect(read.ledger.dayStart == Clock.at(101))
         #expect(read.facts(at: 100).actors.allSatisfy { $0.latestActivity >= Clock.at(101) })

@@ -74,6 +74,24 @@ struct StoredDaysClosedTests {
         #expect(Set(page.records.map(\.id)) == Set([1, 2].map(MadeDay.id)))
     }
 
+    @Test(arguments: [FlowReadError.readFailed, .unavailable])
+    func `a frame failure during clearing cannot revive the old addresses`(_ error: FlowReadError) async throws {
+        let store = try DayStore(Self.made().day)
+        var page = DayPage(over: store)
+        try await page.read(at: 100)
+        let before = page.position
+        #expect(!page.records.isEmpty)
+        await store.close(.clearing(.underWay))
+        await store.failFrame(error)
+        let next = try await page.read(at: 160)
+        #expect(next.closed == .notReadable && next.inputs.follows == nil)
+        #expect(page.records.isEmpty && page.books == 2)
+        #expect(await page.days.room.isEmpty)
+        let later = try await page.days.tell(from: before, at: Clock.at(220))
+        #expect(later.inputs.follows == nil && later.closed == .notReadable)
+        #expect(await page.days.retainedBytes == 0)
+    }
+
     /// A read that fails once takes nothing from the page.
     @Test(arguments: [FlowReadError.readFailed, .unavailable])
     func `a store that cannot be read leaves the page what it has`(_ error: FlowReadError) async throws {
