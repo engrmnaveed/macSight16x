@@ -83,8 +83,13 @@ actor ActivityWording: DayKeeping {
     /// The main actor checks this after wording, including a page reworded from an earlier read.
     final class PageValidity: Sendable {
         private let current = Mutex(true)
-        var isCurrent: Bool { current.withLock { $0 } }
-        func invalidate() { current.withLock { $0 = false } }
+        var isCurrent: Bool {
+            current.withLock { $0 }
+        }
+
+        func invalidate() {
+            current.withLock { $0 = false }
+        }
     }
 
     private(set) var validity = PageValidity()
@@ -180,6 +185,7 @@ actor ActivityWording: DayKeeping {
         isOffline: Bool = false,
         showing: Int = 1,
         of day: Int = 0,
+        recording: RecordingNotice? = nil,
         moved: @Sendable () async -> Void = {}
     ) async -> Read? {
         guard begin(day), let standing = await catchUp(at: moment, moved: moved), let book else { return nil }
@@ -187,13 +193,14 @@ actor ActivityWording: DayKeeping {
             let page = ActivityPage(LedgerNotice(closed, formatter: context.formatter))
             return Read(page: page, worded: 0, eventsWorded: 0)
         }
-        return read(standing, of: book, depth: depth, isOffline: isOffline, showing: showing)
+        return read(standing, of: book, depth: depth, showing: showing, status: (isOffline, recording))
     }
 
     /// The timeline of the book held, or that nothing was watching the day, where it has no line and no source.
     private func read(
-        _ standing: DayStanding, of book: Told, depth: Depth, isOffline: Bool, showing: Int
+        _ standing: DayStanding, of book: Told, depth: Depth, showing: Int, status: (Bool, RecordingNotice?)
     ) -> Read {
+        let (isOffline, recording) = status
         let moment = standing.moment
         let bursts = book.browsers.withoutPlaces(whole.bursts)
         let words = book.words(at: moment, depth: depth)
@@ -214,10 +221,10 @@ actor ActivityWording: DayKeeping {
             now: moment,
             depth: depth,
             gaps: gapLines(book.gaps, through: moment, with: words),
-            nothing: summary.nothing?.text,
-            notes: summary.notes.map(\.text),
+            nothing: recording == nil ? summary.nothing?.text : nil,
+            notes: [recording?.line].compactMap(\.self) + summary.notes.map(\.text),
             covers: depth == .glance && standing.isOwnProcessesOnly ? .yourProcesses : nil,
-            mayHaveMissed: !summary.isWhole,
+            mayHaveMissed: recording != nil || !summary.isWhole,
             isOffline: isOffline,
             programs: depth == .glance ? programs(of: told, at: moment) : [:],
             forms: depth == .glance ? forms : ActivityDayForms()

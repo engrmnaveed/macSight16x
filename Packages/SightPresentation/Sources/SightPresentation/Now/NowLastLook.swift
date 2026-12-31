@@ -54,7 +54,9 @@ public final class NowLastLook {
     /// The page went out of sight, or its window closed.
     public func forget() {
         seen = nil
-        if !stays { moment = nil }
+        if !stays {
+            moment = nil
+        }
         budget = LookBudget()
     }
 

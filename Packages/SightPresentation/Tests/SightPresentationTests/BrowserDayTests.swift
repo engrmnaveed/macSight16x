@@ -14,7 +14,7 @@ struct BrowserDayTests {
     typealias Programs = NetworkProgramsTests
 
     @Test(arguments: [true, false])
-    func `Network counts only places of other sessions, even after the first telling`(fromStart: Bool) async throws {
+    func `only places of other sessions count on Network, even after the first telling`(fromStart: Bool) async throws {
         let agent = try LookedDay.subject("Claude Code", isAgent: true)
         let session = try #require(agent.session)
         let other = try Subject(

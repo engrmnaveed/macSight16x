@@ -116,7 +116,7 @@ public struct DestinationLedger: Sendable {
 
     /// The day at a moment, as the inputs so far give it. The moment is the one the reader asks of, by its own clock:
     /// where the inputs say that the connections were read less far, the day is not whole (`LedgerCoverage.isBehind`).
-    public func day(at moment: Date) -> LedgerDay {
+    public func day(at moment: Date, recordingHeld: Bool = false) -> LedgerDay {
         var places = ended
         var tally = coverage
         let openNow = openNow
@@ -129,7 +129,8 @@ public struct DestinationLedger: Sendable {
             )
             tally.count(connection)
         }
-        let coverage = coverage(tally, at: moment)
+        var coverage = coverage(tally, at: moment)
+        coverage.recordingHeld = recordingHeld
         // One rule for every total of the ledger: what may have been missed may have gone to any place.
         let allLeast = coverage.mayHaveMissed
         let entries = places.listed.compactMap { place, tally in

@@ -59,10 +59,14 @@ struct AgentsPageMaker {
     let now: Date
     let isOffline: Bool
     let context: SentenceContext
+    var warning: String?
 
     /// The page: the crowded form past `AgentsPage.crowdedAbove` agents and bots, the list for fewer, and with none
     /// the words for that.
     func page() -> AgentsPage {
+        if let warning, rows.isEmpty {
+            return .unavailable(AgentsUnavailable(title: warning))
+        }
         guard !rows.isEmpty || !possible.isEmpty else { return nothingListed() }
         return AgentsPage.isCrowded(rowCount: rows.count) ? .crowd(crowd()) : .list(list())
     }
@@ -75,14 +79,14 @@ struct AgentsPageMaker {
         let status = Sentence.agentsStatus(rows.map(\.run.run), context: context)
             ?? Sentence.possibleAgentsStatus(possible.count, context: context)
         return AgentsList(
-            status: status?.text ?? "",
+            status: warning == nil ? status?.text ?? "" : "",
             agents: agents.map(row),
             possibleAgents: possible.map(row),
             bots: bots.map(row),
             marked: markedApps(),
             others: others(),
-            footnote: closingLine()?.text,
-            notice: Sentence.agentsNotices(noticesUnderRows, lacks: lacks)?.text,
+            footnote: warning == nil ? closingLine()?.text : nil,
+            notice: warning ?? Sentence.agentsNotices(noticesUnderRows, lacks: lacks)?.text,
             rest: rest(agents: agents, bots: bots)?.text,
             isOffline: isOffline
         )
@@ -121,9 +125,10 @@ struct AgentsPageMaker {
             crowdGroup(group.title, rows.filter { $0.run.group == group }.map(row))
         }
         return AgentsCrowd(
-            count: Sentence.agentsMatched(rows.count, of: rows.count, context: context)?.text ?? "",
+            count: warning == nil
+                ? Sentence.agentsMatched(rows.count, of: rows.count, context: context)?.text ?? "" : "",
             groups: groups + [crowdGroup(.possibleAgentsTitle, possible.map(row))],
-            notice: Sentence.agentsNotices(
+            notice: warning ?? Sentence.agentsNotices(
                 noticesUnderRows,
                 lacks: lacks,
                 recognizesBots: recognizesBots || notices.contains(.registryRefused)
@@ -135,7 +140,8 @@ struct AgentsPageMaker {
     private func crowdGroup(_ title: Sentence, _ rows: [AgentRow]) -> AgentsCrowd.Group {
         AgentsCrowd.Group(
             title: title.text,
-            count: Sentence.agentsShown(rows.count, of: rows.count, context: context)?.text ?? "",
+            count: warning == nil
+                ? Sentence.agentsShown(rows.count, of: rows.count, context: context)?.text ?? "" : "",
             rows: rows
         )
     }

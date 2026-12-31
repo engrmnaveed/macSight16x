@@ -12,6 +12,7 @@ import SightUI
 struct GlanceActorsWording: Sendable {
     let source: AgentsSource
     let context: SentenceContext
+    var recording: RecordingNotice?
 
     /// The places of a row, which are read only for the row that is open.
     struct Opened: Sendable, Equatable {
@@ -57,10 +58,11 @@ struct GlanceActorsWording: Sendable {
         opening row: AgentRow.Identity?,
         identities: AgentsIdentities
     ) async -> Read {
+        let reading = recording == nil ? reading : reading.runsOnly
         let day = ActorsDay(reading, at: moment, identities: identities)
         let actors = actors(day, isOffline: isOffline)
         var opened: Opened?
-        if let row, case let .listed(list) = actors, list.rows.contains(where: { $0.id == row }),
+        if recording == nil, let row, case let .listed(list) = actors, list.rows.contains(where: { $0.id == row }),
            let run = day.run(row)
         {
             opened = Opened(row: row, places: places(of: run, in: reading, at: moment))
@@ -70,7 +72,7 @@ struct GlanceActorsWording: Sendable {
 
     /// What stands under the strip.
     private func actors(_ day: ActorsDay, isOffline: Bool) -> GlanceActors {
-        if let notice = day.notice {
+        if recording == nil, let notice = day.notice {
             return .unavailable(notice.text.text)
         }
         let runs = day.rows(in: .glance, isOffline: isOffline, context: context)
@@ -78,6 +80,12 @@ struct GlanceActorsWording: Sendable {
             day.number(of: row.listed).map { GlanceActorRow(row, id: $0) }
         }
         let line = day.line(listsRows: !rows.isEmpty, context)
+        if let recording {
+            return .listed(GlanceActorList(
+                heading: Self.heading(of: day.listed), rows: rows,
+                notice: recording.underRows(day.goingOn, context.formatter)
+            ))
+        }
         if day.hasNothingYet, line == nil {
             return .empty(GlanceNotice.nothingYet.text.text)
         }

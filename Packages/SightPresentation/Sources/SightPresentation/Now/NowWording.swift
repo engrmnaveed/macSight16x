@@ -12,6 +12,7 @@ import SightUI
 /// so the rows, the lines, the status and the line under them are of one moment.
 struct NowWording: Sendable {
     let source: NowFeed.Source
+    var recording: RecordingNotice?
 
     /// One read, and what the feed keeps of it once it is published.
     struct Read: Sendable {
@@ -47,6 +48,9 @@ struct NowWording: Sendable {
     func read(at moment: Date, _ given: Given) async -> Read? {
         // The agents first: a line has no place of a session that their day treats as a browser's.
         guard let day = await source.agents.reading(moment) else { return nil }
+        if recording != nil {
+            return words(of: day.runsOnly, nil, at: moment, given)
+        }
         let activity = await source.activity.newestLines(
             through: moment, lastLook: given.lastLook, agents: day.ledger, since: source.sinceLook,
             budget: given.budget
@@ -86,7 +90,7 @@ struct NowWording: Sendable {
         return Read(
             content: untold.map { .unavailable($0.inOneLine) }
                 ?? content(day, lines: lines, looking: activity?.looking, isOffline: given.isOffline),
-            header: untold == nil ? day.header : nil,
+            header: untold == nil && recording == nil ? day.header : nil,
             newestNotable: activity?.newestNotable,
             identities: day.identities,
             shownThrough: day.notice == nil ? through : .unknown(.notReported),
@@ -102,7 +106,7 @@ struct NowWording: Sendable {
         looking: Sentence?,
         isOffline: Bool
     ) -> NowPage.Content {
-        if let notice = day.notice {
+        if recording == nil, let notice = day.notice {
             return .unavailable(notice.text.text)
         }
         let runs = day.rows(in: .window, isOffline: isOffline, context: source.context)
@@ -110,6 +114,12 @@ struct NowWording: Sendable {
             day.number(of: row.listed).map { NowActorRow(row, id: $0) }
         }
         let line = day.line(listsRows: !rows.isEmpty, source.context)
+        if let recording {
+            return .listed(NowDay(
+                actors: NowActorList(heading: Self.heading(of: day.listed), rows: rows, more: nil),
+                lines: nil, notice: recording.underRows(day.goingOn, source.context.formatter)
+            ))
+        }
         // A session that began and ended with nothing online has a line, and then something did happen.
         if day.hasNothingYet, line == nil, lines == nil {
             return .empty(GlanceNotice.nothingYet.text.text)

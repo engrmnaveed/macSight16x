@@ -29,7 +29,7 @@ import SightVitals
 @Observable
 public final class NowFeed {
     /// What a read of the day told, or what stands in its place.
-    private struct Told {
+    struct Told {
         var header: GlanceActorsHeader?
         var newestNotable: Date?
         var content: NowPage.Content
@@ -44,20 +44,21 @@ public final class NowFeed {
 
     /// Where the day is read from, or `nil` in a build that reads no connections. It is asked for once, when Now first
     /// shows or something first waits for the person, so that nothing is made of a day nobody looks at.
-    @ObservationIgnored private var source: (@MainActor () -> Source?)?
-    @ObservationIgnored private var wording: NowWording?
+    @ObservationIgnored private(set) var source: (@MainActor () -> Source?)?
+    @ObservationIgnored private(set) var wording: NowWording?
+    @ObservationIgnored private(set) var recording: RecordingNotice?
     /// When the person last looked. The tests of the app ask that the feed of every window has the run's one.
     @ObservationIgnored let lastLook: NowLastLook
     @ObservationIgnored private let provider: any VitalsProvider
-    @ObservationIgnored private let now: @Sendable () -> Date
+    @ObservationIgnored let now: @Sendable () -> Date
     @ObservationIgnored private let claimOnBoard: @MainActor (AttentionBoard.Claim) -> Void
     @ObservationIgnored private let waitForTurn: @Sendable () async -> Void
 
     /// The heading of the kind of day that was read last, which the rows that load have too.
-    @ObservationIgnored private var heading: NowActorsHeading
-    @ObservationIgnored private var told: Told
+    @ObservationIgnored private(set) var heading: NowActorsHeading
+    @ObservationIgnored var told: Told
     /// The numbers of the rows of the read published last.
-    @ObservationIgnored private var identities = AgentsIdentities()
+    @ObservationIgnored var identities = AgentsIdentities()
 
     /// The moment of the vitals published last, and the network path as they had it.
     @ObservationIgnored private var vitalsMoment: Date
@@ -78,7 +79,7 @@ public final class NowFeed {
     @ObservationIgnored private var generation = 0
 
     /// The last time that what was grouped for the lines since the look was let go of. Tests wait for it.
-    @ObservationIgnored private(set) var lettingGo: Task<Void, Never>?
+    @ObservationIgnored var lettingGo: Task<Void, Never>?
 
     /// How many pages were published, and how many times the vitals were read: for tests and measurement.
     @ObservationIgnored private(set) var published = 0
@@ -155,7 +156,6 @@ public final class NowFeed {
         page.status != nil
     }
 }
-
 // MARK: - What the window tells it
 
 public extension NowFeed {
@@ -197,9 +197,17 @@ public extension NowFeed {
 
     func stopDay() {
         close()
+        recording = nil
         dayBeganAgain()
         source = nil
         wording = nil
+    }
+
+    func recordingChanged(_ notice: RecordingNotice?) {
+        guard notice != recording else { return }
+        recording = notice
+        wording?.recording = notice
+        reads.dayBeganAgain()
     }
 }
 
@@ -253,9 +261,9 @@ extension NowFeed {
     private func askForSource() {
         guard let source else { return }
         self.source = nil
-        wording = source().map { NowWording(source: $0) }
+        wording = source().map { NowWording(source: $0, recording: recording) }
         if wording == nil {
-            told = Told(content: Self.notVisible)
+            told = Told(content: recording.map { .unavailable($0.line) } ?? Self.notVisible)
         }
         say()
     }
@@ -289,7 +297,7 @@ extension NowFeed {
         say()
     }
 
-    private var isOffline: Bool {
+    var isOffline: Bool {
         connectivity == .notConnected
     }
 
@@ -327,12 +335,15 @@ extension NowFeed: HourHolder {
 
 extension NowFeed {
     /// What stands in the place of the agents and the lines where no connection is read.
-    private static let notVisible = NowPage.Content.unavailable(GlanceNotice.notVisibleYet.text.text)
+    static let notVisible = NowPage.Content.unavailable(GlanceNotice.notVisibleYet.text.text)
 
     /// The page by the last read, the network path as the vitals had it last and what waits for the person now. Out of
     /// sight it goes by neither of the first two once they are a minute old.
     private var made: NowPage {
         let told = isAway && reads.isOld ? Told(content: .loading(heading)) : told
+        if let recording, case .loading = told.content {
+            return NowPage(status: nil, content: .unavailable(recording.line))
+        }
         let isLoading = told.content == .loading(heading)
         // The words for what waits are made with the source's context, so with none there are none.
         guard !isLoading || (holds != nil && wording != nil) else { return NowPage(status: nil, content: told.content) }
@@ -351,7 +362,7 @@ extension NowFeed {
     }
 
     /// Publishes the page where it changed.
-    private func say() {
+    func say() {
         let next = made
         guard next != lastPage else { return }
         lastPage = next
@@ -359,77 +370,11 @@ extension NowFeed {
     }
 
     /// Shows the words of a read in one turn.
-    private func say(_ read: NowWording.Read) {
+    func say(_ read: NowWording.Read) {
         told = Told(header: read.header, newestNotable: read.newestNotable, content: read.content)
         if case let .listed(day) = read.content {
             heading = day.actors.heading.ofNow
         }
-        say()
-    }
-}
-
-// MARK: - Its reads
-
-extension NowFeed: ActorsPage {
-    func work(at moment: Date) -> (@Sendable () async -> NowWording.Read?)? {
-        guard let wording else { return nil }
-        let given = given
-        return { await wording.read(at: moment, given) }
-    }
-
-    func work(again read: NowWording.Read, at moment: Date) -> (@Sendable () async -> NowWording.Read)? {
-        guard let wording else { return nil }
-        let given = given
-        return { await wording.words(again: read, at: moment, given) }
-    }
-
-    private var given: NowWording.Given {
-        NowWording.Given(
-            isOffline: isOffline, identities: identities, lastLook: lastLook.moment, budget: lastLook.budget
-        )
-    }
-
-    func load() {
-        guard wording != nil else { return }
-        told = Told(content: .loading(heading))
-        say()
-    }
-
-    /// The numbers of the rows are kept for the next read, and the person has seen as far as this one goes.
-    func finished(_ read: NowWording.Read) {
-        guard read.activity?.validity?.isCurrent != false else {
-            reads.dayBeganAgain()
-            return
-        }
-        identities = read.identities
-        say(read)
-        lastLook.showed(connectionsReadThrough: read.shownThrough, at: read.moment)
-    }
-
-    /// It is of a read that was shown already, so it is no look of its own.
-    func wordedAgain(_ read: NowWording.Read) {
-        guard read.activity?.validity?.isCurrent != false else {
-            reads.dayBeganAgain()
-            return
-        }
-        say(read)
-    }
-
-    func gaveUp() {
-        if lastLook.budget.stopIfRunning() {
-            let empty = NowActorList(heading: heading, rows: [], more: nil)
-            told = Told(content: .listed(NowDay(actors: empty, lines: .tooMuch(at: now()))))
-            if let source = wording?.source {
-                lettingGo = Task {
-                    await source.activity.letGoOfNewestLines()
-                    await source.sinceLook.stored?.forget()
-                }
-            }
-            say()
-            return
-        }
-        NowLog.readDropped()
-        told = Told(content: .unavailable(GlanceNotice.notRead.text.text))
         say()
     }
 }

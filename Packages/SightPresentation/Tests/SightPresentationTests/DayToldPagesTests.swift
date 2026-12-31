@@ -83,7 +83,7 @@ struct DayToldPagesTests {
         ),
         Closed(
             why: .notOpened, title: "Sight couldn't open its stored data.",
-            detail: "It tries again the next time it starts. Until then, no connections are recorded."
+            detail: "Sight isn't adding to the record, but vitals are still live."
         ),
     ]
 

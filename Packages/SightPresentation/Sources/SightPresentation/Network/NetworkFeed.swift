@@ -45,6 +45,17 @@ public final class NetworkFeed {
     /// What the Network section shows: `nil` before the first page, `.unavailable` with no source, while the source has
     /// no past connections to give and after a read that did not answer, and else the day (`NetworkPage`).
     public private(set) var page: NetworkPage?
+    @ObservationIgnored private var recording: RecordingNotice?
+
+    public func recordingChanged(_ notice: RecordingNotice?) {
+        guard !isClosed, recording != notice else { return }
+        recording = notice
+        guard source != nil else {
+            publish(notice == nil ? .unavailable(NetworkUnavailable(.notVisibleYet)) : nil)
+            return
+        }
+        dayBeganAgain()
+    }
 
     /// Which card the day will have, for what stands in its place while there is no page, or `nil` where the source has
     /// not said what it can know.
@@ -229,6 +240,7 @@ public final class NetworkFeed {
 
     public func stopDay() {
         close()
+        recording = nil
         beginAgain()
         source = nil
     }
@@ -309,7 +321,8 @@ private extension NetworkFeed {
     }
 
     func read() {
-        guard let source, !isClosed else { return }
+        guard let source, !isClosed, recording?.keepsLists != false else { return }
+        let recording = recording
         let moment = now()
         if source.reads.isAnotherDate(moment) {
             beginAgain()
@@ -319,7 +332,9 @@ private extension NetworkFeed {
         reads.ask(at: moment) { [weak self] request in
             let isOffline = await connectivity?.isOffline(moment) ?? false
             guard self != nil, reads.begin(request) else { return }
-            let result = await keeper.read(at: moment, isOpen: isOpen, isOffline: isOffline, of: day) {
+            let result = await keeper.read(
+                at: moment, isOpen: isOpen, isOffline: isOffline, of: day, recording: recording
+            ) {
                 await reads.moved(request)
             }
             self?.finish(result, request: request)
@@ -360,6 +375,8 @@ private extension NetworkFeed {
     }
 
     func publish(_ new: NetworkPage?) {
+        let fallback = recording.map { NetworkPage.unavailable(NetworkUnavailable(title: $0.title, detail: $0.detail)) }
+        let new = hasGivenUp ? fallback ?? new : new ?? fallback
         if new != page {
             page = new
             published += 1

@@ -23,6 +23,9 @@ struct ActorsDay: Sendable {
 
     private let numbers: [AgentsIdentities.Key: AgentRow.Identity]
     private let reading: AgentsReading
+    var goingOn: SessionsGoingOn {
+        reading.goingOn
+    }
 
     /// The day that was read, as it is at a moment, which may be later than the one it was read at. `identities` are
     /// those of the read before, so that a row of both reads is one row.

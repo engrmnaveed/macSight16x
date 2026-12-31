@@ -24,7 +24,9 @@ struct DayTurns {
 
     mutating func forget() {
         holder = nil
-        for entry in waiting { entry.turn.resume() }
+        for entry in waiting {
+            entry.turn.resume()
+        }
         waiting = []
     }
 
