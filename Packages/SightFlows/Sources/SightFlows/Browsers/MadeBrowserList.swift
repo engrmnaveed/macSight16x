@@ -45,12 +45,10 @@ public struct MadeBrowserList: Sendable {
     /// The other apps, in the order they came to the list.
     public let apps: [App]
 
-    /// The number of the list of Sight's own that was used before, where this one has a later one, and `nil` otherwise.
+    /// The last number used if Sight now ships a later list of its own browsers, and `nil` otherwise.
     ///
-    /// The later one can hold browsers that the earlier did not, and the store clears by a list as soon as it is given
-    /// one, for good. So whoever gets a number here shows the person what is new before the store is given the list.
-    /// Once the store has cleared by it, they call `BrowserListMaker.noteOwnListUsed()`. Until then each list that is
-    /// made has the number.
+    /// Apply the new list at once. Only after clearing has finished and writing can proceed does the caller use
+    /// `BrowserListMaker.noteOwnListUsed()`. Until that succeeds, each new list still gives the earlier number.
     public let earlierOwnList: Int?
 
     /// A check of an app on this list ran out of time or room. The list can be used now and made again later.

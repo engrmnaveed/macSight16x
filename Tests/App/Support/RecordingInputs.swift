@@ -57,6 +57,7 @@ final class RecordingApps: InstalledApps {
         var named = DefaultBrowser.notNamed
         var checked: [DefaultBrowser] = []
         var copies = 0
+        var readerListedUnder: ObservedString?
         var readings = 0
         var wait: RecordingWait?
         var question: RecordingWait?
@@ -83,13 +84,13 @@ final class RecordingApps: InstalledApps {
         return answer
     }
 
-    func copies(of _: ObservedString) async -> [InstalledApp] {
+    func copies(of identifier: ObservedString) async -> [InstalledApp] {
         let wait = answers.withLock {
             $0.copies += 1
             return $0.wait.take()
         }
         await wait?.wait()
-        return []
+        return answers.withLock { $0.readerListedUnder == identifier } ? [Self.app()] : []
     }
 
     func currentApp(at _: ObservedString) async -> InstalledApp? {
@@ -125,6 +126,7 @@ final class RecordingTime: SamplingClock, StoreClock {
 final class RecordingReads: ProcessReader, SocketReader, SigningPlanner, SamplingReadQueue {
     let key = ProcessKey(pid: 100, startMicroseconds: 10)
     let program = RecordingApps.app().program
+    let identity = Mutex(SigningIdentity.ofNobody)
     let number = Mutex<UInt8>(0)
     let starts = Mutex(0)
 
@@ -177,7 +179,7 @@ final class RecordingReads: ProcessReader, SocketReader, SigningPlanner, Samplin
     }
 
     func results() -> SigningResults {
-        SigningResults(signatures: [key: SignatureReading(identity: .ofNobody, path: program)])
+        SigningResults(signatures: [key: SignatureReading(identity: identity.withLock { $0 }, path: program)])
     }
 
     func forget(_: [ProcessKey]) {}
