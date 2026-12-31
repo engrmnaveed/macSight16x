@@ -195,6 +195,7 @@ Not hidden, and said otherwise: a connection still waiting for its first bytes r
 
 **Empty and unavailable states:**
 
+- Agents, below the rows or the empty state (proposal for 1.0) — “Sight recognizes agents by a list that comes with the app. An agent that isn't on the list isn't shown as one.”
 - Now, under "Since you last looked" with "See all activity" (proposal for 1.0) — “Sight saw too much activity to sum up here.”
 - Day pages, proposals for 1.0, while the record opens or cannot open
   - “Sight is opening its record.”

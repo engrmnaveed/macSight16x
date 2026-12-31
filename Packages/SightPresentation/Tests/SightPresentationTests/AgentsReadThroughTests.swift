@@ -105,7 +105,7 @@ struct AgentsReadThroughTests {
 
     @Test func `the line comes before what the page cannot show, in the list and in the crowded form`() async throws {
         let late = AgentsDay.now.addingTimeInterval(3600)
-        let notices: Set<AgentsNotice> = [.possibleAgentsNeedNetworkVisibility]
+        let notices: Set<AgentsNotice> = [.listedOnly]
         let network = AgentsPageMakerTests.network
         let few = try AgentsDay.reading(AgentsDay.sessions(2, like: "Codex"), notices: notices)
         #expect(try await AgentsDay.list(Self.page(few, at: late)).notice == "\(Self.through("10:02")) \(network)")
@@ -149,7 +149,7 @@ struct AgentsReadThroughTests {
     @Test func `under No agents found the line comes before what cannot be found, and over apps it stands too`(
     ) async throws {
         let late = AgentsDay.now.addingTimeInterval(3600)
-        let hidden = AgentsDay.reading(notices: [.possibleAgentsNeedNetworkVisibility])
+        let hidden = AgentsDay.reading(notices: [.listedOnly])
         let empty = try await AgentsDay.list(Self.page(hidden, at: late))
         #expect(empty.isEmpty && empty.notice == "\(Self.through("10:02")) \(AgentsPageMakerTests.network)")
         let apps = try AgentsDay.reading(inputs: AgentsPageMakerTests.apps())

@@ -14,7 +14,7 @@ extension AgentsNotice {
         let count = try count(number)
         return [
             .notVisibleYet, .registryRefused, .cannotTell, .stillLooking, .notListedYet(count), .notListed(count),
-            .inAnotherAccount(count), .empty, .possibleAgentsNeedNetworkVisibility,
+            .inAnotherAccount(count), .empty, .listedOnly,
         ]
     }
 }
@@ -24,7 +24,7 @@ extension AgentsNotice {
 struct AgentsNoticeTests {
     typealias Shown = AgentsNotice.Shown
 
-    static let network = AgentsNotice.possibleAgentsNeedNetworkVisibility
+    static let network = AgentsNotice.listedOnly
 
     /// Ruling F3: a notice says where it stands. In place of the rows only when there is nothing to list; when
     /// recognized agents are listed, the possible agents' notice is a line under the list. Ruling P1: that notice never

@@ -24,21 +24,16 @@ enum AgentsNoticeKey: WordsKey {
     case notRead
     /// "It tries again every minute." Proposal: under `notRead`, and under the destinations' own (`LedgerNotice`).
     case triesAgain
-    /// "Network visibility is off." (copy guide §5, F3, Unavailable): kept only for finding possible agents (Q7).
-    case networkVisibilityOff
-    /// "Sight finds possible agents by seeing which programs talk to model providers. Turn on network visibility to
-    /// see them." Proposal: the lead's re-ruling of Q7 (F3 on the review), in place of F3's detail, which misstates how
-    /// Sight finds agents once recognized agents show without network visibility.
-    case findsPossibleAgents
-    /// "Vitals keep working without it." (copy guide §5, F3, Unavailable).
-    case vitalsWithoutIt
+    /// "Sight recognizes agents by a list that comes with the app.
+    /// An agent that isn't on the list isn't shown as one." Proposal for 1.0.
+    case listedOnly
     /// "Bots and other agents appear here when they run." (copy guide §5, F3, Very little).
     case othersAppearWhenTheyRun
     /// "Sight's list of agents has no bots yet, so it recognizes none." Proposal (the lead's ruling Q23 on M2-12): in
     /// place of an empty Bots group.
     case noBotsRecognized
 
-    // swiftlint:disable:next cyclomatic_complexity function_body_length
+    // swiftlint:disable:next function_body_length
     func resource(_: String, _: String, _: String, _: String) -> LocalizedStringResource {
         switch self {
         case .noAgentsFound:
@@ -73,23 +68,13 @@ enum AgentsNoticeKey: WordsKey {
                 "It tries again every minute.",
                 comment: "Under 'Sight couldn't read what's running.' or 'today's connections.': 'It' is Sight."
             )
-        case .networkVisibilityOff:
-            LocalizedStringResource(
-                "Network visibility is off.",
-                comment: "Possible agents can't be found: network visibility is off."
-            )
-        case .findsPossibleAgents:
+        case .listedOnly:
             LocalizedStringResource(
                 """
-                Sight finds possible agents by seeing which programs talk to model providers. \
-                Turn on network visibility to see them.
+                Sight recognizes agents by a list that comes with the app. \
+                An agent that isn't on the list isn't shown as one.
                 """,
-                comment: "Under 'Network visibility is off.' in the Agents list."
-            )
-        case .vitalsWithoutIt:
-            LocalizedStringResource(
-                "Vitals keep working without it.",
-                comment: "Under the Agents list's notice that network visibility is off."
+                comment: "What the Agents list can recognize."
             )
         case .othersAppearWhenTheyRun:
             LocalizedStringResource(
