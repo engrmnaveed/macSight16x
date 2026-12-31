@@ -23,6 +23,8 @@ struct MadeDay: Sendable {
         case browser
         /// An app that is no browser: by its own program, or by the listed one that connects for a web view of its.
         case mail(webView: Bool)
+        /// An app at a given location, and the program whose signature the connection has.
+        case app(bundle: String, path: String, signing: FlowFact<SigningIdentity>)
         case agent(SessionRoot)
         /// An agent that was recognized by a listed browser's program.
         case browsersAgent(SessionRoot)

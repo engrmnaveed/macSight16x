@@ -35,6 +35,33 @@ struct ProgramSignatureTests {
         #expect(signature == ProgramSignature(storedTeam: Self.team, storedIdentifier: Self.identifier))
     }
 
+    @Test func `only the matcher's signature rule can name an app`() throws {
+        let matcher = try File.matcher(File.file(agents: [
+            File.entry(kind: "app", sessionRoot: false, match: [
+                File.signature(id: "com.example.Kit"), File.signature(id: "com.example.other"), File.path(),
+            ]),
+            File.entry(key: "helper", sessionRoot: false, match: [File.signature()]),
+        ]))
+        let apps = AgentMatcher.Apps(matcher.registry.entries)
+        let signed = Record.signing(id: "com.example.Kit")
+        let cut = signed.map { signing in
+            var cut = signing
+            cut.signingIdentifier = Record.truncated("com.example.Kit")
+            return cut
+        }
+        #expect(apps.recognize(signed)?.kind == .app)
+        for signature in [
+            signed, Record.signing(id: "com.example.other"), Record.signing(), cut,
+            Record.signing(id: "com.example.kit"), Record.signing(id: "com.example.\u{212A}it"),
+            Record.signing(id: "com.example.Kit", adHoc: true), Record.signing(id: "com.example.Kit", platform: true),
+            Record.signing(team: nil, id: "com.example.Kit"), .unknown(.notReported),
+        ] {
+            let match = matcher.recognize(Record.at(Matched.agentPath, signature))
+            let expected = match?.rule == .codeSignature && match?.entry.kind == .app ? match?.entry : nil
+            #expect(apps.recognize(signature) == expected)
+        }
+    }
+
     /// A program with one thing about it that leaves nothing to know it by.
     struct Row: CustomTestStringConvertible, Sendable {
         let name: String

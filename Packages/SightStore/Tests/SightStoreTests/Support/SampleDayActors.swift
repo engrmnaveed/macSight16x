@@ -52,7 +52,7 @@ struct SampleDayActors {
                 continue
             }
             let own = scenario.processes.filter { actor.processes.contains($0.key) }
-            let records = own.map { Self.record($0, at: path) }
+            let records = own.map { Self.record($0, at: path, entry: entry) }
             let root = records.first { $0.key == first }
             for record in records {
                 answers[record.key] = Self.answer(for: record, of: who, from: root)
@@ -110,11 +110,18 @@ struct SampleDayActors {
 
     /// A process of the day as the sampling provider has it, which demo mode does not say where it is or who signed it.
     /// All of it was read long ago, so that nothing about an answer is still to come.
-    private static func record(_ process: ObservedProcess, at path: String) -> ObservedProcess {
+    private static func record(_ process: ObservedProcess, at path: String, entry: RegistryEntry?) -> ObservedProcess {
         var record = process
         record.source = .sampling
         record.executablePath = .known(ObservedString(path))
         record.signing = .known(Made.signing("com.example.sample"))
+        // The sample states the app by its registry entry. Give the store the evidence for that very entry.
+        if let entry, entry.kind == .app {
+            for case let .codeSignature(team, identifier) in entry.rules {
+                record.signing = .known(Made.signing(identifier.untrusted, team: team.untrusted))
+                break
+            }
+        }
         record.firstSeen = StoreBench.streamTime(process.firstSeen.timeIntervalSince(Made.time(0)))
         record.lastSeen = record.firstSeen
         record.exit = nil

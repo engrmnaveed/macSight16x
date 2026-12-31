@@ -27,10 +27,7 @@ struct RegistryIndex: Sendable, Equatable {
         for rule in rules {
             switch rule {
             case let .codeSignature(team, signingIdentifier):
-                let key = SignatureKey(
-                    team: ExactText(team.untrusted),
-                    signingIdentifier: ExactText(signingIdentifier.untrusted)
-                )
+                let key = SignatureKey(team, signingIdentifier)
                 guard bySignature[key] == nil else { throw .repeatedSignature }
                 bySignature[key] = entry
                 if !entryTeams.contains(key.team) {

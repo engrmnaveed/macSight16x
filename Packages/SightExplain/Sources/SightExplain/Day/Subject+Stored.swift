@@ -15,6 +15,8 @@ struct StoredActor {
     /// Whose account it is, of an actor told by its connection. The row of a session says nothing of that, so a
     /// session's is the person's, or one that Sight cannot tell from it.
     var account = Subject.Account.person
+    /// Only a connection can give the signature of an app.
+    var process: FlowProcess?
 }
 
 extension FlowRecord {
@@ -52,7 +54,8 @@ extension Subject {
                 actor: attribution.actor,
                 session: record.sessionID,
                 rule: attribution.rootProgram?.recognizedBy.value,
-                account: account
+                account: account,
+                process: attribution.process
             ),
             strength: isWeak ? min(attribution.strength, .incomplete) : attribution.strength,
             rootRunning: attribution.rootRunning?.reading,
@@ -75,12 +78,15 @@ extension Subject {
         if let entry = names.entry(of: actor.key), let recognized = stored.rule {
             (kind, name) = (entry.kind == .bot ? .bot : .agent, .registered(entry))
             rule = recognized
+        } else if let app = names.app(actor, process: stored.process) {
+            (kind, name) = (.app, .registered(app))
+            rule = .codeSignature
         } else if let text = actor.fallbackName?.text ?? actor.keyAsName {
             (kind, name) = (Kind(actor.kind), .observed(text))
         } else {
             (kind, name) = (actor.kind == .system ? .system : .notKnown, .unnamed)
         }
-        return try Subject(
+        var subject = try Subject(
             id: stored.id,
             session: stored.session,
             kind: kind,
@@ -92,6 +98,10 @@ extension Subject {
             ),
             account: stored.account
         )
+        if kind == .app, name.isRegistered {
+            subject.storedAppName = actor.fallbackName?.text ?? ObservedString("")
+        }
+        return subject
     }
 }
 

@@ -132,8 +132,8 @@ public extension AgentRun {
     /// outermost program, for as long as that still runs (`HostApp`, `AgentSession.hostHasExited`). An observed name is
     /// a folder's or a file's, and anybody can give a folder an app's name.
     enum Host: Sendable, Hashable {
-        /// An app that was recognized, by its entry in the registry: it has the entry's name, as it has in its own row.
-        /// The session engine recognizes no app yet, so only the sample day has one.
+        /// An app whose name the registry gives. A stored day goes by the host's own checked signature, even
+        /// where the app has no connection and so no row of its own.
         case recognized(RegistryEntry)
         /// An app of this name, as observed: a terminal, an editor, or an app that starts agents.
         case app(ObservedString)

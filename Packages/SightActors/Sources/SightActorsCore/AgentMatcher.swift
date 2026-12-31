@@ -62,16 +62,10 @@ public struct AgentMatcher: SessionRootRecognizer {
         var signedTeam: ObservedString?
         if case let .known(signing) = signing {
             guard !signing.isPartOfMacOS else { return nil }
-            if signing.validity == .anchoredToApple, !signing.isAdHoc,
-               let team = signing.teamIdentifier, !team.untrusted.isEmpty
-            {
-                signedTeam = team
-                if let identifier = signing.signingIdentifier,
-                   let entry = signatureEntry(team: team, signingIdentifier: identifier)
-                {
-                    return RegistryMatch(entry: registry.entries[entry], rule: .codeSignature)
-                }
+            if let key = signing.registryKey, let entry = registry.index.bySignature[key] {
+                return RegistryMatch(entry: registry.entries[entry], rule: .codeSignature)
             }
+            signedTeam = signing.signedTeam
         }
         guard case let .known(path) = path,
               path.untrusted.utf8.count <= registry.index.longestPath,
@@ -88,12 +82,42 @@ public struct AgentMatcher: SessionRootRecognizer {
         return RegistryMatch(entry: registry.entries[entry], rule: .executablePath)
     }
 
-    private func signatureEntry(team: ObservedString, signingIdentifier: ObservedString) -> Int? {
-        guard RegistryText.isMatchable(team), RegistryText.isMatchable(signingIdentifier) else { return nil }
-        let key = SignatureKey(
-            team: ExactText(team.untrusted),
-            signingIdentifier: ExactText(signingIdentifier.untrusted)
-        )
-        return registry.index.bySignature[key]
+    /// The apps of one registry, for naming an app or a session's host. Only a signature rule can give that name.
+    public struct Apps: Sendable {
+        private let bySignature: [SignatureKey: RegistryEntry]
+
+        /// Takes the entries of the registry in use. A signature belongs to at most one entry in that file.
+        public init(_ entries: some Sequence<RegistryEntry>) {
+            var apps: [SignatureKey: RegistryEntry] = [:]
+            for entry in entries where entry.kind == .app {
+                for case let .codeSignature(team, identifier) in entry.rules {
+                    apps[SignatureKey(team, identifier)] = entry
+                }
+            }
+            bySignature = apps
+        }
+
+        /// The app this program's signature identifies, or `nil` with no match or no trustworthy signature.
+        public func recognize(_ signing: Observed<SigningIdentity>) -> RegistryEntry? {
+            guard case let .known(identity) = signing, let key = identity.registryKey else { return nil }
+            return bySignature[key]
+        }
+    }
+}
+
+private extension SigningIdentity {
+    /// A known team can rule out a path match even where the signing identifier is missing.
+    var signedTeam: ObservedString? {
+        guard validity == .anchoredToApple, !isAdHoc, let teamIdentifier, !teamIdentifier.untrusted.isEmpty else {
+            return nil
+        }
+        return teamIdentifier
+    }
+
+    /// The one rule for matching a signature, whether a process is being attributed or an app named.
+    var registryKey: SignatureKey? {
+        guard !isPartOfMacOS, let team = signedTeam, let signingIdentifier,
+              RegistryText.isMatchable(team), RegistryText.isMatchable(signingIdentifier) else { return nil }
+        return SignatureKey(team, signingIdentifier)
     }
 }

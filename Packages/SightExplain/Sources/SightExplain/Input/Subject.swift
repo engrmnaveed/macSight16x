@@ -39,6 +39,9 @@ public struct Subject: Sendable, Equatable {
     /// #62 a).
     public let account: Account
 
+    /// The observed name behind a stored app's registry name, for totals at a location shared by different programs.
+    var storedAppName: ObservedString?
+
     /// Makes a subject, or refuses parts that contradict each other.
     public init(
         id: ActorID,
@@ -84,11 +87,8 @@ extension Subject {
     /// there exactly when a session is, which this keeps: a subject with no session keeps none.
     func with(strength: AttributionStrength, sessionRootRunning: Observed<Bool>?) -> Subject {
         Subject(
-            id: id,
-            session: session,
-            kind: kind,
+            self,
             name: name,
-            account: account,
             fitting: Basis(
                 strength: strength,
                 rule: basis.rule,
@@ -97,14 +97,25 @@ extension Subject {
         )
     }
 
+    /// One name over several connections can be a registry app's only where they agree on the entry. The store
+    /// numbers apps by bundle location, so two programs there can be one actor even with different signatures.
+    func sharingAppName(with other: Subject) -> Subject {
+        guard let storedAppName, name != other.name else { return self }
+        return Subject(
+            self, name: .observed(storedAppName),
+            fitting: Basis(strength: basis.strength, rule: nil, sessionRootRunning: nil)
+        )
+    }
+
     /// A subject made from the parts of one `init` accepted.
-    private init(id: ActorID, session: SessionID?, kind: Kind, name: Name, account: Account, fitting basis: Basis) {
-        self.id = id
-        self.session = session
-        self.kind = kind
+    private init(_ subject: Subject, name: Name, fitting basis: Basis) {
+        id = subject.id
+        session = subject.session
+        kind = subject.kind
         self.name = name
         self.basis = basis
-        self.account = account
+        account = subject.account
+        storedAppName = name.isRegistered ? subject.storedAppName : nil
     }
 }
 

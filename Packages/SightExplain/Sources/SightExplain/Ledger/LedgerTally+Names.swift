@@ -51,8 +51,10 @@ struct LedgerUserTally: LedgerSeen {
         let mine = BurstSubject.rank(named.basis.rule)
         let theirs = BurstSubject.rank(other.named.basis.rule)
         if (theirs, other.sighting) < (mine, sighting) {
-            named = other.named
+            named = other.named.sharingAppName(with: named)
             sighting = other.sighting
+        } else {
+            named = named.sharingAppName(with: other.named)
         }
         strength = min(strength, other.strength)
         if let next = other.root, root.map({ BurstSubject.rank(next) < BurstSubject.rank($0) }) ?? true {

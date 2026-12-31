@@ -102,7 +102,7 @@ public struct DaySessions: Sendable {
         return OngoingSession(
             subject: subject,
             project: AgentRun.Project(session.project.finding, label: label),
-            host: AgentRun.Host(of: session),
+            host: AgentRun.Host(of: session, apps: stored.names.apps),
             hostApp: session.runningHostBundle.flatMap { stored.apps[ActorKey(of: .app(bundlePath: $0))] },
             start: row.session.firstSeenIsStart ? .began(firstSeen) : .seenSince(firstSeen),
             activity: session.activity.moved(by: stored.engineOffset),

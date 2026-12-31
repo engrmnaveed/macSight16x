@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
+import SightCore
+
 /// Text that is equal to other text only byte for byte.
 ///
 /// Swift's `==` on `String` treats canonically equivalent text as equal: the Kelvin sign (U+212A) equals the letter
@@ -29,4 +31,10 @@ struct ExactText: Hashable, Sendable {
 struct SignatureKey: Hashable, Sendable {
     let team: ExactText
     let signingIdentifier: ExactText
+}
+
+extension SignatureKey {
+    init(_ team: ObservedString, _ signingIdentifier: ObservedString) {
+        self.init(team: ExactText(team.untrusted), signingIdentifier: ExactText(signingIdentifier.untrusted))
+    }
 }
