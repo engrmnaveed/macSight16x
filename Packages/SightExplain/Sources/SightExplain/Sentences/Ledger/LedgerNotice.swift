@@ -3,7 +3,7 @@
 import SightCore
 
 public extension Sentence {
-    /// Proposal for Now, in place of all the lines since the last look.
+    /// Now shows this in place of all the lines since the last look (copy guide §5).
     static var tooMuchActivity: Sentence {
         Sentence(body: RecordingKey.tooMuchActivity.text())
     }

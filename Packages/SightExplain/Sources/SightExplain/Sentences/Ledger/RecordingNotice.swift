@@ -3,7 +3,7 @@
 import Foundation
 import SightCore
 
-/// Proposals for the day pages. A cause is given only when the recorder knows it.
+/// Day page notices from the copy guide. A cause is given only when the recorder knows it.
 public enum RecordingNotice: Sendable, Hashable, CaseIterable {
     case opening, anotherCopy, copyUnknown, notOpened, newer, damage, diskFull
     case lists, held, heldLong, writeFailed, clearing
@@ -64,19 +64,19 @@ public enum RecordingNotice: Sendable, Hashable, CaseIterable {
 }
 
 enum OpeningKey: WordsKey {
-    /// "Sight is opening its record." Proposal.
+    /// "Sight is opening its record." (copy guide §5).
     case opening
-    /// "This copy of Sight isn't recording." Proposal.
+    /// "This copy of Sight isn't recording." (copy guide §5).
     case copy
-    /// "Another copy was already open, so this one only shows live vitals." Proposal.
+    /// "Another copy was already open, so this one only shows live vitals." (copy guide §5).
     case anotherCopy
-    /// "Sight couldn't tell whether another copy was open, so this one only shows live vitals." Proposal.
+    /// "Sight couldn't tell whether another copy was open, so this one only shows live vitals." (copy guide §5).
     case copyUnknown
-    /// "A newer version of Sight saved this record." Proposal.
+    /// "A newer version of Sight saved this record." (copy guide §5).
     case newer
-    /// "The record may be damaged." Proposal.
+    /// "The record may be damaged." (copy guide §5).
     case damage
-    /// "The disk needs more free space." Proposal.
+    /// "The disk needs more free space." (copy guide §5).
     case diskFull
 
     func resource(_: String, _: String, _: String, _: String) -> LocalizedStringResource {
@@ -106,17 +106,17 @@ enum OpeningKey: WordsKey {
 }
 
 enum RecordingKey: WordsKey {
-    /// "Sight isn't recording new connections." Proposal.
+    /// "Sight isn't recording new connections." (copy guide §5).
     case paused
-    /// "It couldn't read the lists it needs to recognize agents and browsers." Proposal.
+    /// "It couldn't read the lists it needs to recognize agents and browsers." (copy guide §5).
     case lists
-    /// "It can't use the new list of browsers yet." Proposal.
+    /// "It can't use the new list of browsers yet." (copy guide §5).
     case held
-    /// "It still can't use the new list of browsers. Recording may not resume on its own." Proposal.
+    /// "It still can't use the new list of browsers. Recording may not resume on its own." (copy guide §5).
     case heldLong
-    /// "Sight keeps trying, but there may be gaps in the record." Proposal.
+    /// "Sight keeps trying, but there may be gaps in the record." (copy guide §5).
     case writeFailed
-    /// "Sight saw too much activity to sum up here." Proposal.
+    /// "Sight saw too much activity to sum up here." (copy guide §5).
     case tooMuchActivity
 
     func resource(_: String, _: String, _: String, _: String) -> LocalizedStringResource {

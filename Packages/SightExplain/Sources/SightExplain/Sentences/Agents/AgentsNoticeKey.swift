@@ -25,7 +25,7 @@ enum AgentsNoticeKey: WordsKey {
     /// "It tries again every minute." Proposal: under `notRead`, and under the destinations' own (`LedgerNotice`).
     case triesAgain
     /// "Sight recognizes agents by a list that comes with the app.
-    /// An agent that isn't on the list isn't shown as one." Proposal for 1.0.
+    /// An agent that isn't on the list isn't shown as one." (copy guide §5).
     case listedOnly
     /// "Bots and other agents appear here when they run." (copy guide §5, F3, Very little).
     case othersAppearWhenTheyRun
