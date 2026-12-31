@@ -48,7 +48,8 @@ extension HeavyHour {
     func feed(at second: Int) -> [SessionEvent] {
         let time = StoreBench.streamTime(Double(second))
         if opening(second) {
-            return programs.compactMap { $0.session(at: second).map { .opened($0, at: time) } } + [.resynchronized]
+            let sessions = programs.compactMap { $0.session(at: second) } + [Self.otherLogin(at: second)]
+            return sessions.map { .opened($0, at: time) } + [.resynchronized]
         }
         if second == 10 {
             var session = programs[41].session(at: 0)!
