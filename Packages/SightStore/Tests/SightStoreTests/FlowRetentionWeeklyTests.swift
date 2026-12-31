@@ -214,6 +214,41 @@ struct FlowRetentionWeeklyTests {
         #expect(try await fixture.rows("SELECT id FROM session") == [["1"]], "it ended whole")
     }
 
+    @Test func `the day's deletion leaves a replacement whole and retries on the original file`() async throws {
+        let fixture = try await Self.make()
+        let other = try await Self.make()
+        let expected = try await other.flows.pool.read(MigrationTests.contents)
+        try #require(try await other.flows.pool.barrierWriteWithoutTransaction(SightDatabase.truncateWAL))
+        try #require(other.flows.database.close())
+        let file = fixture.flows.database.url
+        let folder = fixture.flows.folder.url
+        let replacement = other.flows.database.url
+        let held = other.flows.folder.file("held")
+        // Swap after the last read so the earlier steps on the pool cannot refuse the job first.
+        try await fixture.flows.pool.read { reader in
+            reader.trace(options: .profile) { event in
+                guard case let .profile(statement, _) = event, statement.sql == StoreSQL.unnamedAnyOld else { return }
+                do {
+                    try FileManager.default.moveItem(at: folder, to: held)
+                    try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: false)
+                    try FileManager.default.copyItem(at: replacement, to: file)
+                } catch {
+                    Issue.record(error)
+                }
+            }
+        }
+        await #expect(throws: FlowSinkError.writeFailed) { try await fixture.runDay(at: Self.weekLater) }
+        #expect(await fixture.store.jobs.retention?.step == .unnamedWeekly)
+        let copy = try DatabaseQueue(path: fixture.flows.pool.path)
+        #expect(try await copy.read(MigrationTests.contents) == expected)
+        try copy.close()
+        try FileManager.default.moveItem(at: folder, to: other.flows.folder.file("replacement"))
+        try FileManager.default.moveItem(at: held, to: folder)
+        try await fixture.flows.pool.read { $0.trace() }
+        try await fixture.runDay(at: Self.weekLater + FlowJobSchedule.retryInterval + 60)
+        #expect(try await fixture.rows("SELECT id FROM session") == [["1"]])
+    }
+
     @Test func `the store checks references after the weekly job, and once it is opened again`() async throws {
         let fixture = try await Self.make()
         try await fixture.runDay(at: Self.weekLater)

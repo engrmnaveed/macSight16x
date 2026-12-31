@@ -161,6 +161,32 @@ struct RecordingDeletionTests {
 }
 
 extension RecordingDeletionTests {
+    @Test func `a replacement at the record's path is left whole and no deletion is reported`() async throws {
+        let other = try RecordingRig()
+        let writer = try await other.running()
+        try await other.record(2, by: writer, count: 1)
+        _ = await writer.stop(.quit)
+        try #require(try other.count("PRAGMA wal_checkpoint(TRUNCATE)") == 0)
+        let run = try await Run()
+        try await run.start()
+        try await run.rig.record(1, by: run.owner, count: 1)
+
+        // Move the open file and both companions together. The replacement was closed.
+        let files = FileManager.default
+        let held = other.folder.appending(path: "held")
+        try files.moveItem(at: run.rig.folder, to: held)
+        try files.createDirectory(at: run.rig.folder, withIntermediateDirectories: false)
+        try files.copyItem(at: other.file, to: run.rig.file)
+        #expect(await run.record.erase() == .other)
+        #expect(await run.record.standing == .open(deleted: nil, leftovers: nil))
+        #expect(files.contentsEqual(atPath: run.rig.file.path, andPath: other.file.path))
+        #expect(try run.rig.count("SELECT count(*) FROM flow") == 1)
+        try files.moveItem(at: run.rig.folder, to: other.folder.appending(path: "replacement"))
+        try files.moveItem(at: held, to: run.rig.folder)
+        #expect(try run.rig.count("SELECT count(*) FROM flow") == 1)
+        _ = await run.owner.stop(.quit)
+    }
+
     @Test func `an open record needs neither a pipeline nor an answer about browsers to erase`() async throws {
         let run = try await Run()
         let (rig, owner, record) = (run.rig, run.owner, run.record)

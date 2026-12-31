@@ -12,7 +12,7 @@
 //   `SQLRequest`, `SQLLiteral`, `SQLInterpolation`), the query builder (`Table(`, `Column(`, `QueryInterfaceRequest`,
 //   `SQLExpression`) and the record protocols. They bind values safely, but the store uses only fixed SQL, which is
 //   simpler to review.
-// - sqlite-direct: any `sqlite3_` call. SQLite is used only through GRDB.
+// - sqlite-direct: any `sqlite3_` call except the one file identity check on GRDB's writer (store.md §6).
 // - storesql-elsewhere: outside a StoreSQL*.swift file, `StoreSQL` anywhere but before a `.`: a declaration, an
 //   extension, or a local name, parameter or closure argument that would stand in for the real one.
 // - storesql-built: in a StoreSQL*.swift file, any line that is not a comment, a blank line, `enum StoreSQL {`,
@@ -162,6 +162,7 @@ enum SQLCheck {
             + #"|\b(?:Fetchable|Persistable|MutablePersistable|Encodable|Table)Record\b"#
     )
     static let sqliteDirect = pattern(#"\bsqlite3_"#)
+    static let identityCheck = #"let code = sqlite3_file_control(handle, "main", SQLITE_FCNTL_HAS_MOVED, &moved)"#
     static let declaresStoreSQL = pattern(#"\bStoreSQL\b(?!\s*\.)"#)
 
     /// The lines a StoreSQL file may have, outside a multi-line string.
@@ -286,6 +287,7 @@ enum SQLCheck {
 
     static func checkStore(root: URL) -> [String] {
         let folder = root.appending(path: sources)
+        let identityFile = folder.appending(path: "SightStore/SightDatabase+Unchecked.swift")
         guard let enumerator = FileManager.default.enumerator(at: folder, includingPropertiesForKeys: nil) else {
             return ["\(sources): error: could not read the folder"]
         }
@@ -298,6 +300,10 @@ enum SQLCheck {
                 continue
             }
             for finding in findings(in: source, path: path).sorted() {
+                if finding.rule == .sqliteDirect, file.path == identityFile.path {
+                    let line = source.components(separatedBy: "\n")[finding.line - 1]
+                    guard line.trimmingCharacters(in: .whitespaces) != identityCheck else { continue }
+                }
                 problems.append("\(path):\(finding.line): error: \(finding.rule.message)")
             }
         }
