@@ -164,8 +164,12 @@ def written_problems(text):
     if [steps[name].get("if") for name in (KEEP, LOG)] != ["always()"] * 2 or len(
             re.findall(r"(?m)^\s*(?:- )?if:", code)) != 2:
         found.append("a step is held back by another condition")
+    # Both halves inherit the one Mac job's settings. Only the final decision runs on Linux.
+    ci = code_of(READ(CI))
     for name in ("runs-on", "DEVELOPER_DIR"):
-        own, other = (re.findall(r"(?m)^ +{}: (.*)$".format(name), each) for each in (code, code_of(READ(CI))))
+        own, other = (re.findall(r"(?m)^ +{}: (.*)$".format(name), each) for each in (code, ci))
+        if name == "runs-on" and "\n    needs: halves\n    if: always()\n    runs-on: ubuntu-latest\n" in ci:
+            other.remove("ubuntu-latest")
         if len(own) != 1 or own != other:
             found.append("its {} is not CI's".format(name))
     return found

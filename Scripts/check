@@ -92,6 +92,11 @@
 # project failed). Exits with status 1 if any step failed. CI runs this script.
 #
 #   Scripts/check                          every step; run this before a pull request
+#   Scripts/check --half app               steps 1 to 8, 11 to 16, the workflow and notice checks of 17, the tests of
+#                                          check-packages and its share of the packages
+#   Scripts/check --half spikes            steps 9 and 10, the release tests of 17 and the other packages
+#                                          Both halves check their tools. Run them in separate checkouts or in turn.
+#                                          Either takes --changed-since after the half, with the same rule as below.
 #   Scripts/check --changed-since COMMIT   the same, but without steps 9 and 10 when nothing they read has changed since
 #                                          this checkout left COMMIT, which Scripts/spikes-unchanged decides, and in
 #                                          step 18 without each package that may read none of the changed files, which
@@ -110,11 +115,15 @@ set -o pipefail
 # Plain diagnostics, so the searches for "error:" and "warning:" below match them here as in CI.
 export NO_COLOR=1
 
+half=all
+case "${1:-}:${2:-}" in
+    --half:app|--half:spikes) half=$2; shift 2 ;;
+esac
 case "$#:${1:-}" in
     0:) ;;
     2:--changed-since) ;;
     *)
-        echo "usage: Scripts/check [--changed-since COMMIT]" >&2
+        echo "usage: Scripts/check [--half app|spikes] [--changed-since COMMIT]" >&2
         exit 2
         ;;
 esac
@@ -177,7 +186,7 @@ since=()
 if [ "$#" -eq 2 ]; then
     step "Changes since $2"
     since=(--changed-since "$2")
-    if python3 -I Scripts/spikes-unchanged "$2"; then
+    if [ "$half" != app ] && python3 -I Scripts/spikes-unchanged "$2"; then
         leave_out_spikes=yes
     fi
 fi
@@ -185,6 +194,29 @@ left_out="Not run: this pull request changes nothing this step reads. A build of
 
 step "Files each package may read (Scripts/package-files)"
 package_folders=(Packages/*/ Scripts/probe Scripts/traffic-lab Scripts/spikes/s3-capture)
+# Only the shorter list is named. A new package goes to the app half. Give each half's list to both scripts so
+# selection and isolation still use exactly the same files, including dependencies built by the other half too.
+if [ "$half" != all ]; then
+    if [ "$half" = app ]; then
+        echo "The spikes half runs both spike steps and the release script tests."
+    else
+        echo "The app half runs steps 1–8 and 11–16, the workflow and notice checks and the package runner tests."
+    fi
+    here=()
+    for folder in "${package_folders[@]}"; do
+        case "${folder%/}" in
+            Packages/SightPolicy|Packages/SightActors|Packages/SightUI|Packages/SightSampling|Packages/SightCapture)
+                owner=spikes ;;
+            *) owner=app ;;
+        esac
+        if [ "$owner" = "$half" ]; then
+            here+=("$folder")
+        else
+            printf 'In the %s half: %q\n' "$owner" "$folder"
+        fi
+    done
+    package_folders=("${here[@]}")
+fi
 package_files="$log_dir/package-files.json"
 package_output="$log_dir/check-packages.out"
 package_failures="$log_dir/package-failures.txt"
@@ -201,6 +233,8 @@ trap 'kill "$packages_pid" 2>/dev/null' EXIT
 trap 'exit 130' INT
 trap 'exit 143' TERM
 
+# Keep the steps at their original indentation. Both spike proofs read the commands below as written.
+if [ "$half" != spikes ]; then
 step "Formatting (swiftformat --lint)"
 swiftformat --lint . || fail "formatting: run 'swiftformat .' to fix"
 
@@ -236,8 +270,9 @@ Scripts/test-package-files >"$files_log" 2>&1 && tail -n 1 "$files_log" || {
     fail "what may be left out: a build could leave a package out that it must test (full log: $files_log)"
 }
 
-# The blocks of the next two steps stand inside an else and are not indented for it: each spike's prove-guard reads its
-# own as it is written here.
+fi
+
+if [ "$half" != app ]; then
 step "Watch-only filter (spike S1)"
 if [ "$leave_out_spikes" = yes ]; then
     echo "$left_out"
@@ -313,6 +348,9 @@ else
 fi
 fi
 
+fi
+
+if [ "$half" != spikes ]; then
 step "Data file digests"
 swift Scripts/check-digests.swift || fail "data file digests: a bundled file and its digest in CompiledDigests.swift differ (see above)"
 
@@ -405,11 +443,15 @@ else
     echo "Skipped: there is no built app to look at."
 fi
 
-step "Release script (its tests, with stand-ins: nothing is fetched, built or signed)"
+step "Workflow settings and the licenses and notices of the app's packages"
 python3 -I Scripts/check-workflow-xcode || fail "release script: use CI's image and Xcode in every Mac job"
 python3 -I Scripts/test-check-workflow-xcode || fail "release script: the tests of Scripts/check-workflow-xcode"
 python3 -I Scripts/check-release-app --source "$build_dir/DerivedData/SourcePackages" \
     || fail "release script: a license or a notice would be missing from the app, or the build above left no packages to look at (see above, and docs/engineering/releasing.md §4)"
+fi
+
+if [ "$half" != app ]; then
+step "Release script (its tests, with stand-ins: nothing is fetched, built or signed)"
 release_app_log="$log_dir/test-check-release-app.log"
 Scripts/test-check-release-app >"$release_app_log" 2>&1 && tail -n 1 "$release_app_log" || {
     grep -E '^FAIL' "$release_app_log" || tail -n 20 "$release_app_log"
@@ -431,11 +473,15 @@ Scripts/test-build-to-compare >"$to_compare_log" 2>&1 && tail -n 1 "$to_compare_
     fail "release script: the test of .github/workflows/build-to-compare.yml (full log: $to_compare_log)"
 }
 
+fi
+
 step "Package tests (Packages/, the probe tool and spike S3's tools, side by side)"
+if [ "$half" != spikes ]; then
 check_packages_log="$log_dir/test-check-packages.log"
 Scripts/test-check-packages >"$check_packages_log" 2>&1 \
     || { grep -E '^FAIL' "$check_packages_log" || tail -n 20 "$check_packages_log"
         fail "package tests: the tests of Scripts/check-packages (full log: $check_packages_log)"; }
+fi
 wait "$packages_pid"
 packages_status=$?
 trap - EXIT INT TERM
@@ -460,7 +506,11 @@ if [ -z "$failed" ]; then
     if [ "$packages_not_run" -gt 0 ]; then
         not_run="${not_run:+$not_run and }$packages_not_run of the ${#package_folders[@]} packages"
     fi
-    echo "All checks passed${not_run:+, $not_run not run}."
+    if [ "$half" = all ]; then
+        echo "All checks passed${not_run:+, $not_run not run}."
+    else
+        echo "Checks passed in the $half half${not_run:+, $not_run not run}."
+    fi
     exit 0
 fi
 printf 'Checks failed:%b\n' "$failed"
