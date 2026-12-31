@@ -9,9 +9,8 @@ import SightSamplingLive
 /// Asks macOS about the apps on this Mac, for the list of browsers: which one opens web links, and where the copies of
 /// a listed browser are (docs/engineering/store.md §19).
 ///
-/// Nothing in the app makes one yet: the list is made at the start of what records (docs/engineering/architecture.md
-/// §17.1), and with it comes the one place that uses this. It never asks which apps there are, and logs nothing: what
-/// a person has installed is theirs.
+/// The recording parts ask at start and on changes, and check the default each minute, on wake and on request
+/// (docs/engineering/architecture.md §17). This never asks for a list of installed apps and logs nothing.
 struct MacApps: InstalledApps {
     private let reader = LiveAppReader()
 

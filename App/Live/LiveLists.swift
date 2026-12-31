@@ -48,33 +48,37 @@ struct LiveLists: Sendable {
 }
 
 extension RealParts {
-    func defaultBrowser() async -> DefaultBrowser? {
+    func defaultBrowser() async -> DefaultBrowser {
         await apps.defaultBrowser()
     }
 
-    func differs(_ named: DefaultBrowser, in store: LiveStore) -> Bool {
+    func differs(_ named: DefaultBrowser, in store: LiveStore, refreshing: Bool) -> Bool {
         store.state.withLock { state in
             guard !state.stopped else { return false }
-            state.pending = nil
-            if named == state.last, state.made?.hadLimitedCheck == false {
-                switch (named, state.last) {
-                case let (.app(now), .app(old)):
-                    if now.place.untrusted.utf8.elementsEqual(old.place.untrusted.utf8) {
-                        return false
-                    }
-                case let (.gone(now), .gone(old)):
-                    if now.untrusted.utf8.elementsEqual(old.untrusted.utf8) {
-                        return false
-                    }
-                default: return false
-                }
+            if !refreshing, same(named, as: state.last),
+               store.flows.hold != nil || state.made?.hadLimitedCheck == false
+            {
+                return false
             }
+            state.last = named
             state.pending = named
+            if case let .app(found) = named, BrowserApp(found) != nil {
+                state.noticed.append(found)
+            }
             return true
         }
     }
 
-    func readLists(in store: LiveStore) async -> BrowserLook? {
+    private func same(_ named: DefaultBrowser, as earlier: DefaultBrowser?) -> Bool {
+        guard named == earlier else { return false }
+        switch (named, earlier) {
+        case let (.app(now), .app(old)): return now.place.untrusted.utf8.elementsEqual(old.place.untrusted.utf8)
+        case let (.gone(now), .gone(old)): return now.untrusted.utf8.elementsEqual(old.untrusted.utf8)
+        default: return true
+        }
+    }
+
+    func readLists(in store: LiveStore, asking: @Sendable () async -> DefaultBrowser?) async -> BrowserLook? {
         let turn = store.flows.hold
         let pending = store.state.withLock { state in
             store.flows.hold === turn ? state.pending.take() : nil
@@ -83,25 +87,25 @@ extension RealParts {
         guard let shipped = ShippedLists(registry: bytes.registry, browsers: bytes.browsers),
               shipped.pair.refusal == nil, !shipped.browsers.entries.isEmpty,
               let kept = try? await store.persons.browsers() else { return nil }
-        let named: DefaultBrowser = if let pending {
-            pending
+        let named: DefaultBrowser
+        if let pending {
+            named = pending
         } else {
-            await apps.defaultBrowser()
+            guard let answer = await asking() else { return nil }
+            named = answer
         }
         var look = BrowserLook(shipped: shipped, turn: turn, named: named)
         var identifiers = shipped.browsers.entries.filter { $0.kind == .browser }
             .compactMap { $0.programs.first?.signingIdentifier }
         var known = kept.map(\.app)
-        if case let .app(app) = named, let browser = BrowserApp(app) {
-            known.append(browser)
-        }
-        for row in kept {
-            let place = row.app.place
+        known += store.state.withLock(\.noticed).compactMap { same(.app($0), as: named) ? nil : BrowserApp($0) }
+        for place in known.map(\.place) {
             guard let app = await apps.currentApp(at: place) else { continue }
             look.found[Data(place.untrusted.utf8)] = app
-            if let browser = BrowserApp(app) {
-                known.append(browser)
-            }
+        }
+        known += look.found.values.compactMap { BrowserApp($0) }
+        if case let .app(app) = named, let browser = BrowserApp(app) {
+            known.append(browser)
         }
         for app in known {
             guard let signature = app.signature, signature.teamIdentifier != nil else { continue }
@@ -122,14 +126,37 @@ extension RealParts {
         }
         guard current(), let answers = store.answers else { return nil }
         let keeper = PersonsBrowserStore(database: store.flows.database, clock: storeClock, admitting: current)
+        guard let count = await keepNoticed(in: store, by: keeper, reading: reading) else { return nil }
         let maker = BrowserListMaker(shipped: reading.shipped, persons: keeper, apps: reading)
         guard let made = try? await maker.make(), made.list.canRecord, made.earlierOwnList == nil, current()
         else { return nil }
         store.state.withLock {
+            guard !$0.stopped, $0.pending == nil, store.flows.hold === reading.turn else { return }
+            $0.noticed.removeFirst(count)
+            $0.copies = BrowserLook(shipped: reading.shipped, turn: nil, named: .notNamed, installed: reading.installed)
             $0.last = reading.named
             $0.made = made
         }
         return LiveLists(store: store, answers: answers, made: made, turn: reading.turn)
+    }
+
+    /// A check has already seen these apps, even if its reading was superseded. Let the usual maker exclude
+    /// Sight's own browsers. At quit use the last known copies without waiting for another system call.
+    func keepNoticed(in store: LiveStore, by keeper: PersonsBrowserStore, reading: BrowserLook? = nil) async -> Int? {
+        let noticed = store.state.withLock(\.noticed)
+        let copies = reading ?? store.state.withLock(\.copies)
+        for app in noticed where !same(.app(app), as: reading?.named) {
+            if let copies {
+                let look = BrowserLook(
+                    shipped: copies.shipped, turn: nil, named: .app(app), installed: copies.installed
+                )
+                let maker = BrowserListMaker(shipped: copies.shipped, persons: keeper, apps: look)
+                guard await (try? maker.make()) != nil else { return nil }
+            } else if let browser = BrowserApp(app) {
+                guard await (try? keeper.keep(browser, as: .defaultBrowser)) != nil else { return nil }
+            }
+        }
+        return noticed.count
     }
 
     func holdWriting(in store: LiveStore?) {

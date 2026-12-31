@@ -34,7 +34,8 @@ struct LiveChanges<Lists: Sendable>: Sendable {
 
     /// The newest lists that came for a change and were not taken yet.
     private var arrived: Numbered?
-    private var readingsUnderWay = 0
+    private(set) var readingsUnderWay = 0
+    var defaultUnknown = false
 
     /// Whether a change is known that is not in force. Nothing of what connects is stored until it is.
     var isOwed: Bool {
@@ -44,6 +45,9 @@ struct LiveChanges<Lists: Sendable>: Sendable {
     /// What is said of that to the person: nothing before a try has come to nothing, since most changes are in force a
     /// moment after they are known.
     var hold: LiveHold? {
+        if defaultUnknown {
+            return .defaultBrowserUnknown
+        }
         guard isOwed, failed > 0 else { return nil }
         return failed < Self.triesUntilLong ? .forLists : .forListsSinceLong
     }

@@ -24,7 +24,7 @@ extension ScriptedParts: LiveParts {
         return Place(mayRecord: refusal == nil && locks?.mayRecord != false, locks: locks)
     }
 
-    func readLists(in _: Made) async -> Made? {
+    func readLists(in _: Made, asking _: @Sendable () async -> DefaultBrowser?) async -> Made? {
         try? await make(.readLists)
     }
 
@@ -53,11 +53,11 @@ extension ScriptedParts: LiveParts {
         reading
     }
 
-    func defaultBrowser() async -> DefaultBrowser? {
-        nil
+    func defaultBrowser() async -> DefaultBrowser {
+        .notNamed
     }
 
-    func differs(_: DefaultBrowser, in _: Made) -> Bool {
+    func differs(_: DefaultBrowser, in _: Made, refreshing _: Bool) -> Bool {
         false
     }
 

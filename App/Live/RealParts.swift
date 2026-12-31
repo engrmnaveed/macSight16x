@@ -25,6 +25,8 @@ final class LiveStore: Sendable {
         var stopped = false
         var last: DefaultBrowser?
         var pending: DefaultBrowser?
+        var noticed: [InstalledApp] = []
+        var copies: BrowserLook?
         var made: MadeBrowserList?
         var days: LiveDays?
     }
@@ -210,6 +212,7 @@ struct RealParts: LiveParts {
 
     func closeStore(_ store: LiveStore) async -> Bool {
         history.close()
+        _ = await keepNoticed(in: store, by: store.persons)
         await store.flows.finishCompactions()
         return close(store.flows.database)
     }
