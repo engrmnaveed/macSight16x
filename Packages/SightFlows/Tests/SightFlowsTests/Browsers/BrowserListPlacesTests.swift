@@ -114,6 +114,72 @@ struct BrowserListPlacesTests {
 
     // MARK: - The person's
 
+    /// Each reading stands on its own. Even a copy found only by identifier can need a later check.
+    @Test func `a list reports a limited check until a fresh reading can finish it`() async throws {
+        let mac = try Made.Mac((Made.orbit, .added))
+        let maker = mac.maker
+        let own = try #require(Made.ownApps(mac.shipped).first { $0.signing?.teamIdentifier != nil })
+        let moved = MadeApps.app("Orbit", "com.example.orbit", in: "/Volumes/Work")
+        let current = MadeApps.app("Today", "com.example.today")
+        for app in [own, moved, Made.orbit, current] {
+            let limited = InstalledApp(uncheckedAt: app.place, name: app.name)
+            if app == current {
+                mac.apps.setDefault(limited)
+            } else {
+                mac.apps.install(limited)
+                if app != Made.orbit {
+                    mac.apps.state.withLock { $0.claims[app.place] = app.signing?.signingIdentifier }
+                }
+            }
+            let waiting = try await maker.make()
+            #expect(waiting.hadLimitedCheck)
+            if app == own || app == moved {
+                #expect(!Made.keepsHelper(of: app, signedBy: Made.signer(of: app), waiting.list))
+                #expect(Made.keepsHelper(of: app, signedBy: .team("EXAMPLETM3"), waiting.list))
+            }
+            mac.apps.remove(limited)
+            try mac.apps.install(unread: app, claiming: #require(app.signing?.signingIdentifier?.untrusted))
+            if app == current {
+                mac.apps.setDefault(MadeApps.app("Today", nil))
+            }
+            #expect(try await !maker.make().hadLimitedCheck)
+        }
+    }
+
+    @Test func `a new default under a listed identifier covers its own team even when neither check finished`()
+        async throws
+    {
+        let mac = try Made.Mac()
+        let listed = try #require(Made.ownApps(mac.shipped).first { $0.signing?.teamIdentifier != nil })
+        let identifier = try #require(listed.signing?.signingIdentifier)
+        let build = MadeApps.app("Orbit", identifier.untrusted, team: "EXAMPLETM2")
+        let signer = Made.signer(of: build)
+        let other = BrowserSigner.team("EXAMPLETM3")
+        let first = try Made.Mac()
+        first.apps.install(build)
+        first.apps.setDefault(build)
+        let read = try await first.make()
+        #expect(!Made.keepsHelper(of: build, signedBy: signer, read.list))
+        #expect(Made.keepsHelper(of: build, signedBy: other, read.list))
+
+        // No earlier row can tell the second Mac who signs this browser.
+        let limited = InstalledApp(uncheckedAt: build.place, name: build.name)
+        mac.apps.install(limited)
+        mac.apps.state.withLock { $0.claims[build.place] = identifier }
+        mac.apps.setDefault(limited)
+        let waiting = try await mac.make()
+        #expect(waiting.apps.isEmpty && mac.keeper.state.withLock { $0.browsers.isEmpty })
+        #expect(!Made.keepsHelper(of: build, signedBy: signer, waiting.list))
+        #expect(!Made.keepsHelper(of: build, signedBy: other, waiting.list))
+
+        mac.apps.remove(limited)
+        mac.apps.install(build)
+        mac.apps.setDefault(build)
+        let checked = try await mac.make()
+        #expect(checked.list == read.list)
+        #expect(checked.apps.map(\.reason) == [.isDefault])
+    }
+
     /// The same rule as for Sight's own, by the team of the app's own program.
     @Test(arguments: [PersonsBrowser.Ground.added, .defaultBrowser])
     func `an app of the person's covers the programs that its own team signed`(

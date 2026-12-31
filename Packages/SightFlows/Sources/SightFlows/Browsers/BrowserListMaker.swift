@@ -16,7 +16,7 @@ import SightCore
 /// **It has every copy that macOS knows of and that is not shown to be somebody else's app.** One in the middle of an
 /// update, or one that can't be read, has its place too. All that such a place gives is cover for programs of the
 /// signer that is listed for the browser, or that the person's is kept with, and for those there that can't be read.
-/// A check cut short by the limit at a kept place leaves that whole place covered until a check finishes.
+/// A check cut short by the limit at a kept place or at the default browser leaves that whole place covered.
 public struct BrowserListMaker: Sendable {
     private let shipped: ShippedLists
     private let persons: any PersonsBrowserKeeper
@@ -46,11 +46,17 @@ public struct BrowserListMaker: Sendable {
         // Asked for before the copies are looked for, since there may be no list for it, and judged after: one that
         // can't be read is known as Sight's own only by its place among theirs.
         let named = try await namedDefaultBrowser(besides: before)
-        var own = await ownCopies()
+        var limited = named?.found.checkWasLimited == true
+        var own = await ownCopies(limited: &limited)
         var current: PersonsBrowser?
         if let named {
             if let place = ownPlace(ofDefault: named.found, named.app, among: own) {
                 own.append(place)
+                // The person may have chosen another team's build under this identifier. Until a check can
+                // tell, cover the whole place as well, without saving a second entry for a listed browser.
+                if named.found.checkWasLimited {
+                    own.append(BrowserPlace(named.app))
+                }
             } else {
                 // The last step that can fail. Were there one after it, the default browser would be saved and no list
                 // given, and the next list would not call it new.
@@ -66,18 +72,21 @@ public struct BrowserListMaker: Sendable {
             now[current.id] = named?.found
         }
         let builds = Self.otherBuilds(among: kept, now: now)
-        return await MadeBrowserList(
+        let defaults = await everyPlace(of: currents, now: now, limited: &limited)
+        let added = await everyPlace(of: others, now: now, limited: &limited)
+        return MadeBrowserList(
             pair: shipped.pair,
             list: BrowserList(
                 own: own,
-                defaultBrowser: everyPlace(of: currents, now: now) + currents.compactMap { builds[$0.id] },
-                added: everyPlace(of: others, now: now),
+                defaultBrowser: defaults + currents.compactMap { builds[$0.id] },
+                added: added,
                 addedNow: others.compactMap { builds[$0.id].map { BrowserPlace($0) } },
                 signaturesOf: shipped.pair
             ),
             entries: shipped.browsers.entries,
             apps: shown(kept, current: current?.id, earlier: Set(before.map(\.id)), now: now),
-            earlierOwnList: earlierOwnList
+            earlierOwnList: earlierOwnList,
+            hadLimitedCheck: limited || now.values.contains(where: \.checkWasLimited)
         )
     }
 
@@ -109,10 +118,14 @@ public struct BrowserListMaker: Sendable {
     }
 
     /// Where each copy of a browser on Sight's list is, with the signer that is listed for it.
-    private func ownCopies() async -> [BrowserPlace] {
+    private func ownCopies(limited: inout Bool) async -> [BrowserPlace] {
         var copies: [BrowserPlace] = []
         for program in ownPrograms {
-            copies += await apps.copies(of: program.signingIdentifier).compactMap { ownPlace(of: $0, as: program) }
+            for copy in await apps.copies(of: program.signingIdentifier) {
+                guard let place = ownPlace(of: copy, as: program) else { continue }
+                limited = limited || copy.checkWasLimited
+                copies.append(place)
+            }
         }
         return copies
     }
@@ -243,14 +256,18 @@ public struct BrowserListMaker: Sendable {
     /// and leave it with the app.
     private func everyPlace(
         of kept: [PersonsBrowser],
-        now: [PersonsBrowserID: InstalledApp]
+        now: [PersonsBrowserID: InstalledApp],
+        limited: inout Bool
     ) async -> [BrowserApp] {
         var found = kept.map(\.app)
         found += kept.compactMap { browser in now[browser.id].flatMap { browser.app.moved(to: $0.place) } }
         for app in kept.map(\.app) {
             guard let signature = app.signature, signature.teamIdentifier != nil else { continue }
-            found += await apps.copies(of: ObservedString(signature.signingIdentifier)).compactMap { copy in
-                BrowserApp(copy).flatMap { Self.mayBe(signature, copy, $0) ? app.moved(to: $0.place) : nil }
+            for copy in await apps.copies(of: ObservedString(signature.signingIdentifier)) {
+                guard let there = BrowserApp(copy), Self.mayBe(signature, copy, there),
+                      let moved = app.moved(to: there.place) else { continue }
+                limited = limited || copy.checkWasLimited
+                found.append(moved)
             }
         }
         return found
