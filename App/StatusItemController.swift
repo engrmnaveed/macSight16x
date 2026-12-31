@@ -13,7 +13,7 @@ import SightUI
 @MainActor
 final class StatusItemController: NSObject, MeterDisplay, NSMenuDelegate, NSMenuItemValidation {
     private let statusItem: NSStatusItem
-    private let menu: NSMenu
+    let menu: NSMenu
 
     /// What a plain click does: Glance hooks in here (`GlanceController`).
     var onPrimaryClick: (() -> Void)?
@@ -27,19 +27,26 @@ final class StatusItemController: NSObject, MeterDisplay, NSMenuDelegate, NSMenu
     /// What the menu's "Settings…" does: the Settings window hooks in here (`SettingsWindowController`).
     var onOpenSettings: (() -> Void)?
 
+    /// Opens the same window as the Help menu.
+    var onOpenHelp: (() -> Void)?
+
     /// The updates of this run, whose line the menu shows (M6-02).
     var updates: AppUpdates?
 
     /// Makes the menu bar item. In demo mode the menu says that what the app shows is sample data.
-    init(showsDemoData: Bool) {
-        statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
+    init(
+        showsDemoData: Bool,
+        statusItem: NSStatusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
+    ) {
+        self.statusItem = statusItem
         menu = Self.makeMenu(showsDemoData: showsDemoData)
         super.init()
         menu.delegate = self
-        // The items that open a window, targeted here so they reach `onOpenApp`, `onOpenSettings` and `updates`.
+        // The items that open a window send their actions here.
         menu.item(withTag: Self.openAppTag)?.target = self
         menu.item(withTag: Self.openSettingsTag)?.target = self
         menu.item(withTag: Self.updateTag)?.target = self
+        menu.item(withTag: Self.openHelpTag)?.target = self
         guard let button = statusItem.button else { return }
         button.imagePosition = .imageOnly
         button.target = self
@@ -191,6 +198,10 @@ final class StatusItemController: NSObject, MeterDisplay, NSMenuDelegate, NSMenu
         updates?.press(.update)
     }
 
+    @objc private func openHelp(_: NSMenuItem) {
+        onOpenHelp?()
+    }
+
     /// The tag of the menu's "Open 16x Sight" item.
     private static let openAppTag = 1
 
@@ -200,7 +211,11 @@ final class StatusItemController: NSObject, MeterDisplay, NSMenuDelegate, NSMenu
     /// The tag of the menu's line about updates.
     private static let updateTag = 3
 
-    /// The menu: the demo mode line in demo mode, "Open 16x Sight", "Settings…", the line about updates, then Quit.
+    /// The tag of the menu's help item.
+    private static let openHelpTag = 4
+
+    /// The demo notice and a separator in demo mode, then "Open 16x Sight", "Settings…", the line about updates
+    /// where there is one, Help, a separator and Quit.
     private static func makeMenu(showsDemoData: Bool) -> NSMenu {
         let menu = NSMenu()
         if showsDemoData {
@@ -224,6 +239,11 @@ final class StatusItemController: NSObject, MeterDisplay, NSMenuDelegate, NSMenu
         update.tag = updateTag
         update.isHidden = true
         menu.addItem(update)
+        let help = NSMenuItem()
+        help.title = HelpPages.title
+        help.action = #selector(openHelp(_:))
+        help.tag = openHelpTag
+        menu.addItem(help)
         menu.addItem(.separator())
         let quit = NSMenuItem(
             title: StatusItemText.quit,

@@ -309,7 +309,7 @@ VoiceOver reads each of these as one element, its label and then its value, in t
 
 | Where | Words |
 |---|---|
-| The item's menu | The demo mode line above (in demo mode only), then "Open 16x Sight", which opens the main window, then “Settings…”, then the line about updates where there is one, “Check for updates…” or “Update to version 1.0.1…”, then "Quit 16x Sight" |
+| The item's menu | The demo mode line above (in demo mode only), then "Open 16x Sight", which opens the main window, then “Settings…”, then the line about updates where there is one, “Check for updates…” or “Update to version 1.0.1…”, then "16x Sight Help", then a separator and "Quit 16x Sight" |
 | The item, for VoiceOver | "16x Sight, vitals only" (A5), or "16x Sight, demo mode"; its three actions, "Show menu", "Open 16x Sight" and "Quit 16x Sight" (**proposal**: the action "Open 16x Sight" is new in the same words as the menu item). The meter's rows are not read aloud yet |
 | Glance's footer | "Open 16x Sight" |
 | The window's sidebar | Named "Sections"; each row reads its section's name ("System, selected") |
