@@ -3,8 +3,19 @@
 import Foundation
 import Security
 
-/// What each status of the validity check says. It makes no call of the system's.
+/// What each status of the validity check says, and the kernel's word on running code. No call of the system's is made.
 extension AppleAnchorCheck {
+    /// Whether the kernel took running code with a signature, or may have, by its word: only one that is 0 as a whole
+    /// says that there was none, and where it gives none nobody can say.
+    ///
+    /// `kSecCodeStatusValid` alone does not say it. By `<Security/CSCommon.h>` that bit is taken away once running code
+    /// is changed, and no flag that was taken away or set ever goes back. Code that has a signature has another flag
+    /// too, which stays when it is no longer valid (`CS_SIGNED` in `<kern/cs_blobs.h>`). No flag is asked for by name
+    /// here: whatever else a word says, the program counts as signed, and less is kept.
+    static func mayHoldSignature(status: SecCodeStatus?) -> Bool {
+        status.map { $0.rawValue != 0 } ?? true
+    }
+
     /// The statuses `SecCodeCheckValidity` returns when the signature itself fails: there is none, it is damaged, or
     /// the kernel says the running code is not valid (`<Security/CSCommon.h>`). Any other failure means the check did
     /// not run to an answer, which is not the same as a bad signature.

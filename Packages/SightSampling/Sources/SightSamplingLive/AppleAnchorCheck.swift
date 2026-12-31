@@ -30,7 +30,7 @@ import Security
 ///   checked, among them a file on disk that no longer matches the running code (`errSecCSStaticCodeChanged`).
 /// - Where the check gave no answer and the signature names no team, it is read all the same, as one that was not
 ///   checked, but for the exceptions that `withoutTeam(_:exceptFor:mayBeMacOS:reading:)` names, that file first.
-/// - A file that names nobody is an answer only where the kernel has no valid signature for the running code either
+/// - A file that names nobody is an answer only where the kernel took the running code without a signature too
 ///   (`namingNobody(_:holdsSignature:)`).
 /// - The check does no network work (`kSecCSNoNetworkAccess`, `<Security/CSCommon.h>`). Without it, validation may
 ///   check certificate revocation and notarization online, and Sight makes no network call but those hard rule 6
@@ -94,24 +94,27 @@ enum AppleAnchorCheck {
         /// Sight could not make the requirement to check against, so nothing was asked of the program.
         case noRequirement(OSStatus)
         case notChecked(OSStatus)
-        /// The file at the program's path names nobody, and the kernel holds a valid signature for the code that runs.
-        /// So the file is not whole, or it is not what runs.
+        /// The file at the program's path names nobody, and the kernel took the code that runs with a signature, or may
+        /// have. So the file is not whole, or it is not what runs.
         case fileNamesNobody
     }
 
     /// The signature of the program the process on `pid` runs, checked, with the platform flag only if it stands.
     ///
     /// `checkValidity` is the system's own call, named here and nowhere else; a test hands over another to see what
-    /// the whole check asks the system. Another answer for `mayBeMacOS` shows a test what the system said.
+    /// the whole check asks the system. Another answer for `mayBeMacOS` shows a test what the system said. With another
+    /// `reading` and `mayHoldSignature` it sees what becomes of a file that names nobody.
     static func check(
         pid: pid_t,
         checkValidity: ValidityCall = SecCodeCheckValidity,
-        mayBeMacOS: (SecCode) -> Bool = mayBeMacOS
+        mayBeMacOS: (SecCode) -> Bool = mayBeMacOS,
+        reading: (SecCode, Validity) -> Result<Signature, Failure> = information(of:validity:),
+        mayHoldSignature: (SecCode) -> Bool = mayHoldSignature(_:)
     ) -> Result<Signature, Failure> {
         guest(pid: pid).flatMap { guest in
             signature(
                 asking: { requirement in validity(of: guest, against: requirement, checkValidity: checkValidity) },
-                reading: { validity in information(of: guest, validity: validity) },
+                reading: { validity in reading(guest, validity) },
                 mayBeMacOS: { mayBeMacOS(guest) }
             ).flatMap { read in
                 namingNobody(read) { mayHoldSignature(guest) }
@@ -173,12 +176,13 @@ enum AppleAnchorCheck {
     }
 
     /// The signature of running code as it was read, where it names somebody. Where it has no identifier, that is an
-    /// answer only if the kernel holds no valid signature for the code either: nobody signed it.
+    /// answer only if the kernel took the code without a signature too: nobody signed it.
     ///
     /// Such a program runs: one for Intel processors with no signature at all, where Rosetta is installed (seen on
     /// macOS 27.2). But all that is read of a program comes from the file at its path. While a browser's file is being
     /// written there is no signature in it yet, and the browser that runs would be nobody's, and where the person
-    /// browses stored. The kernel goes by the code it started, and keeps its word then.
+    /// browses stored. So the kernel is asked about the code it started. Its valid bit can be taken away by the same
+    /// change to the file, so the rule goes by its whole word (`mayHoldSignature(status:)`).
     ///
     /// **What stays hidden by it:** a program that the kernel took with a signature, and of whose file no signature can
     /// be read, as one whose certificate part states a false length. From here it looks like a file that is half
@@ -340,10 +344,9 @@ enum AppleAnchorCheck {
         status(of: guest)?.contains(.platform) ?? true
     }
 
-    /// Whether the kernel holds a valid signature for the running code (`kSecCodeStatusValid`), or does not say. It has
-    /// none for a program that nobody signed, whatever is at the program's path.
+    /// Whether the kernel took the running code with a signature, or may have.
     static func mayHoldSignature(_ guest: SecCode) -> Bool {
-        status(of: guest)?.contains(.valid) ?? true
+        mayHoldSignature(status: status(of: guest))
     }
 
     /// The kernel's own word on running code, or `nil` where it gives none.
