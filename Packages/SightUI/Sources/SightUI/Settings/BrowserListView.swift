@@ -9,6 +9,7 @@ public struct BrowserListActions {
     var confirm: @MainActor () -> Void
     var cancel: @MainActor () -> Void
     var closed: @MainActor () -> Void
+    var opened: @MainActor () -> Void
 
     /// Makes the actions: the button that lets the person choose an app, the one in a row that asks whether to take
     /// the app off, the two answers to a question, and that the sheet is gone.
@@ -17,13 +18,15 @@ public struct BrowserListActions {
         remove: @escaping @MainActor (BrowserListPage.Row.ID) -> Void,
         confirm: @escaping @MainActor () -> Void,
         cancel: @escaping @MainActor () -> Void,
-        closed: @escaping @MainActor () -> Void
+        closed: @escaping @MainActor () -> Void,
+        opened: @escaping @MainActor () -> Void = {}
     ) {
         self.add = add
         self.remove = remove
         self.confirm = confirm
         self.cancel = cancel
         self.closed = closed
+        self.opened = opened
     }
 }
 

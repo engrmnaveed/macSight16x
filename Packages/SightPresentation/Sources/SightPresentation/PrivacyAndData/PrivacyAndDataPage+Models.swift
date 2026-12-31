@@ -44,7 +44,7 @@ public extension PrivacyAndDataPage {
                 caption: BrowserListText.rowCaption(browsers.browsers, formatter: formatter),
                 status: nil,
                 button: BrowserListText.rowButton,
-                isEnabled: browsers.browsers != nil
+                isEnabled: browsers.canOpen
             ),
             requests: Requests(WhatLeaves(checks)),
             footer: PrivacyAndDataText.footer
@@ -89,7 +89,8 @@ public extension PrivacyAndDataActions {
                 remove: { browsers.remove(ListedBrowser.Key($0)) },
                 confirm: browsers.confirm,
                 cancel: browsers.cancel,
-                closed: browsers.closed
+                closed: browsers.closed,
+                opened: browsers.opened
             )
         )
     }

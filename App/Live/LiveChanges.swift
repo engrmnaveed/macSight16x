@@ -36,6 +36,7 @@ struct LiveChanges<Lists: Sendable>: Sendable {
     private var arrived: Numbered?
     private(set) var readingsUnderWay = 0
     var defaultUnknown = false
+    var unreadable = false
 
     /// Whether a change is known that is not in force. Nothing of what connects is stored until it is.
     var isOwed: Bool {

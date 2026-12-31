@@ -17,6 +17,8 @@ struct LiveWiringSourceTests {
 
     /// The parts used by the owner, including the readers that the tests leave out.
     private static let imports = [
+        // The two observable services, and the browser service's panel restricted to one application bundle.
+        "import AppKit", "import UniformTypeIdentifiers", "import Observation",
         "import Foundation", "import SightActorsCore", "import SightActorsSessions", "import SightCore",
         "import SightExplain", "import SightFlows", "import SightNet", "import SightPresentation",
         "import SightSampling", "import SightSamplingLive", "import SightStore", "import SightVitals",

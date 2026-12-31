@@ -14,17 +14,32 @@ import Testing
 struct PrivacyAndDataSourceTests {
     // MARK: What the models act on
 
-    /// What deletes the record and what keeps the list are protocols, and no type of the app's stands behind either.
-    @Test(arguments: ["RecordEraser", "BrowserListService"])
-    func `nothing in the app is what the two models act on`(service: String) throws {
-        #expect(try SettingsWindowSourceTests.files(with: service).isEmpty)
+    /// Only the two dormant services conform. LiveWiringSourceTests excludes callers outside App/Live.
+    @Test func `only the uncalled parts stand behind the two models`() throws {
+        #expect(try SettingsWindowSourceTests
+            .lines { $0.contains("RecordEraser") || $0.contains("BrowserListService") } == [
+                "Live/LiveBrowsers.swift: final class LiveBrowsers: BrowserListService {",
+                "Live/LiveRecord.swift: final class LiveRecord: RecordEraser {",
+            ])
     }
 
     // MARK: What can reach the record
 
     /// A function of the app's own could erase the record with neither protocol, and a press could call it.
-    @Test func `the app names an erase once, to say that there is none`() throws {
+    @Test func `only the uncalled owner and its service know an erase and demo mode gets none`() throws {
+        // The service reads the last date and joins the pipeline, vitals and store. The owner holds that one task.
+        let record = "Live/LiveRecord.swift: "
         #expect(try SettingsWindowSourceTests.lines { $0.localizedCaseInsensitiveContains("erase") } == [
+            record + "final class LiveRecord: RecordEraser {",
+            record + "func erase() async -> EraseFailure? {",
+            record + "let date = try? await store.flows.lastErased()",
+            record + "func deleteRecord(using wiring: VitalsWiring) async -> EraseFailure? {",
+            record +
+                "private func deleteRecord(in store: LiveStore, using wiring: VitalsWiring) async -> EraseFailure? {",
+            record + "try await wiring.erase {",
+            record + "try await store.flows.eraseEverything(with: store.metrics)",
+            record + "try await pipeline.erase(by: work, then: finish)",
+            "Live/LiveWiring.swift: var deletion: Task<EraseFailure?, Never>?",
             "PrivacyAndDataSettings.swift: let deleting = DeleteEverythingModel(eraser: nil)",
         ])
     }
@@ -32,10 +47,12 @@ struct PrivacyAndDataSourceTests {
     /// The record can go without that word too: the store deletes its files for the uninstall (`StoreFiles.delete()`),
     /// and whoever knows where they are can. Only HistoryStore opens it today. LiveWiringSourceTests keeps the
     /// recording parts out of reach. They use the store for browser lists, day readers, opening errors and the
-    /// shared database. Only their Mac assembly needs its location.
+    /// shared database. The two uncalled services use it for clearing status and deletion. Only the assembly
+    /// needs its location.
     @Test(arguments: [
         ("SightStore", [
-            "HistoryStore.swift", "Live/LiveLists.swift", "Live/LiveReport.swift", "Live/LiveWiring.swift",
+            "HistoryStore.swift", "Live/LiveBrowsers.swift", "Live/LiveLists.swift", "Live/LiveRecord.swift",
+            "Live/LiveReport.swift", "Live/LiveWiring.swift",
             "Live/RealParts+Mac.swift", "Live/RealParts.swift",
         ]),
         ("MetricsStore", ["HistoryStore.swift", "Live/RealParts.swift"]),

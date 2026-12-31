@@ -13,14 +13,14 @@ struct RecordingBrowserTests {
         let rig = try RecordingRig()
         let owner = try await rig.running()
         let store = try #require(await owner.started.store)
-        var addition: Task<Bool, Never>?
+        var addition: Task<BrowserEdit, Never>?
         try await rig.whileWriterIsBusy {
             addition = Task { await owner.addBrowser(RecordingApps.app()) }
             try await rig.wait { await owner.edit != nil }
             #expect(!store.flows.givesFarEnds)
             #expect(try rig.count("SELECT count(*) FROM persons_browser") == 0)
         }
-        #expect(await addition?.value == true)
+        #expect(await addition?.value == .applied)
         #expect(store.flows.givesFarEnds)
         _ = await owner.stop(.quit)
     }
@@ -99,7 +99,7 @@ struct RecordingBrowserTests {
     @Test func `taking a browser off waits for the newest clearing even when the list is equal`() async throws {
         let rig = try RecordingRig()
         let owner = try await rig.running()
-        #expect(await owner.addBrowser(RecordingApps.app()))
+        #expect(await owner.addBrowser(RecordingApps.app()) == .applied)
         let store = try #require(await owner.started.store)
         let number = try #require(store.removable.first)
         let blocked = RecordingWait()
@@ -113,7 +113,7 @@ struct RecordingBrowserTests {
         #expect(!store.flows.givesFarEnds)
         blocked.release()
         #expect(await changing.value)
-        #expect(await takingOff.value)
+        #expect(await takingOff.value == .applied)
         #expect(try rig.count("SELECT count(*) FROM persons_browser") == 0)
         _ = await owner.stop(.quit)
     }
@@ -155,7 +155,7 @@ struct RecordingBrowserTests {
         let now = try #require(owner.parts.storeTime(of: store))
         await owner.parts.runJobs(in: store, at: now)
         await owner.glanceOpens()
-        #expect(await change.value == false)
+        #expect(await change.value == .saved)
         let held = try rig.places()
         #expect(held.flows == 1 && held.destinations == 1 && held.contacts == 1)
         #expect(held.minutes > 0)

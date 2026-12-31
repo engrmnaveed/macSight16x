@@ -9,6 +9,12 @@ import SightSampling
 import SightSamplingLive
 import SightStore
 
+extension LiveBrowsers {
+    convenience init(_ owner: LiveWiring<RealParts>) {
+        self.init(owner, read: { await LiveAppReader().app(at: $0) })
+    }
+}
+
 extension RealParts {
     /// The only assembly that can look at this Mac. Nothing at launch calls it yet.
     @MainActor static func live(_ wiring: VitalsWiring) -> RealParts? {

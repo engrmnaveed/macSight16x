@@ -32,7 +32,7 @@ struct RecordingDefaultTests {
             let edit = Task { await owner.addBrowser(RecordingApps.app("Other")) }
             try await rig.wait { await owner.turnsUnderWay == 2 }
             copies.release()
-            #expect(await edit.value)
+            #expect(await edit.value == .applied)
             running = owner
         }
         await check.value

@@ -5043,7 +5043,7 @@ With a build that has an address and a key:
 
 ## 20. Settings: Privacy and data (M6-16)
 
-E5 as release 1.0 has it, from the lead's rulings on M6-16's plan (24 December 2026). **What stands so far** is the words, the times, the models with their two seams, and the tab with its two sheets as views over them. Demo mode's Settings shows the tab. Live mode's does not yet, and nothing in the app deletes anything or changes a list of browsers.
+E5 as release 1.0 has it, from the lead's rulings on M6-16's plan (24 December 2026). The words, models, views and live services are built. Only demo mode shows the tab. Launch makes neither live service.
 
 ### 20.1 Rules of its words
 
@@ -5137,11 +5137,11 @@ The footer is E5's: "No accounts, no telemetry, no advertising."
 
 `PrivacyAndDataView` (`SightUI`) draws a `PrivacyAndDataPage`, whole sentences and no observed text, in E5's rows and cards: the times, “Your data”, “Browsers”, “What leaves this Mac”, and the footer. `PrivacyAndDataPage+Models` and `BrowserListPage+Model` (`SightPresentation`) make the values from the two models, and `PrivacyAndDataActions` made from the models has each button do the model's own act.
 
-**In the app the tab is demo mode's alone** (`PrivacyAndDataSettings`, `App/`). Its row deletes nothing and says so, the list has the seven browsers that Sight's own is to come with, by name alone (`DemoBrowsers`), and can't be changed, and what leaves this Mac is “Nothing in demo mode.” `PrivacyAndDataSourceTests` holds that nothing in the app deletes a record or keeps a list of browsers: neither model has anything to act on, one file of the app reaches the record and has no way to take from it, no line names an erase, and nothing but the models' own acts is put on the tab. Before "Delete everything" acts in the app, three things have to be true:
+**In the app the tab is demo mode's alone** (`PrivacyAndDataSettings`, `App/`). Its row deletes nothing and says so, the list has the seven browsers that Sight's own is to come with, by name alone (`DemoBrowsers`), and can't be changed, and what leaves this Mac is “Nothing in demo mode.” `PrivacyAndDataSourceTests` and `LiveWiringSourceTests` hold the services inside the uncalled recording parts and both models in demo mode with nothing to act on.
 
-- What watches agents' sessions is told of an erase and forgets them too.
-- What the store still owes after an erase is asked for only when the app's own erase is over.
-- **While everything is being deleted, the list of browsers can't be refreshed, added to or removed from.** Its controls are off until the erase is over, and the sheet says why, in the copy guide's pattern. Nothing holds this yet: the two models do not know of each other.
+- **The live row** reads `LiveRecord` for the last deletion and what is still owed to the files. The owner forgets sessions and begins the day again once, then tries the clean-up ([architecture.md](architecture.md) §17). The row asks how that ended after the erase and again when a retry ends.
+- **Opening the list** asks for the default browser. `LiveBrowsers` shows the list made for this Mac. Its open panel chooses one app. The service checks it again before saving and asks again about the default before taking an app off. A saved change can still be waiting for its clearing.
+- **The two controls wait for each other.** Give `DeleteEverythingModel` the tab's `BrowserListModel`. While a question about deletion stands or deletion is under way, the list cannot open, refresh or change. While it refreshes, chooses, asks or changes, the row cannot ask to delete. The controls are off without a line of explanation pending approved words.
 
 **The height.** The page is 734 pt high with nothing to say of the record, and 780 with the longest line under “Delete everything”. It is the highest tab, and the one that the window's limit is there for on most displays (§17.4): past 700 pt, or less on a small one, it scrolls. In demo mode, where nothing leaves this Mac, it is 638 and stands whole on a display of 1440 × 900.
 

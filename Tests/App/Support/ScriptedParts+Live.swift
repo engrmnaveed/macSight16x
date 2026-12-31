@@ -138,6 +138,8 @@ extension ScriptedParts: LiveParts {
         _ = await ask(.runJobs)
     }
 
+    func retryCleanup(in _: Made) async {}
+
     /// The pipeline that opens nothing any more ends the wait for its opening, as the real one does. A rebuild is owed
     /// still where the test has this step refuse.
     func stopPipeline(_: Made, rebuilding: Bool) async -> Bool {

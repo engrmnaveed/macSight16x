@@ -19,6 +19,9 @@ struct SheetSourceTests {
     /// The place where `SightWindow` lets a quit through, the notices, the list of browsers with its two questions, and
     /// the question before everything is deleted. `UpdatePreviewContent.sheet` is a picture's.
     private static let sheets = [
+        // The uncalled browser service attaches one app picker to the list and drops its choice on close.
+        "App/Live/LiveBrowsers.swift: @ObservationIgnored private var panel: NSOpenPanel?",
+        "App/Live/LiveBrowsers.swift: let picker = NSOpenPanel()",
         "App/SightWindow.swift: override func beginSheet(",
         "App/SightWindow.swift: super.beginSheet(sheetWindow, completionHandler: handler)",
         "Packages/SightUI/Sources/SightUI/Settings/AdvancedSettingsView.swift: .sheet(isPresented: presented) {",
