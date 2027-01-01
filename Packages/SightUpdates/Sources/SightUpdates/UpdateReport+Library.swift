@@ -5,6 +5,22 @@ import SightExplain
 import SightPresentation
 import Sparkle
 
+extension UpdateConversation {
+    /// A release that the library found, with what it waits to hear.
+    struct Found {
+        /// The version and the build number, as the list has them.
+        let version: String
+        let build: String
+        /// What changed, where the list has it as plain text.
+        let notes: String?
+        /// Whether it can only be read about, and not fetched.
+        let isOnlyNews: Bool
+        /// Whether its installation has begun already, in an earlier run.
+        let isReady: Bool
+        let reply: (SPUUserUpdateChoice) -> Void
+    }
+}
+
 /// A release in the list of versions, as it is written there.
 struct ListedRelease {
     let version: String

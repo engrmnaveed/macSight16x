@@ -185,10 +185,14 @@ public final class SparkleUpdater: UpdaterService {
         updater?.sessionInProgress ?? false
     }
 
+    var canAsk: Bool {
+        !isBusy && updater?.canCheckForUpdates == true
+    }
+
     private func askIfPossible() {
-        guard isAsking, !isBusy, let updater, updater.canCheckForUpdates,
-              conversation?.isInTime() == true else { return }
+        guard isAsking, canAsk, let updater, let conversation, conversation.isInTime() else { return }
         isAsking = false
+        conversation.asked()
         updater.checkForUpdates()
     }
 
