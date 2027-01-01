@@ -1,7 +1,7 @@
 #!/usr/bin/python3 -I
 # SPDX-License-Identifier: Apache-2.0
-"""After publishing a final: Scripts/make-version-list TAG COMMIT --account ALIAS (--first | --previous FILE).
-Only the person making the release runs this. It writes a file locally. See releasing.md §6.4.
+"""Scripts/make-version-list TAG COMMIT --account ALIAS (--first | --previous FILE) [--never-listed TAG]...
+Only the person making the release runs this after publishing a final. See releasing.md §6.4.
 """
 import sys
 
@@ -192,16 +192,16 @@ class Writer(r.Tools):
                            env={"HOME": r.account_home()})
         return signature(said.removesuffix("\n"))
 
-    def read(self, path, tags):
+    def read(self, path):
         require(path.is_file() and path.stat().st_size <= LIMIT)
         body, marker, footer = path.read_bytes().rpartition(MARK)
         signed = footer.split(b"\n", 1)[0].decode().removeprefix("edSignature: ")
         require(marker + footer == block(body, signed))
         self.body.write_bytes(body)
         self.verify(self.body, signed)
-        return self.parse(body, tags)
+        return self.parse(body)
 
-    def parse(self, body, tags):
+    def parse(self, body):
         # Check the four exclusions independently of the renderer, including if the writer changes.
         require(b"<!" not in body and b"\0" not in body and len(body) <= LIMIT)
         root = ElementTree.fromstring(body.decode())
@@ -215,9 +215,10 @@ class Writer(r.Tools):
             items.append(Item(node.findtext("title"), node.findtext(f"{{{SPACE}}}version"),
                               node.findtext(f"{{{SPACE}}}minimumSystemVersion"), node.findtext("description"),
                               file["url"], file["length"], signature(file[f"{{{SPACE}}}edSignature"])))
-        require(["v" + item.version for item in items] == tags)
         last = "0"
-        for item, tag in zip(items, tags):
+        for item in items:
+            require(r.VERSION.fullmatch(item.version))
+            tag = "v" + item.version
             self.order(item.build, item.minimum, last)
             last = item.build
             check_notes(item.notes)
@@ -235,8 +236,17 @@ class Writer(r.Tools):
         self.step = ("Couldn’t verify the previous list and its release history. "
                      "If you lost your copy, fetch the last published list and pass it with --previous.")
         self.body = self.work / "body.txt"
-        require(bool(previous) == (len(self.tags) > 1))
-        old = self.read(Path(previous), self.tags[:-1]) if previous else []
+        old = self.read(Path(previous)) if previous else []
+        listed = ["v" + item.version for item in old]
+        self.step = "Only earlier public finals absent from the previous list may be named with --never-listed."
+        require(self.skipped.issubset(self.tags[:-1]) and self.skipped.isdisjoint(listed))
+        expected = [tag for tag in self.tags[:-1] if tag not in self.skipped]
+        missing = [tag for tag in expected if tag not in listed]
+        if missing:
+            self.step = "Missing earlier finals: " + ", ".join(missing) + ". Check the previous list or --never-listed."
+            raise r.Failed()
+        self.step = "The previous list doesn’t match the earlier public finals in version order."
+        require(listed == expected and bool(old) == bool(previous))
         prefix = self.body.read_bytes().removesuffix(b"</channel></rss>\n") if old else b""
         self.step = "A release is invalid, repeated or out of order."
         self.order(self.build, self.minimum, old[-1].build if old else "0")
@@ -253,13 +263,13 @@ class Writer(r.Tools):
                    str(self.length), signed)
         items = old + [new]
         body = render(items)
-        require(body.startswith(prefix) and self.parse(body, self.tags) == old + [new])
+        require(body.startswith(prefix) and self.parse(body) == old + [new])
         self.step = "Couldn’t verify the signed list."
         self.body.write_bytes(body)
         require(self.body.read_bytes() == body)
         data = body + block(body, self.sign(self.body))
         result.write_bytes(data)
-        require(self.read(result, self.tags) == items)
+        require(self.read(result) == items)
         self.verify(self.image, signed)
         self.step = "Sight couldn’t confirm the signed release."
         expected = dict(version=self.version, build=self.build, running=old[-1].build if old else self.build, notes=notes)
@@ -275,7 +285,18 @@ class Writer(r.Tools):
         require(match and not match[2] and r.COMMIT.fullmatch(request.commit))
         require(arguments[2] == "--account" and r.PROFILE_NAME.fullmatch(arguments[3]))
         self.account = arguments[3]
-        require(arguments[4:] == ["--first"] or (len(arguments) == 6 and arguments[4] == "--previous" and arguments[5]))
+        previous, self.skipped = None, set()
+        options = iter(arguments[4:])
+        for option in options:
+            if option == "--never-listed":
+                tag = next(options)
+                require(tag not in self.skipped)
+                self.skipped.add(tag)
+            else:
+                require(previous is None and option in ("--first", "--previous"))
+                previous = "" if option == "--first" else next(options)
+                require(option == "--first" or previous)
+        require(previous is not None)
         require(os.geteuid() and sys.stdin.isatty() and not r.misplaced(__file__, PLACE))
         outputs = ROOT / r.OUTPUT_PLACE
         finished = outputs / ("list-" + request.tag)
@@ -295,7 +316,7 @@ class Writer(r.Tools):
             self.expect([r.SWIFT, "build", *self.reader, "--build-tests"], self.step, minutes=30)
             out = self.work / "unfinished"
             out.mkdir(mode=0o700)
-            self.append(arguments[5] if len(arguments) == 6 else None, out / "appcast.xml")
+            self.append(previous, out / "appcast.xml")
             self.step = "Couldn’t save a new list. Check space and previous output."
             r.on_the_disk(str(out))
             require(not os.path.lexists(finished))
