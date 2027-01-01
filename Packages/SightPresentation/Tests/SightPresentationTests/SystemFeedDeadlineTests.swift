@@ -57,6 +57,26 @@ struct SystemFeedDeadlineTests {
 
     // MARK: - The deadline
 
+    @Test(arguments: [false, true], [-90.0, 1801])
+    func `the waking deadline publishes despite a wall clock jump`(opening: Bool, jump: Double) async throws {
+        let store = FixtureHistory.known(0.4, through: History.base)
+        await store.hold()
+        let world = await World.make(history: opening ? .opening : .open(store), range: .day)
+        await world.record(from: -60)
+        await world.show(.cpu, awaitingHistory: false)
+        let deadline = try #require(world.feed.charts.reader.tasks.last)
+        world.clock.set(World.start.addingTimeInterval(jump))
+        await world.deadline.pass()
+        await deadline.value
+        await world.feed.settle(awaitingHistory: false)
+        #expect(world.detail?.now == world.clock.now)
+        #expect(world.detail?.usage.note.missingHistory?.reason == (opening ? .notOpen : .notRead))
+        #expect(world.feed.storeReads == (opening ? 0 : 1))
+        #expect(await world.deadline.lengths == [.seconds(10)])
+        world.feed.close()
+        await store.release()
+    }
+
     /// No wakeup or change of the handle is needed to say that opening took too long. Opening later still works.
     @Test func `a month says when the store never finishes opening`() async throws {
         let world = await World.make(history: .opening, range: .month)
