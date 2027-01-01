@@ -96,7 +96,7 @@ struct CPUDetailFitTests {
             availability: .available,
             series: VitalSeries(readInterval: nil, points: [
                 VitalPoint(time: now.addingTimeInterval(-Double(ago)), reading: .known(1)),
-                VitalPoint(time: now.addingTimeInterval(-60), reading: .known(0.2)),
+                VitalPoint(time: now, reading: .known(0.2)),
             ])
         ))
         let rects = rects(detail(range: .last30Days, usage: high))
