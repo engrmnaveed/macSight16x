@@ -23,6 +23,15 @@ struct HoldPromptGeometryTests {
 
     // MARK: C1b
 
+    @Test func `the demo notice fits above the hold`() throws {
+        let view = HoldPreviewContent.prompt(HoldSamples.upload, state: HoldSamples.state, showsDetails: false)
+            .environment(\.sightDemoNotice, FirstRunSamples.demoMode)
+        let frames = WindowCheck.rects(of: view)
+        let notice = try part(frames, "demo.notice")
+        #expect(try part(frames, "panel").contains(notice))
+        #expect(try notice.maxY <= part(frames, "strip").minY)
+    }
+
     /// C1b: `gap: 8px; height: 28px; padding: 0 16px`, the glyph 12, the countdown at the trailing edge.
     @Test func `the strip is 28 high across the panel`() {
         let rects = rects()

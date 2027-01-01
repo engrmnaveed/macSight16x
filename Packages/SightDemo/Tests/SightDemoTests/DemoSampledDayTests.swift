@@ -158,7 +158,7 @@ struct DemoSampledDayTests {
             "Sight wasn't running from 03:25 to 07:41, so any connections made then may not be counted.",
             "Sight looks every 5 seconds, so short connections can be missed.",
             "Sight can't see lookups on this Mac, so it has no names for these addresses.",
-            "Sight can't see yet how much each app sends or receives.",
+            "Sight can't see how much each app sends or receives.",
             "Sight doesn't keep what the apps on your list of browsers are connected to, so those places aren't "
                 + "counted.",
         ])

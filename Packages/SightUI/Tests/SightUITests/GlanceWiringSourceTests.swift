@@ -52,7 +52,7 @@ struct GlanceWiringSourceTests {
                     middle: actors.flatMap { GlanceActorsRegion($0, actions: actions.actors) }?.equatable(),
                     update: updateRow
                 )
-                .environment(\.glanceHeightLimit, heightLimit - 2 * GlanceWindow.rim)
+                .environment(\.glanceHeightLimit, room)
             case let .dropdown(dropdown):
             """#,
         ]),
@@ -80,7 +80,7 @@ struct GlanceWiringSourceTests {
                     onBack: actions.onBack,
                     onOpenSystem: actions.openSystem(from: dropdown)
                 )
-                .environment(\.dropdownHeightLimit, heightLimit - 2 * GlanceWindow.rim)
+                .environment(\.dropdownHeightLimit, room)
             }
             """#,
         ]),

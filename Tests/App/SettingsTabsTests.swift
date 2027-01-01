@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import AppKit
+import SightExplain
 import SightUI
 import Testing
 
@@ -20,6 +21,7 @@ struct SettingsTabsTests {
         #expect(tabs.tabViewItems.allSatisfy { $0.image != nil })
         #expect(tabs.selectedTabViewItemIndex == 0)
         #expect(window.title == "General")
+        #expect(window.subtitle == (isDemo ? StatusItemText.demoModeNotice : ""))
     }
 
     @Test func `the window has the name of the tab that is open`() throws {

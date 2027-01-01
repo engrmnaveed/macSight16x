@@ -16,7 +16,7 @@ public struct KeepingRow: Sendable, Hashable, Identifiable {
         case monthAndDay
         /// What names no place.
         case year
-        /// What is never stored.
+        /// What Sight leaves out when it recognizes a browser in time.
         case neverStored
     }
 
@@ -82,7 +82,7 @@ extension KeptRecord {
 /// intervals, and a connection that is over before the next look is never seen.
 private enum Words {
     static let neverStored = String(
-        localized: "Never stored",
+        localized: "Not stored",
         comment: "Settings, Privacy and data: title of the row for what the app does not keep, where others say a time."
     )
     static let month = String(
@@ -113,10 +113,11 @@ private enum Words {
         String(
             localized: """
             What the apps on your list of browsers are connected to, unless an agent opened them. Sight holds it in \
-            memory for up to \(time) after a connection ends.
+            memory for up to \(time) after a connection ends. If Sight doesn't recognize a browser in time, an \
+            address can still be stored.
             """,
             comment: """
-            Settings, Privacy and data: what is never stored. “Them” are the apps on the list. The argument is a \
+            Settings, Privacy and data: what is not stored. “Them” are the apps on the list. The argument is a \
             time, as in “10 min”.
             """
         )

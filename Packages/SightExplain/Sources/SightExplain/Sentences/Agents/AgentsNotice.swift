@@ -250,8 +250,7 @@ public extension Sentence {
         Sentence(body: AgentsNoticeKey.othersAppearWhenTheyRun.text())
     }
 
-    /// The line in place of an empty Bots group when the list of agents names no bot (a proposal, the lead's ruling Q23
-    /// on M2-12): "Sight's list of agents has no bots yet, so it recognizes none."
+    /// The line in place of an empty Bots group when the list of agents names no bot (copy guide §5).
     static var noBotsRecognized: Sentence {
         Sentence(body: AgentsNoticeKey.noBotsRecognized.text())
     }

@@ -94,7 +94,8 @@ final class SettingsWindowController: NSObject, NSWindowDelegate {
     func makeWindow() -> SettingsWindow {
         let tabs = SettingsTabs()
         tabs.tabStyle = .toolbar
-        let shown = SettingsTab.shown(isDemo: privacy?.browsers.isDemo == true)
+        let isDemo = privacy?.browsers.isDemo == true
+        let shown = SettingsTab.shown(isDemo: isDemo)
         for item in shown.compactMap(item) {
             tabs.addTabViewItem(item)
         }
@@ -108,6 +109,7 @@ final class SettingsWindowController: NSObject, NSWindowDelegate {
         // The tabs are shown one way, a symbol over its name, with no menu to change that and nothing kept of it.
         window.toolbar?.allowsDisplayModeCustomization = false
         window.title = shown.first?.title ?? ""
+        window.subtitle = isDemo ? StatusItemText.demoModeNotice : ""
         window.delegate = self
         room.measure(window)
         // The first layout has the tab as it was drawn before the room was measured. The second has it in that room.

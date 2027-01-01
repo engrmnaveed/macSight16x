@@ -196,12 +196,12 @@ struct AgentsListSentenceTests {
         #expect(Sentence.agentsNotices([.registryRefused], lacks: behind, recognizesBots: false)?.text
             == "Sight hasn't read the latest connections, so some may not be counted. "
             + "Sight couldn't read its list of agents, so it recognizes none. "
-            + "Sight's list of agents has no bots yet, so it recognizes none.")
+            + "Sight's list of agents has no bots, so it recognizes none.")
     }
 
     /// The long form of the list has no closing line, so the notice says it (ruling Q23).
     @Test func `with no bot recognized, the notices end with that`() {
-        let none = "Sight's list of agents has no bots yet, so it recognizes none."
+        let none = "Sight's list of agents has no bots, so it recognizes none."
         #expect(Sentence.agentsNotices([], lacks: nil, recognizesBots: false)?.text == none)
         let notices: [AgentsNotice] = [.listedOnly]
         #expect(Sentence.agentsNotices(notices, lacks: nil, recognizesBots: false)?.text

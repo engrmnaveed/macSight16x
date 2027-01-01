@@ -180,7 +180,7 @@ struct BrowserListWordsTests {
             "Orbit is already on the list.",
             "Orbit is part of macOS, so it can't be added.",
             "Sight can't be added. Its own connections stay in view.",
-            "Sight knows Example Agent as an agent, so it can't be added. What agents are connected to is kept.",
+            "Sight knows Example Agent as an agent, so it can't be added.",
             "Orbit is your default browser now, so it stays on the list.",
             "Sight couldn't read Orbit. Nothing changed.",
             "Sight couldn't save the list. Nothing changed.",

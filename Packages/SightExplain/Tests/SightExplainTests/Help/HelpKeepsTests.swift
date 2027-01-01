@@ -37,7 +37,7 @@ struct HelpKeepsTests {
         #expect(text.contains(kind.helpWords), "\(text)")
         let time = Formats.formatter.retention(kind.time)
         if kind == .browsersPlaces {
-            #expect(name == "Never stored" && text.contains("in memory for up to \(time) after"))
+            #expect(name == "Not stored" && text.contains("in memory for up to \(time) after"))
         } else {
             #expect(name == time)
         }

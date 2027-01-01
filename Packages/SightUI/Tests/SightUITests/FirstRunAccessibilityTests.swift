@@ -83,7 +83,7 @@ struct FirstRunAccessibilityTests {
             "AXStaticText | Click the meter in the menu bar any time to see who is doing what.",
             "AXStaticText | The meter's rows, from the top | CPU, Memory, Network, Your agents",
             "AXButton | A choice",
-            "AXStaticText | Demo mode: sample data, not this Mac",
+            "AXStaticText | Demo mode: sample data and planned features",
             "AXButton | Back",
             "AXButton | Done",
         ])

@@ -88,7 +88,12 @@ enum LedgerNotes {
         let gaps = coverage.gaps.filter(\.mayHaveMissed).map { Missed($0) }
         let looks = looksToTell(coverage, isSampled: isSampled).compactMap { Missed($0) }
         let missed = (gaps + looks).sorted { ($0.from, $0.to) < ($1.from, $1.to) }
-        return lines(missed, andMore: coverage.gapsLeftOut, since: day.start, eachUpTo: most, formatter)
+        let count = missed.count + coverage.gapsLeftOut
+        guard count > most || coverage.gapsLeftOut > 0 else {
+            return missed.map { $0.line(since: day.start, formatter) }
+        }
+        let key: LedgerSummaryKey = day.scope.life == nil ? .manyGaps : .sessionGaps
+        return [key.text(formatter.count(count))]
     }
 
     /// The lines of those times alone in which Sight was only at one of its two limits. The activity timeline has a
@@ -100,19 +105,6 @@ enum LedgerNotes {
         let limits = day.coverage.gaps.filter(\.looksWentOn)
         guard limits.count > timeLines else { return limits.map { Missed($0).line(since: day.start, formatter) } }
         return times(day, isSampled: isSampled, eachUpTo: timeLines, formatter)
-    }
-
-    /// A line for each of these times and none more, or one line that counts them all where that is more than `most`.
-    private static func lines(
-        _ missed: [Missed],
-        andMore leftOut: Int,
-        since start: Date,
-        eachUpTo most: Int,
-        _ formatter: SightFormatter
-    ) -> [String] {
-        let count = missed.count + leftOut
-        guard count > most || leftOut > 0 else { return missed.map { $0.line(since: start, formatter) } }
-        return [LedgerSummaryKey.manyGaps.text(formatter.count(count))]
     }
 
     /// The stretches seen only at looks that are told with their times: none where there were more than are listed.

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import AppKit
+import SightExplain
 import SightPresentation
 import SightUI
 import SwiftUI
@@ -190,6 +191,8 @@ private struct HoldPromptRootView: View {
             case nil: EmptyView()
             }
         })
+        // Only the sample day opens this panel, including the notice that follows the prompt.
+        .environment(\.sightDemoNotice, StatusItemText.demoModeNotice)
         // The window is never the key one, so each click in it is a first click. It has to press.
         .allowsWindowActivationEvents(true)
     }

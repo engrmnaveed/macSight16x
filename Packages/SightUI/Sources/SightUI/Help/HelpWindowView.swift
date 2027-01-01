@@ -13,6 +13,7 @@ import SwiftUI
 public struct HelpWindowView<Subject: Hashable & Sendable>: View {
     private let content: HelpContent<Subject>
     @Binding private var selection: Subject
+    @Environment(\.sightDemoNotice) private var demoNotice
     private let openDownloadPage: @MainActor () -> Void
 
     /// Makes the content, with the page that is shown and what the button on a page does.
@@ -44,7 +45,7 @@ public struct HelpWindowView<Subject: Hashable & Sendable>: View {
             }
             .toolbar {
                 ToolbarItem(placement: .navigation) {
-                    WindowTitle(content.title, subtitle: nil)
+                    WindowTitle(content.title, subtitle: demoNotice)
                 }
                 .sharedBackgroundVisibility(.hidden)
             }

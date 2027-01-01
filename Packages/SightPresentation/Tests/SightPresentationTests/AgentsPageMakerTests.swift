@@ -13,7 +13,7 @@ import Testing
 @Suite(.hangCeiling)
 @MainActor
 struct AgentsPageMakerTests {
-    nonisolated static let noBots = "Sight's list of agents has no bots yet, so it recognizes none."
+    nonisolated static let noBots = "Sight's list of agents has no bots, so it recognizes none."
     nonisolated static let refused = "Sight couldn't read its list of agents, so it recognizes none."
     nonisolated static let network = "Sight recognizes agents by a list that comes with the app. "
         + "An agent that isn't on the list isn't shown as one."

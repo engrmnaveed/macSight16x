@@ -52,7 +52,7 @@ struct SessionTreeTests {
             "9 more.",
             "Show all 17",
             "Sight can't see lookups on this Mac, so it has no names for these addresses.",
-            "Sight can't see yet how much each app sends or receives.",
+            "Sight can't see how much each app sends or receives.",
         ])
     }
 

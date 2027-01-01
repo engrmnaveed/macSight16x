@@ -14,6 +14,7 @@ import SwiftUI
 final class HelpWindowController: NSObject, NSWindowDelegate {
     private let facts: HelpFacts
     private let windows: OpenWindows
+    private let subtitle: String?
     private let openDownloadPage: @MainActor () -> Void
     private let putInFront: @MainActor (HelpWindow) -> Void
     private var window: HelpWindow?
@@ -21,11 +22,12 @@ final class HelpWindowController: NSObject, NSWindowDelegate {
     /// Makes the controller over what is so of this copy, the count of Sight's windows, and what the button on a page
     /// does. A test gives a `putInFront` of its own, so that its window is never shown.
     init(
-        facts: HelpFacts, windows: OpenWindows, openDownloadPage: @escaping @MainActor () -> Void,
+        facts: HelpFacts, windows: OpenWindows, isDemo: Bool = false, openDownloadPage: @escaping @MainActor () -> Void,
         putInFront: @escaping @MainActor (HelpWindow) -> Void = HelpWindowController.showInFront
     ) {
         self.facts = facts
         self.windows = windows
+        subtitle = isDemo ? StatusItemText.demoModeNotice : nil
         self.openDownloadPage = openDownloadPage
         self.putInFront = putInFront
         super.init()
@@ -52,7 +54,9 @@ final class HelpWindowController: NSObject, NSWindowDelegate {
         let pages = HelpPages(facts, formatter: EnvironmentValues().sightFormatter)
         let window = HelpWindow.make(
             showing: HelpWindowRoot(content: HelpContent(pages), openDownloadPage: openDownloadPage)
+                .environment(\.sightDemoNotice, subtitle)
         )
+        window.subtitle = subtitle ?? ""
         window.delegate = self
         return window
     }

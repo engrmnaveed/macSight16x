@@ -124,8 +124,9 @@ struct LookLimitedDayTests {
         let both = try WatchLimitedDayTests.hours(4) + (1 ... 4).map {
             try Self.unread(Double($0) * 3600 + 500, Double($0) * 3600 + 900)
         }
-        let counted = ["Sight may have missed connections 5 times on this day."]
-        #expect(try Self.pages(both + [LedgerWords.gap(20000, 20100)]) == Array(repeating: counted, count: 5))
+        let day = ["Sight may have missed connections 5 times on this day."]
+        let session = ["Sight may have missed connections 5 times in this session."]
+        #expect(try Self.pages(both + [LedgerWords.gap(20000, 20100)]) == [day, day, day, day, session])
     }
 
     /// The session began in the watch's time and was gone before the looks'. It is told of the time Network tells of.

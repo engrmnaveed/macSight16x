@@ -66,7 +66,7 @@ struct SystemTextTests {
         #expect(SystemText.protectionOff == "Protection is off, so top users are listed by app, not by agent.")
         #expect(SystemText.turnOn == "Turn on")
         #expect(SystemText.noConnectionSince("10:01 AM") == "No connection since 10:01 AM")
-        #expect(SystemText.networkNoUsers == "Sight can't see yet how much each app sends or receives.")
+        #expect(SystemText.networkNoUsers == "Sight can't see how much each app sends or receives.")
         #expect(SystemText.notAvailable == "Not available.")
     }
 

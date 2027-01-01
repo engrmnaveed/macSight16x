@@ -44,6 +44,6 @@ struct SettingsTabLimitTests {
     }
 
     @Test func `the pages are as high as the documents say`() {
-        #expect(SettingsTab.allCases.map { Self.rects($0, atMost: .infinity)["page"]?.height } == [460, 334, 734])
+        #expect(SettingsTab.allCases.map { Self.rects($0, atMost: .infinity)["page"]?.height } == [460, 334, 748])
     }
 }

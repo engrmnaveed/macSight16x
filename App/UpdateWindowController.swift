@@ -75,6 +75,7 @@ final class UpdateWindowController: NSObject, NSWindowDelegate {
         )
         window.contentViewController = hosting
         window.title = UpdateText.windowTitle
+        window.subtitle = updates.model.setup.launch == .demo ? StatusItemText.demoModeNotice : ""
         window.delegate = self
         // Measured first: a content that was never laid out has no size yet, and the window would open off the middle.
         // From then on the window follows its content, and its top edge stays.

@@ -40,7 +40,7 @@ struct LedgerWordsSourceTests {
             "addressesStopped": ["2"], "addressStopped": ["1"], "gapNotRunning": ["03:25", "07:41"],
             "gapNotLooking": ["03:25", "07:41"],
             "gap": ["03:25", "07:41"], "gapAround": ["03:25"], "manyGaps": ["5"], "shortMissed": ["5 seconds"],
-            "readOnlyThrough": ["08:00"],
+            "sessionGaps": ["5"], "readOnlyThrough": ["08:00"],
             "looked": ["5 seconds", "03:00", "03:25"], "lookedAtIntervals": ["03:00", "03:25"],
             "talkedSince": ["26 services", "14:00"], "sawSince": ["26 services", "14:00"],
             "sawConnected": ["214 different addresses"], "sawConnectedSince": ["214 different addresses", "14:00"],

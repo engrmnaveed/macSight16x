@@ -7,7 +7,7 @@ import Testing
 /// The menu bar item's menu and VoiceOver actions, word for word, with the product's name from its constant.
 struct StatusItemTextTests {
     @Test func `the demo mode line is the copy guide's`() {
-        #expect(StatusItemText.demoModeNotice == "Demo mode: sample data, not this Mac")
+        #expect(StatusItemText.demoModeNotice == "Demo mode: sample data and planned features")
     }
 
     @Test func `quit names the product from its constant`() {

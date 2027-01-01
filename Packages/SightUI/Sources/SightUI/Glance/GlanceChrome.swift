@@ -54,6 +54,7 @@ public struct GlanceChrome<Content: View>: View {
             style: .continuous
         )
         content
+            .modifier(PanelSubtitle())
             .frame(width: GlanceLayout.contentWidth)
             .clipShape(inner)
             .background {
