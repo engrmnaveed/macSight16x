@@ -40,7 +40,7 @@ enum NetworkOwnerRun: AttributedStringKey {
 /// in `caption` and `ink-3`, cut at its end so that the name stays and the owner goes first. A place's row is a title
 /// over a second line: the title a host in `data`, an address in `data` or words in `body`, the second line `caption`
 /// and `ink-2` (words) or `data-small` and `ink-2` (a host or an address). Each takes the lines its content allows
-/// (`NetworkStyle.lines`) and the row grows to hold them: words two, then cut at their end; a host and an address as
+/// (`NetworkStyle.lines`) and the row grows to fit them: words two, or three under "Not kept", a host and an address as
 /// many as they need, never cut. The words come from the row's values and are drawn as they are,
 /// never read as a key or as Markdown. Each line that can be cut carries its whole plain reading as its help tag.
 struct NetworkServiceCell: View {
@@ -73,7 +73,7 @@ struct NetworkServiceCell: View {
                     Text(detail.text)
                         .sightType(NetworkStyle.detail(row.detailContent))
                         .foregroundStyle(SightColor.ink2)
-                        .lineLimit(NetworkStyle.lines(row.detailContent))
+                        .lineLimit(NetworkStyle.detailLines(row))
                         .fixedSize(horizontal: false, vertical: true)
                         .truncationMode(.tail)
                         .helpTag(help.detail)

@@ -219,6 +219,11 @@ enum NetworkStyle {
     static func lines(_ content: NetworkRow.Content) -> Int? {
         content == .words ? 2 : nil
     }
+
+    /// The web page explanation under "Not kept" needs three lines in a 148 or 160 pt column.
+    static func detailLines(_ row: NetworkRow) -> Int? {
+        row.group.kind == .notKept && row.detailContent == .words ? 3 : lines(row.detailContent)
+    }
 }
 
 extension View {

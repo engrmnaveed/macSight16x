@@ -6,8 +6,8 @@ import SwiftUI
 import Testing
 
 /// Where the ledger cuts text, and where it never does (views.md §15.3, the fix round): a number, an address and a host
-/// that a person needs to read are wrapped onto more lines, never cut; words wrap to two lines and then lose their end;
-/// a service's owner is the first thing to give way on its line. Each is read from a render at the first window and at
+/// that a person needs to read wrap without a cut. Words get two lines, or three for a detail under "Not kept".
+/// A service's owner is the first thing to give way on its line. Each is read from a render at the first window and at
 /// the smallest, against what the same text takes when nothing cuts it, so that none of it depends on a reference
 /// image.
 @MainActor
@@ -136,7 +136,29 @@ struct NetworkWrapTests {
         #expect(last.end >= 7, "the last glyph is the address's own: \(last.end)")
     }
 
-    // MARK: Words wrap to two lines
+    // MARK: Words
+
+    @Test func `a web page explanation fits in full by place and by program`() {
+        let words = "This may be a web page, so Sight doesn't keep what it was connected to."
+        let row = NetworkSamples.Sample(
+            id: "web", group: NetworkGroup(kind: .notKept, title: "Not kept"), title: "Not kept", detail: words,
+            users: NetworkSamples.users([.other], "Mail"), data: NetworkSamples.notKnown, form: .place,
+            titleContent: .words, detailContent: .words
+        ).row
+        let help = NetworkSpoken.help(row)
+        #expect(help.detail == words && NetworkSpoken.row(row).label.contains(words))
+        for width: CGFloat in [148, 160] {
+            let cell = NetworkServiceCell(row: row, help: help, place: 0).frame(width: width)
+            let whole = NetworkTextCheck.naturalHeight(words, type: .caption, lineHeight: 14, width: width)
+            #expect(whole == 42)
+            expectRect(WindowCheck.rects(of: cell), "row.0.detail", height: whole)
+        }
+        let mail = NetworkSamples.program("mail", .other, "Mail", title: "Not kept", notes: [words])
+        let frames = NetworkProgramGeometryTests.rects(NetworkPrograms(rows: [mail]), width: 704)
+        #expect(NetworkLayout.programColumns(width: 704)[1] == 336)
+        expectRect(frames, "program.0.note.0", height: 28)
+        #expect(NetworkSpoken.program(mail, isOpen: false).label.contains(words))
+    }
 
     /// A second line in words wraps to a second line before it loses its end: the browsers' "Not kept" explanation at
     /// the smallest window is two lines, whole; one longer than two lines is cut at its end.
