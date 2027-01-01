@@ -218,6 +218,20 @@ struct NowActivityTests {
         }
     }
 
+    @Test func `a replacement at the same location keeps its observed name since the last look`() async throws {
+        let signed = try InsideDay.app("Cursor", isRegistered: true)
+        let replacement = try Subject(
+            id: signed.id, session: nil, kind: .app, name: .observed(ObservedString("Cursor")),
+            basis: Subject.Basis(strength: .observed, rule: nil, sessionRootRunning: nil)
+        )
+        let first = try Self.seen(1, by: signed, from: Self.at(9, 10), until: Self.at(9, 20))
+        let second = try NetworkProgramsTests.connection(
+            by: replacement, to: .notKept, from: Self.at(10, 0), until: nil
+        )
+        let newest = try await Self.newest(Self.feed([first, second]), lastLook: Self.at(9, 30))
+        #expect(Self.said(newest.lines).map(\.words) == ["A program named Cursor is online."])
+    }
+
     /// The program was found to be a browser before the look, and an address of it came after: no line names one.
     @Test func `what came since the look has no place of a program known to be a browser`() async throws {
         let arc = try NetworkProgramsTests.subject("Arc")
