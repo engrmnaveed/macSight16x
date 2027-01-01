@@ -26,6 +26,16 @@ struct LiveWiringSourceTests {
         "private func install(_ days: LiveDays?) {",
     ].map { "App/RecordingPages.swift: " + $0 }
 
+    @Test func `the live pages supply the count and hear Glance open`() throws {
+        #expect(try SettingsWindowSourceTests.holds(["pages?.join(feed, glance)"], in: "AppDelegate.swift"))
+        #expect(try SettingsWindowSourceTests.holds([
+            "func join(_ feed: MeterFeed<StatusItemController>, _ glance: GlanceController) {",
+            "feed.countAgents { [self] in await count() }",
+            "glance.onOpening = { [owner] in Task { await owner.glanceOpens() } }",
+            "}",
+        ], in: "AppDelegate.swift"))
+    }
+
     @Test func `demo mode gets no opening, lock, sampler, updater check or deletion service`() throws {
         typealias App = SettingsWindowSourceTests
         #expect(try App.lines { $0.contains("var pages: RecordingPages") || $0.contains("self.pages =") } == [

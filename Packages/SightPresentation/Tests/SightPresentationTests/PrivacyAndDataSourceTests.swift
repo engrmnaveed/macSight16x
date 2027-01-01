@@ -41,12 +41,16 @@ struct PrivacyAndDataSourceTests {
 
     private static func deletion(_ line: String) -> Bool {
         line.contains("deleteRecord") || line.contains("StoreFiles")
+            || line.contains(/\.\s*(confirm\s*\(|deleting\b)/)
     }
 
     @Test(arguments: [
         "func remove() async { _ = await owner.deleteRecord(using: wiring) }",
         "extension AppDelegate { func remove() { StoreFiles(of: url).delete() } }",
         "struct Another { let remove = StoreFiles(of: url).delete }",
+        "func remove() { models.deleting.ask() }",
+        "extension AppDelegate { func remove() { row.confirm() } }",
+        "struct Other { func remove() { row.confirm () } }",
     ])
     func `extra entry points also count in a file of the live parts`(line: String) {
         #expect(Self.deletion(line))
@@ -54,12 +58,20 @@ struct PrivacyAndDataSourceTests {
 
     @Test func `only the service asks to delete and nothing here removes the files`() throws {
         let live = "Live/LiveRecord.swift: "
+        let settings = "PrivacyAndDataSettings.swift: "
         #expect(try SettingsWindowSourceTests.lines(where: Self.deletion) == [
             live + "let failure = await owner.deleteRecord(using: wiring)",
             live + "func deleteRecord(using wiring: VitalsWiring) async -> EraseFailure? {",
             live + "let failure = await deleteRecord(in: store, using: wiring)",
             live + "private func deleteRecord(in store: LiveStore, using wiring: VitalsWiring) "
                 + "async -> EraseFailure? {",
+            "Live/LiveReport.swift: return .deleting",
+            settings + "deleting: models.deleting, browsers: models.browsers, checks: checks,",
+            settings + "question: models.deleting.settingsQuestion,",
+            settings + "actions: PrivacyAndDataActions(deleting: models.deleting, browsers: models.browsers)",
+            settings + "models.deleting.closed()",
+            settings + "self.deleting = deleting",
+            "RecordingPages.swift: clearing.deleting = true",
         ])
     }
 
