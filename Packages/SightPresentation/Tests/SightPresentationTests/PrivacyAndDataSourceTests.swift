@@ -66,7 +66,7 @@ struct PrivacyAndDataSourceTests {
             live + "let failure = await deleteRecord(in: store, using: wiring)",
             live + "private func deleteRecord(in store: LiveStore, using wiring: VitalsWiring) "
                 + "async -> EraseFailure? {",
-            "Live/LiveReport.swift: return .deleting",
+            "Live/LiveReport.swift: guard !deleting else { return .deleting }",
             settings + "deleting: models.deleting, browsers: models.browsers, checks: checks,",
             settings + "question: models.deleting.settingsQuestion,",
             settings + "actions: PrivacyAndDataActions(deleting: models.deleting, browsers: models.browsers)",
