@@ -102,7 +102,7 @@ Seven settings in `project.yml` hold it:
 
 **The command line decides, and one other thing with it.** Xcode lets the settings file that the environment variable `XCODE_XCCONFIG_FILE` names go before the project's settings, as it does the command line. Nothing in `project.yml` can shut that out. So whoever sets that variable to a file with the switch in it asks for a release's settings on purpose, and the script that makes a release hands it to no tool. `--built` (§3.3) finds an app that came of it. **Whatever else might set the switch, the finished app has the last word: the script that makes a release is to run `--release` on the very app that it publishes.**
 
-The address stands in `project.yml` and nowhere else. It is written `https://<host name>/<number>/appcast.xml`; the number lets a later release ask for another list while older ones go on asking for theirs.
+The address stands in `project.yml` and nowhere else. It is written `https://<host name>/<number>/appcast.xml`; the number lets a later release ask for another list while older ones go on asking for theirs. Before it is set, and at each release, the person who releases checks that nobody else can come to answer there ([releasing.md](releasing.md) §6.4).
 
 ### 3.2 The library's settings
 

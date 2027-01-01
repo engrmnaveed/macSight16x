@@ -530,9 +530,14 @@ class Releases(unittest.TestCase):
             self.assertIn(self.failure, self.events)
 
     def test_kill_before_rename(self):
+        def kill_itself(*_):
+            os.kill(os.getpid(), signal.SIGKILL)
+            while True:  # Nothing may run on, not even until the signal is taken.
+                signal.pause()
+
         if KILL:
             self.second()
-            with patch.object(os, "rename", lambda *_: os.kill(os.getpid(), signal.SIGKILL)):
+            with patch.object(os, "rename", kill_itself):
                 self.attempt(True)
             self.fail("reached end")
         child = self.root / "child"
