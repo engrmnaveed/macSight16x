@@ -23,6 +23,8 @@ final class LoopbackServer: Sendable {
         /// The length it claims, where that is not the body's. The connection then stays open and nothing more comes,
         /// so that whoever asked is left waiting.
         var claims: Int?
+        /// Send this many MiB from a single reusable buffer before the trickle.
+        var blocks = 0
         /// Keep the answer open by sending another byte at this interval.
         var trickle: DispatchTimeInterval?
         /// Withhold the last byte of a real list until the test lets it through.
@@ -39,6 +41,7 @@ final class LoopbackServer: Sendable {
     private let open = Mutex<[NWConnection]>([])
     private let closed = Mutex(0)
     private let sent = Mutex(0)
+    private let refused = Mutex(0)
     private let last = Mutex<(NWConnection, Data)?>(nil)
 
     func finishAnswer() {
@@ -62,6 +65,11 @@ final class LoopbackServer: Sendable {
     /// How many pieces of an unfinished answer have gone out.
     var pieces: Int {
         sent.withLock { $0 }
+    }
+
+    /// A write to the unfinished answer failed, even after any room in the socket buffer was used up.
+    var failedWrites: Int {
+        refused.withLock { $0 }
     }
 
     /// The address of a file on this server.
@@ -142,15 +150,27 @@ final class LoopbackServer: Sendable {
         let fixed = ["Content-Length: \(answer.claims ?? answer.body.count)", "Connection: close"]
         let start = (["HTTP/1.1 \(answer.status)"] + answer.headers + fixed).joined(separator: "\r\n")
         let isWhole = answer.claims == nil
+        let blocks = answer.blocks
         let interval = answer.trickle
         connection.send(
             content: Data("\(start)\r\n\r\n".utf8) + answer.body, contentContext: .defaultMessage, isComplete: isWhole,
             completion: .contentProcessed { [weak self] error in
                 if !isWhole, error == nil {
-                    self?.sentPiece(on: connection, every: interval)
+                    self?.sendBlocks(blocks, on: connection, then: interval)
                 }
             }
         )
+    }
+
+    private static let block = Data(repeating: 65, count: 1024 * 1024)
+
+    private func sendBlocks(_ count: Int, on connection: NWConnection, then interval: DispatchTimeInterval?) {
+        guard count > 0 else { return sentPiece(on: connection, every: interval) }
+        connection.send(content: Self.block, isComplete: false, completion: .contentProcessed { [weak self] error in
+            if error == nil {
+                self?.sendBlocks(count - 1, on: connection, then: interval)
+            }
+        })
     }
 
     private func sentPiece(on connection: NWConnection, every interval: DispatchTimeInterval?) {
@@ -161,6 +181,8 @@ final class LoopbackServer: Sendable {
             connection.send(content: Data([65]), completion: .contentProcessed { [weak self] error in
                 if error == nil {
                     self?.sentPiece(on: connection, every: interval)
+                } else {
+                    self?.refused.withLock { $0 += 1 }
                 }
             })
         }

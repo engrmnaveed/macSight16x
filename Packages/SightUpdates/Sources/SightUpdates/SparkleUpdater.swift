@@ -27,7 +27,6 @@ public final class SparkleUpdater: UpdaterService {
     private(set) var conversation: UpdateConversation?
     private var unsigned = UnsignedLists()
     private var isStarted = false
-    private var isCancelling = false
 
     /// Whether a check was asked for that the library can't take yet.
     private var isAsking = false
@@ -114,18 +113,10 @@ public final class SparkleUpdater: UpdaterService {
         updater.httpHeaders = UpdateRequest.headers
         self.updater = updater
         self.conversation = conversation
-        startIfPossible()
-    }
-
-    /// A new start can itself ask for the daily list. Wait for the old driver's end even in that case.
-    private func startIfPossible() {
-        guard !isStarted, !isCancelling, let updater else { return }
         do {
             try updater.start()
             isStarted = true
         } catch {
-            isAsking = false
-            conversation?.limit = nil
             couldNotStart()
             return
         }
@@ -133,7 +124,6 @@ public final class SparkleUpdater: UpdaterService {
             // The library says that it can a moment before it does, so the question goes out in the next turn.
             Task { @MainActor in self?.askIfPossible() }
         }
-        askIfPossible()
     }
 
     private func receive(_ word: UpdateModel.Report) {
@@ -142,8 +132,8 @@ public final class SparkleUpdater: UpdaterService {
             isAsking = false
         }
         if word == .ended, let conversation, conversation.expired {
-            // The library has finished cancelling. Its callbacks carry no check identifier, so give the next
-            // check a different delegate and driver. A late word can reach only the closed conversation.
+            // Sparkle's callbacks carry no check identifier. Give the next check a fresh delegate and driver
+            // so a late end can reach only the closed conversation.
             disconnect()
             makeUpdater()
             guard isStarted else { return } // A failed start already reported the end.
@@ -167,15 +157,6 @@ public final class SparkleUpdater: UpdaterService {
         if let conversation, conversation.check == .updatesInBackground {
             conversation.isPaused = true
             return
-        }
-        if let conversation, conversation.limit?.cancel != nil {
-            // The cancellation returns before Sparkle finishes. Release the updater now, but let only its
-            // last callback start a replacement if the uninstall has already been called off.
-            isCancelling = true
-            conversation.afterCancellation = { [weak self] in
-                self?.isCancelling = false
-                self?.startIfPossible()
-            }
         }
         disconnect()
     }
@@ -206,7 +187,7 @@ public final class SparkleUpdater: UpdaterService {
     /// would drop this one, so the question waits until it does.
     public func check(since press: ContinuousClock.Instant) {
         guard conversation?.isPaused != true else { return }
-        guard isStarted || isCancelling, let conversation else {
+        guard isStarted, let conversation else {
             report(.failed(.noAnswer))
             report(.ended)
             return

@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 
+import Darwin
 import Foundation
 import SightCore
 import SightExplain
@@ -21,7 +22,8 @@ extension LoopbackTests {
 
         /// Ask by hand during a daily check, and make the daily check due during one asked for by hand. A second
         /// press never asks again. Give a second connection two seconds to come.
-        /// If two checks can receive answers at once, Sight 1.0 needs a size limit because both occupy memory.
+        /// This counts connections by timing and may one day fail with nothing wrong. The repeated large
+        /// answers below test the condition for 1.0, that cancelled answers cannot keep taking bytes or add up.
         @Test(arguments: [true, false])
         func `only one connection whoever asks first`(daily: Bool) async throws {
             try await withMadeUpApp(Self.silent, isAutomatic: daily) { app, server in
@@ -75,8 +77,6 @@ extension LoopbackTests {
                 app.updater.check()
                 app.advance(by: .seconds(120))
                 #expect(!first.isInTime())
-                #expect(app.reports == [.failed(.noAnswer)])
-                try await Self.wait { app.reports.contains(.ended) }
                 #expect(app.takeReports() == [.failed(.noAnswer), .ended])
                 try #require(app.updater.conversation !== first)
                 app.updater.check()
@@ -112,8 +112,8 @@ extension LoopbackTests {
             }
         }
 
-        /// The first connection has to close at the client's end. The very next press gets a signed answer, even
-        /// when it comes before the server has noticed the hangup. One large answer at a time.
+        /// The next press gets a signed answer even before the server notices the hangup. Connection timing
+        /// can change without a fault. The test of repeated cancellations below holds the memory condition.
         @Test(arguments: StalledReply.allCases)
         func `two minutes end the transfer and the next press works`(reply: StalledReply) async throws {
             let first = Mutex(true)
@@ -164,6 +164,35 @@ extension LoopbackTests {
             }
         }
 
+        /// A cancelled transfer must stop taking bytes and release its answer. Count live allocations, since
+        /// the allocator can keep free pages. The server reuses one MiB. Require most of each 64 MiB answer
+        /// to be in memory before cancelling and leave 16 MiB above the original baseline for unrelated work.
+        @Test func `cancelled answers stop taking bytes and do not add up in memory`() async throws {
+            let answers = MadeUpAnswers { _ in
+                .init(claims: 100_000_000, blocks: 64, trickle: .milliseconds(10))
+            }
+            try await withMadeUpApp(answers) { app, server in
+                app.updater.start()
+                let baseline = Self.allocated()
+                let unit = 1024 * 1024
+                for attempt in 1 ... 5 {
+                    let sent = server.pieces
+                    app.updater.check()
+                    try await Self.wait { server.pieces >= sent + 2 && Self.allocated() >= baseline + 48 * unit }
+                    app.advance(by: .seconds(120))
+                    try await Self.wait { server.failedWrites == attempt && server.hangups == attempt }
+                    try await Self.wait { Self.allocated() < baseline + 16 * unit }
+                    #expect(app.takeReports() == [.failed(.noAnswer), .ended])
+                }
+            }
+        }
+
+        private static func allocated() -> Int {
+            var stats = malloc_statistics_t()
+            malloc_zone_statistics(nil, &stats)
+            return Int(stats.size_in_use)
+        }
+
         /// A quit or Delete everything wins the same turn as the alarm. If the deletion is called off, nothing
         /// left over from the old check can end the new one.
         @Test(arguments: [true, false])
@@ -178,14 +207,10 @@ extension LoopbackTests {
                 if !quit {
                     updates.resumeUpdates()
                     updates.pressSettingsRow()
-                    if previous.check != nil {
-                        #expect(!app.updater.canAsk && app.updater.conversation?.check == nil)
-                    }
+                    #expect(app.updater.conversation !== previous)
+                    #expect(app.updater.conversation?.limit != nil)
                 }
                 try await Self.wait { server.hangups == 1 && server.requests.count == (quit ? 1 : 2) }
-                if !quit {
-                    #expect(previous.check == nil)
-                }
                 #expect(updates.model.session == (quit ? .none : .checking))
                 #expect(updates.model.window == nil && updates.model.fault == nil)
                 #expect(updates.model.isStopped == quit)
@@ -198,8 +223,10 @@ extension LoopbackTests {
                 updates.press(.update)
                 try await Self.wait { server.requests.count == 1 }
                 let old = try #require(app.updater.conversation)
+                // Stay in this turn so Sparkle cannot deliver its end before the retry.
                 app.advance(by: .seconds(3600))
-                try await Self.wait { updates.model.session == .none }
+                #expect(!old.isInTime())
+                try #require(updates.model.session == .none)
                 updates.press(.tryAgain)
                 try await Self.wait { server.requests.count == 2 }
                 let before = updates.model
@@ -215,6 +242,7 @@ extension LoopbackTests {
                 )
                 let error = NSError(domain: SUSparkleErrorDomain, code: Int(SUError.signatureError.rawValue))
                 old.updater(updater, didAbortWithError: error)
+                old.updater(updater, didFinishUpdateCycleFor: .updates, error: error)
                 old.updater(updater, didFinishUpdateCycleFor: .updates, error: error)
                 var days = try #require(app.updater.conversation?.unsigned)
                 let wouldAccept = days.sawUnsigned(at: app.updater.checkTime + UnsignedLists.wait)
