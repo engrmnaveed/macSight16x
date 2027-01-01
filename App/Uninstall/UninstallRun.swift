@@ -106,8 +106,10 @@ final class UninstallRun: UninstallParts {
     }
 
     private static func owed(_ live: isolated LiveWiring<RealParts>, finish: Bool) async -> Observed<Bool> {
-        if live.started.store == nil, live.standing == .starting, let opening = live.steps {
-            guard await live.parts.value(of: opening, until: nil) != nil else { return .known(true) }
+        // The initial task ends before the runs open. Wait for the owner's standing through both phases.
+        while live.standing == .starting || live.standing == .opening {
+            let next = live.parts.elapsed() + .milliseconds(50)
+            guard (try? await live.parts.sleep(until: next)) != nil else { return .known(true) }
         }
         while let deletion = live.deletion {
             guard await live.parts.value(of: deletion, until: nil) != nil else { return .known(true) }

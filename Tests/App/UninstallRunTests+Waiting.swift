@@ -212,7 +212,8 @@ extension UninstallRunTests {
         }
         pause.release()
         try await rig.finishStarting(owner, start)
-        #expect(await check.value != .unknown(.notReported))
+        rig.time.clock.pass(.milliseconds(50))
+        #expect(await check.value == .known(false))
         let confirmed = RecordingWait()
         defer { confirmed.release() }
         example.pending = Task { await confirmed.wait() }
