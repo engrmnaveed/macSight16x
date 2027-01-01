@@ -35,7 +35,7 @@ struct RecordingPagesTests {
             pages.owner
         }
 
-        init(_ rig: RecordingRig, change: (inout RealParts) -> Void = { _ in }) {
+        init(_ rig: RecordingRig, bundle: ActivityContext = .live, change: (inout RealParts) -> Void = { _ in }) {
             self.rig = rig
             let wiring = VitalsWiring(
                 demo: nil, makeLiveSources: { [] }, makeLiveProcesses: { nil },
@@ -45,12 +45,12 @@ struct RecordingPagesTests {
             board = AttentionBoard(provider: wiring.provider, processes: nil, now: wiring.now)
             var parts = rig.parts(provider: wiring.provider, history: wiring.history)
             change(&parts)
-            let pages = RecordingPages(wiring, board, parts) { owner in
+            let pages = RecordingPages(wiring, board, parts, context: { bundle.sentences }, list: { owner in
                 LiveBrowsers(owner, choose: { URL(filePath: "/Applications/Reader.app") }, read: { _ in
                     let app = RecordingApps.app()
                     return InstalledApp(place: app.place, name: app.name, program: app.program, signing: .ofNobody)
                 })
-            }
+            })
             self.pages = pages
             let sections = pages.sections
             activity = sections.activity()
