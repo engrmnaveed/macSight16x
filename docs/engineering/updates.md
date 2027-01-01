@@ -272,9 +272,11 @@ The writer verifies the trailing `sparkle-signatures` block against the unsigned
 
 **The daily check has no time limit of its own.** Sparkle schedules it once a day (86,400 seconds, §3.2) and gives Sight no way to cancel it. If the server keeps sending data often enough to avoid the system’s timeout and never finishes the answer, the check can stay open for as long as Sight runs. Sparkle holds the answer in memory, so its memory use can keep growing as more arrives.
 
-While Sight is waiting for that answer, Settings shows “Checking…” and no failure. “Check now” stays enabled but starts no second check. If the row already offers a newer version, it keeps showing that offer instead. The update window says “Checking for a newer version…”. Closing the window or turning off automatic checks leaves the request running. If the answer never ends, quit Sight and open it again to make a fresh check.
+While Sight is waiting for that answer, Settings shows “Checking…” and no failure. “Check now” stays enabled but starts no second check. If the row already offers a newer version, it keeps showing that offer instead. The update window says “Checking for a newer version…”. Closing the window or turning off automatic checks leaves the request running. If the answer never ends, quit Sight, open it again and press “Check now” to make a fresh check.
 
 **Measured on the loopback with Sparkle 2.10.1, 1 January 2027.** With no response at all after the server accepted the connection, the system ended both kinds of check after about 60 seconds. With a response that sent one byte every 5 seconds or every 50 seconds, both kinds were still waiting after ten minutes before Sight added the limit. With the limit, the requested checks ended at two minutes. The daily checks were still waiting at ten minutes, when the observation ended.
+
+After a cancellation, Sparkle’s order of work and a few milliseconds kept the old connection and the next one apart in all 5,593 pairs we measured, but Sparkle makes no such promise.
 
 **What the host can do before the signature is checked.** Neither kind of check has a size limit. Whoever controls the host or can stand in for it can make Sight take a list of any size into memory, even within two minutes. A small compressed reply can expand into a very large list. The reply alone runs no code and installs nothing, and Sparkle checks the signature before parsing the list except for the way back after 20 days (§3.2).
 
@@ -295,7 +297,7 @@ An error of the library's is a fault by where the check or the update was when i
 
 ### 4.5 When Sight is uninstalled or quits during an update
 
-`AppUpdates.stopUpdates(within:)` says whether Sight can let the updater go. Meanwhile no press begins anything. If Sight stays, `resumeUpdates()` lets it check again.
+`AppUpdates.stopUpdates(within:)` says whether the uninstall can go on. Meanwhile no press begins anything. If Sight stays, `resumeUpdates()` lets it check again.
 
 **A quit does the same**, and goes on whatever the answer is, after two seconds at most. It has to, since the library installs a version that is ready as the app quits, also one that the person has not answered. An update that is still being unpacked at the end of a quit is lost: the installer gives up when Sight is gone. The next check finds that version again. One that is being installed was waiting for the quit.
 
@@ -304,7 +306,8 @@ An error of the library's is a fault by where the check or the update was when i
 | Where the update is | What is done |
 |---|---|
 | Nothing or a version that is only offered | Sight leaves the offer and lets the updater go |
-| Checking | Sight lets the updater go. It hears nothing more from that check and starts nothing from it. The library may go on receiving the answer until the transfer ends or Sight quits |
+| Checking after a press | Sight cancels the check and lets the updater go |
+| Daily check | Sparkle can go on receiving the answer until the transfer ends or Sight quits. Sight keeps this updater, refuses new checks and ignores any answer while stopped |
 | Downloading | It is cancelled, and its end is waited for |
 | Unpacking | The library has no way back here. Its end is waited for as long as the uninstall allows. If it becomes ready in that time, it is given up as in the next row. If not, the answer is no, and the update that the person agreed to goes on |
 | Ready to install, also since an earlier run | It is given up. The library's word for that is "skip"; "dismiss" would install it when Sight quits, and Sight would be back |
@@ -312,7 +315,7 @@ An error of the library's is a fault by where the check or the update was when i
 
 Nothing of it is saved. The library writes down a version to skip when a release that was found ready is given up, and that is removed again before the end is told. The person's setting stays as it was.
 
-**Two answers can overlap if the uninstall fails.** On the loopback, a daily check was receiving one byte every 100 milliseconds when “Delete everything” began. We simulated a failure to turn off the login item. Sight resumed updates while Sparkle was still receiving the first answer. A press of “Check now” opened a second connection. The server continued sending on both, so both answers could grow in memory at once.
+**If the uninstall is called off** while a daily check is still running, Settings shows “Checking…” again and “Check now” waits for that same answer. If the check ended meanwhile, Sight starts a fresh updater.
 
 ### 4.6 What is tried, and what is not
 
