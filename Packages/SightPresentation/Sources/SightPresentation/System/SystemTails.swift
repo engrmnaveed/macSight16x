@@ -24,6 +24,9 @@ struct SystemTails: Sendable {
     /// Each line's points, oldest first.
     private(set) var points: [SystemLine: [MetricPoint]] = [:]
 
+    /// The read immediately before the oldest one left, only when this page saw both together.
+    private(set) var preceding: [SystemLine: MetricPoint] = [:]
+
     /// Each source's gaps that end within the hour, oldest first.
     private(set) var gaps: [MetricSourceID: [ObservationGap]] = [:]
 
@@ -37,7 +40,20 @@ struct SystemTails: Sendable {
         if !due, let next = await updated(from: provider, now: now) {
             return (next, false)
         }
-        return await (Self.hour(of: lines, from: provider, now: now), true)
+        var next = await Self.hour(of: lines, from: provider, now: now)
+        if due {
+            let since = now.addingTimeInterval(-Self.hour)
+            for line in lines {
+                guard let first = next.points[line]?.first, let old = points[line],
+                      let index = old.firstIndex(of: first) else { continue }
+                let previous = index > 0 ? old[index - 1] : preceding[line]
+                guard let previous, previous.time >= since,
+                      gaps[line.source]?.contains(where: { $0.from <= first.time && $0.to >= previous.time }) != true
+                else { continue }
+                next.preceding[line] = previous
+            }
+        }
+        return (next, true)
     }
 
     /// The hour of each of a page's lines, read whole from a provider.
@@ -67,6 +83,9 @@ struct SystemTails: Sendable {
                 return nil
             }
             next.points[line] = Self.merged(kept, new, since: since)
+            if let previous = preceding[line], previous.time < since || kept.first != next.points[line]?.first {
+                next.preceding[line] = nil
+            }
         }
         next.gaps = await Self.gaps(of: lines, from: provider, since: since)
         return next

@@ -102,6 +102,8 @@ extension SystemFeed: HourHolder {
         if page == nil || isBeginning {
             letGoOfAll()
         } else {
+            // Drop the old reads once. A new round can read the hour before its model is published.
+            tails = SystemTails()
             isFromBeforeErase = true
         }
         request(.charts)

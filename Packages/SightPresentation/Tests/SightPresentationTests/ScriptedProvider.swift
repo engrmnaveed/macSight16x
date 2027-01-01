@@ -17,6 +17,7 @@ actor ScriptedProvider: VitalsProvider {
     private var unknownFacts: [MetricSourceID: UnknownReason] = [:]
     private let keepsTimeOrder: Bool
     private var leavesOutPointsAsked = false
+    private var retainedFrom = Date.distantPast
     private var attentionWaiters: [(count: Int, waiter: AsyncStream<Void>.Continuation)] = []
     private var holding: Held?
     private var held: [CheckedContinuation<Void, Never>] = []
@@ -128,6 +129,11 @@ actor ScriptedProvider: VitalsProvider {
         leavesOutPointsAsked = true
     }
 
+    /// Models a sampler whose oldest points have fallen out of memory between two reads.
+    func keepPoints(from date: Date) {
+        retainedFrom = date
+    }
+
     /// Forgets the reads of points asked so far.
     func forgetPointReads() {
         pointReads = []
@@ -215,7 +221,7 @@ actor ScriptedProvider: VitalsProvider {
     func points(of metric: MetricID, since date: Date) async -> [MetricPoint] {
         pointReads.append((metric, date))
         let points = recording.points[metric, default: []].filter { point in
-            point.time > date || (point.time == date && !leavesOutPointsAsked)
+            point.time >= retainedFrom && (point.time > date || (point.time == date && !leavesOutPointsAsked))
         }
         await waitIfHeld(.points)
         return points

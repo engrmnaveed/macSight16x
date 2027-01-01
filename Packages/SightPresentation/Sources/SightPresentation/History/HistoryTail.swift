@@ -14,6 +14,10 @@ public struct HistoryTail: Sendable, Hashable {
     /// which sets how long the newest reading is held to now.
     public let series: VitalSeries
 
+    /// A previous sampler read seen alongside the first point before the sampler dropped it.
+    /// It can establish continuity with the store, but is never drawn as a second value for its bucket.
+    var preceding: VitalPoint?
+
     /// The slowest interval the source's rule reads it at, in seconds, at least one. Two reads less than twice this
     /// apart, with no gap between them or touching either, followed one another, so a minute between them with no
     /// reading had none due (store.md §5); reads further apart have a break between them.
@@ -34,6 +38,20 @@ public struct HistoryTail: Sendable, Hashable {
 
     /// A tail with nothing in it.
     public static let empty = HistoryTail(series: .empty, slowestInterval: 1)
+
+    /// A bucket's midpoint and the store's watermark cannot date its last read. Only a pair seen
+    /// together in memory can show that the last known bucket and the first raw point follow one another.
+    func joins(_ last: HistoryStep, in history: RecordedHistory, at start: Date, unit: VitalUnit) -> Bool {
+        guard let previous = preceding, let first = series.points.first, first.time == start,
+              last.span.start <= previous.time, previous.time < last.span.end,
+              let through = history.recordedThrough, through > previous.time,
+              HistoryStep.reading(previous, unit: unit).kind == .known,
+              HistoryStep.reading(first, unit: unit).kind == .known,
+              start.timeIntervalSince(previous.time) < 2 * quietInterval
+        else { return false }
+        return !history.gaps.contains { $0.from <= start && $0.to >= previous.time }
+            && !series.gaps.contains { $0.from <= start && $0.to >= previous.time }
+    }
 
     /// Where the tail's record begins: its first point or gap at or before now. Before it the sampler holds nothing,
     /// because its hour does not reach back so far or it was not running.

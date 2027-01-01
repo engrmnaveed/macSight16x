@@ -18,7 +18,7 @@ import SightVitals
 ///   from the bucket that holds its first reading or gap, unless the store knows that bucket and recorded it whole,
 ///   or the sampler read nothing known in it (E1), and is put into the range's buckets as the store would
 ///   (`TailBuckets`). At 1 h it is drawn as read; a line whose tail reaches the window's start takes nothing from the
-///   store (C4), and one that does not takes the store's minutes before its first reading, with a break between them.
+///   store (C4). A shorter one joins the store only across consecutive reads seen together by the sampler.
 /// - **A line breaks wherever nothing was read** (C2, C6, E4): at a gap, at a reading that gave nothing or cannot be
 ///   right in the unit, between two readings twice the source's slowest interval apart or more, and from the newest
 ///   reading to now when that stretch is as long.
@@ -59,10 +59,18 @@ public struct HistorySeries: Sendable, Hashable {
             return max(storeKeeps ? span.end : first, earliest)
         }
         var steps = grid?.steps(until: tailStart ?? .distantFuture, now: now) ?? []
-        if isRaw, grid != nil, let tailStart, resolution.bucketStart(containing: tailStart) < tailStart {
-            // After a launch: between the store's last minute and the sampler's first reading nothing was read.
-            let boundary = resolution.bucketStart(containing: tailStart)
-            steps.append(.unknown(.notReported, at: boundary, span: DateInterval(start: boundary, end: tailStart)))
+        if isRaw, let recorded, let tailStart, let last = steps.last(where: { $0.kind != .quiet }),
+           last.kind == .known, let point = last.point, !tail.joins(last, in: recorded, at: tailStart, unit: unit)
+        {
+            // Even where the bucket ends exactly at the next read, an unverified join needs a break.
+            let start = if let previous = tail.preceding, previous.time < tailStart {
+                max(previous.time, point.time)
+            } else {
+                last.span.end < tailStart ? last.span.end : point.time
+            }
+            let span = DateInterval(start: start, end: tailStart)
+            let marker = start > point.time ? start : start.addingTimeInterval(span.duration / 2)
+            steps.append(.unknown(.notReported, at: marker, span: span))
         }
         var gaps: [ObservationGap] = []
         if let tailStart {
