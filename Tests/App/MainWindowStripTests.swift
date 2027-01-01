@@ -23,15 +23,16 @@ struct MainWindowStripTests {
         let shown = WindowOnTheSampleDay(size: WindowLayout.minimumSize)
         defer { shown.close() }
         shown.window.appearance = NSAppearance(named: look)
-        var scrolled = false
+        var scrolled: Set<MainSection> = []
         for section in shown.state.sections {
             await shown.show(section)
             if try shown.pageIsLongerThanItsRoom {
                 try Self.expectAStillStrip(over: shown, "\(section)")
-                scrolled = true
+                scrolled.insert(section)
             }
         }
-        #expect(scrolled, "at least one section must exercise the strip")
+        #expect(scrolled.contains(.system))
+        #expect(scrolled.contains(.network))
         await shown.show(.system, at: .detail)
         try Self.expectAStillStrip(over: shown, "System at 4×")
         await shown.showCPUDetail()
