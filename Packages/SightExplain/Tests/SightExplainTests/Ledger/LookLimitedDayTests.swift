@@ -129,6 +129,38 @@ struct LookLimitedDayTests {
         #expect(try Self.pages(both + [LedgerWords.gap(20000, 20100)]) == [day, day, day, day, session])
     }
 
+    @Test func `a session counts joined periods once and only if they overlap its life`() throws {
+        let inputs = try [
+            Self.unread(10, 20), WatchLimitedDayTests.limited(200, 220), Self.unread(240, 260),
+            Self.unread(400, 440), Self.unread(400, 460), WatchLimitedDayTests.limited(600, 650),
+        ]
+        let life = LedgerScope.Life(start: .began(Clock.at(210)), foundGone: Clock.at(420))
+        let session = try Ledgers.day(inputs.reversed(), scope: LedgerScope(Sessions.claudeCode(), life: life))
+        let notice = Sentence.sessionNotice(session, source: .exact, context: LedgerWords.context)
+        #expect(notice?.text == "Sight may have missed connections 2 times in this session.")
+    }
+
+    @Test func `the day's overflow cannot give a session a count of its own`() throws {
+        let periods = try (0 ..< 1028).map { index in
+            let from = Double(index * 70)
+            return try WatchLimitedDayTests.limited(from, from + 5)
+        }
+        let context = LedgerWords.context
+        let day = Ledgers.day(periods)
+        #expect(day.coverage.gaps.count == 1024 && day.coverage.gapsLeftOut == 4)
+        #expect(LedgerNotes.times(day, isSampled: false, eachUpTo: 3, context.formatter)
+            == ["Sight may have missed connections 1,028 times on this day."])
+        // After every period, inside the overflow and spanning the cutoff, respectively.
+        for start in [74000.0, 71750, 71600] {
+            let life = LedgerScope.Life(start: .began(Clock.at(start)))
+            let scope = try LedgerScope(Sessions.claudeCode(), life: life)
+            let session = Ledgers.day(periods + [Marks.watermark(75000)], scope: scope, at: 75000)
+            #expect(Sentence.sessionNotice(session, source: .exact, context: context) == nil)
+            let sampled = Sentence.sessionNotice(session, source: .sampled, context: context)
+            #expect(sampled?.text == "Sight looks at intervals, so short connections can be missed.")
+        }
+    }
+
     /// The session began in the watch's time and was gone before the looks'. It is told of the time Network tells of.
     @Test func `a session that ran in a part of it is told of all of it, and one between the two of none`() throws {
         let inputs = try [WatchLimitedDayTests.limited(3600, 4200), Self.unread(4250, 4800)]

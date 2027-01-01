@@ -85,6 +85,10 @@ enum LedgerNotes {
         _ formatter: SightFormatter
     ) -> [String] {
         let coverage = day.coverage
+        // Overflow counts reports. Without their times we cannot join them or tell which overlapped the session.
+        if day.scope.life != nil, coverage.gapsLeftOut > 0 || coverage.looksLeftOut > 0 {
+            return []
+        }
         let gaps = coverage.gaps.filter(\.mayHaveMissed).map { Missed($0) }
         let looks = looksToTell(coverage, isSampled: isSampled).compactMap { Missed($0) }
         let missed = (gaps + looks).sorted { ($0.from, $0.to) < ($1.from, $1.to) }
