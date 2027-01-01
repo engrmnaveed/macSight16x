@@ -284,6 +284,7 @@ class Releases(unittest.TestCase):
         self.changes = NOTES + ("\n" + "x" * 100) * 60
         self.releases.append(dict(tag_name="v3.0.0-rc.1", draft=False, prerelease=True))
         data = self.attempt(True)
+        self.assertIn(b"<channel><title>Made Up</title>", data)
         self.assertTrue(data.startswith(earlier.split(b"</channel>")[0]))
         self.assertIn(b"&lt;b&gt;\xc3\x89 &amp; ]]&gt; &amp;lt;", data)
         items = writer["ElementTree"].fromstring(self.signed[1]).findall("channel/item")
@@ -385,8 +386,8 @@ class Releases(unittest.TestCase):
         render = writer["render"]
         for change in [lambda items: items[1:], lambda items: [items[0]._replace(notes="Changed"), items[1]],
                        lambda items: [items[0], items[1]._replace(build="999")]]:
-            def changed(items):
-                return render(change(items) if len(items) == 2 else items)
+            def changed(product, items):
+                return render(product, change(items) if len(items) == 2 else items)
             with self.subTest(), patch.dict(Writer.append.__globals__, render=changed):
                 self.attempt(signs=1)
 
