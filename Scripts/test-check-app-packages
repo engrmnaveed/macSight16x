@@ -346,6 +346,8 @@ def main():
     print("Where the check cannot run, it says so and does not pass:")
     case("a manifest changed without updating originHash", 2, "originHash",
          before=lambda t: write(os.path.join(t.root, "Packages", "Store", "Package.swift"), "changed"))
+    case("a record with no originHash", 2, "swift package --package-path Packages/Store resolve",
+         before=lambda t: write(t.record("Store"), json.dumps({"pins": [t.pin], "version": 3})))
     case("no pins at all", 2, "hold none", before=lambda t: os.remove(t.record("Store")))
     case("a record that is not one", 2, "cannot read Packages/Store/Package.resolved",
          before=lambda t: write(t.record("Store"), "not a record"))
