@@ -172,13 +172,20 @@ extension LoopbackTests {
                 let updates = try Start.updates(of: app, isTold: true)
                 updates.press(.update)
                 try await Self.wait { !server.requests.isEmpty }
+                let previous = try #require(app.updater.conversation)
                 app.advance(by: .seconds(120))
                 #expect(await updates.stopUpdates(within: quit ? .seconds(2) : .zero))
                 if !quit {
                     updates.resumeUpdates()
                     updates.pressSettingsRow()
+                    if previous.check != nil {
+                        #expect(!app.updater.canAsk && app.updater.conversation?.check == nil)
+                    }
                 }
                 try await Self.wait { server.hangups == 1 && server.requests.count == (quit ? 1 : 2) }
+                if !quit {
+                    #expect(previous.check == nil)
+                }
                 #expect(updates.model.session == (quit ? .none : .checking))
                 #expect(updates.model.window == nil && updates.model.fault == nil)
                 #expect(updates.model.isStopped == quit)
