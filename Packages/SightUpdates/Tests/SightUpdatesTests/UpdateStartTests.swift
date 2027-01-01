@@ -50,6 +50,8 @@ struct UpdateStartTests {
 
     /// A stop lets go of the updater while its request can still be running. Only a quit or an uninstall may do
     /// that. Look for the name, even as a method value, anywhere a service could be passed or extended.
+    /// If Sight keeps checking after `stop()` leaves a transfer running, answers can add up in memory and 1.0
+    /// needs a size limit.
     @Test func `only the stop step calls stop and only quitting or removing Sight asks for it`() throws {
         let stop = /\bstopUpdates\b|\bstop\s*(?:\(\s*\)|$)|\.\s*stop\b|\bhandle\s*\(\s*\.stopped\b/
             .wordBoundaryKind(.simple)
