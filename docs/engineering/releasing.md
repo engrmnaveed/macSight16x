@@ -314,7 +314,7 @@ Whoever signs and notarizes other apps of the same team on this Mac has the firs
 
    Sparkle 2.10.1’s `generate_keys` stores the key as a generic password for `https://sparkle-project.org` under the account given by `--account` (default `ed25519`) and sets no access list. Its `-p` prints the public key, `-f` imports a key and `-x FILE` writes the private key to a plain file without any confirmation of its own. `sign_update` can read that item or take a key from a file or standard input.
 
-   On 1 January 2027, the owner made the key on one Mac running macOS 27.2 and removed `generate_keys` from the key’s list of always-allowed apps. macOS asked for permission before `sign_update` used the key. This did not establish whether macOS lets `generate_keys` read the key silently by default or asks on every subsequent use. With automatic access, another program running as the owner could use `generate_keys` to export the key silently.
+   On 1 January 2027, the owner made the key on one Mac running macOS 27.2 and removed `generate_keys` from the key’s list of always-allowed apps. macOS asked for permission before `sign_update` used the key. **Verify** whether macOS lets `generate_keys` read the key silently by default, and whether it asks at every later use. What was seen shows neither. With automatic access, another program running as the owner could use `generate_keys` to export the key silently.
 
    On `main` at the root of the reviewed checkout, the owner starts with a **new** folder. Stop if `.build/update-key-tools` already exists. SwiftPM checks the archive against the checksum in `Packages/SightUpdates/Package.swift` but can reuse an unpacked tool without checking it again.
 
@@ -328,9 +328,9 @@ Whoever signs and notarizes other apps of the same team on this Mac has the firs
    .build/update-key-tools/artifacts/sightupdates/Sparkle/bin/generate_keys --account ALIAS
    ```
 
-   Immediately remove `generate_keys` from the key’s list of always-allowed apps in Keychain Access and require a prompt for each use. For each expected request, including from `sign_update`, choose **Allow** once. Never choose **Always Allow**.
+   Immediately remove `generate_keys` from the key’s list of always-allowed apps and require a prompt for each use. In Keychain Access, under the login keychain, open the item for `https://sparkle-project.org` with the name you gave as `ALIAS`. Under Access Control, take `generate_keys` off the list, have it confirm before allowing access, and save (**Verify** the names of these places). For each expected request from `sign_update`, choose **Allow** once. Never choose **Always Allow**. Choose **Deny** for any request you did not just cause, and for one that names another program than `sign_update`. The one exception is `generate_keys`, once, while you make a backup with `-x` yourself.
 
-   Now sign the check text with the tool from the same folder.
+   Now sign the check text with the tool from the same folder. macOS has to ask before `sign_update` uses the key. If it doesn’t, stop and look at the item’s list. Open the item once more in any case and see that `generate_keys` is not on it.
 
    ```sh
    .build/update-key-tools/artifacts/sightupdates/Sparkle/bin/sign_update --account ALIAS -p Config/Updates/key-check.txt
@@ -355,6 +355,7 @@ Whoever signs and notarizes other apps of the same team on this Mac has the firs
 | Step 3, at the terminal | `notarytool` | What step 3 names. Nothing shows as the app-specific password is typed |
 | A run, at each signature | macOS, in a window that names `codesign` | Whether it may use the key, and with that the login keychain's password. **Four times one after the other, once the app is built, and a fifth time for the disk image, only after Apple's answer about the app.** That can be hours later. After "Always Allow" the window does not come |
 | A run, in step 6 and again in step 7 | macOS, in a window that names `notarytool` | Perhaps nothing, since `notarytool` put the credentials there itself. If the window comes, it asks whether `notarytool` may use them. **Choose Allow**, with the login keychain's password. It can come at each of three calls: as the app is sent, as the script waits for Apple's answer, and as it fetches Apple's log; and at the same three for the disk image. With "Deny" at one of the first two the run ends. Denied as Apple's log is fetched, the run goes on and says that Apple's notes could not be fetched (§6.5) |
+| Once for the check text, and twice in each run of `Scripts/make-version-list` | macOS, in a window that names `sign_update` | Whether it may use the update key, and with that the login keychain's password. **Choose Allow**, never "Always Allow" |
 
 `Scripts/make-release` asks for no password and sees none. If a window names another program than `codesign` or `notarytool` during that script’s run, choose Deny and look at what it is. Sparkle signs updates in a separate step after publication (§6.4).
 
@@ -459,7 +460,7 @@ After the four steps, on the very app that they looked at:
 
 6. **For a final release only**, write the list that Sight asks about updates. A candidate never goes on it. It shares the final’s display version and Sight has no channel a person could join to try candidates. An installed candidate can still receive the final by its higher build number.
 
-   Keep the finished folder from step 2. Stay at the tagged commit, with the same Xcode and local signing settings. Have the update key available as in [updates.md](updates.md) §3.4. In Terminal replace `TAG` and `COMMIT` with the same tag and full commit, `ALIAS` with the update key’s account name and `FILE` with your own copy of the last published list. Use `--first` only if no list has ever been published, except as a last resort below.
+   Keep the finished folder from step 2. Stay at the tagged commit, with the same Xcode and local signing settings. Be logged in on the Mac whose login keychain has the update key, and stay there, since macOS asks twice when the script signs (§6.1 step 5). In Terminal replace `TAG` and `COMMIT` with the same tag and full commit, `ALIAS` with the update key’s account name and `FILE` with your own copy of the last published list. Use `--first` only if no list has ever been published, except as a last resort below.
 
    ```bash
    DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer Scripts/make-version-list TAG COMMIT --account ALIAS --first
