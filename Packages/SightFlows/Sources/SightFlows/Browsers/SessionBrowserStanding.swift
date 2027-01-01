@@ -10,11 +10,10 @@ import SightCore
 public enum SessionBrowserStanding: Sendable, Hashable, CaseIterable {
     /// The program's signature is on Sight's own list.
     case listedBySignature
-    /// The person added the agent, and its program is in their default browser. That is never enough for an agent of
-    /// the registry, whose places are kept whatever app its program is in.
+    /// Its signature matches the default browser's. For an agent the person named, the app's place counts too.
     case inDefaultBrowser
-    /// The person added the agent, and its program is in any other app on the list: one they added, an earlier default
-    /// browser, or one of Sight's own, where the program's own signature is not listed.
+    /// Its program matches an app the person added or an earlier default browser by signature. For an agent the
+    /// person named, the place of any listed app counts too.
     case inAddedApp
     /// The program is no listed browser's.
     case notABrowser
@@ -51,12 +50,12 @@ public extension BrowserList {
     /// pipeline, the store and the screens.
     ///
     /// - A signature of Sight's own list names it, whoever listed the agent and whatever rule recognized it.
-    /// - An agent the person added is asked about the listed apps too, by where each is and by its signature, the
-    ///   default browser before the others. In an app's place it is that app's only where whoever signs the app signed
-    ///   it, or where nobody can tell who that is: in a browser's folder a program can be anybody's. One there whose
-    ///   signature was not confirmed may be that app's (`countsAsUnread(_:)`). For such an agent a path that is missing
-    ///   or was cut settles nothing else. An agent of the registry is never asked about them, and needs no path
-    ///   (`../decisions.md` #141 b).
+    /// - The program's signature is compared with the default browser's and then those of the apps the person added.
+    ///   For an agent of the registry only signatures count (`../decisions.md` #141 b, #175).
+    /// - For an agent the person named, each app's place counts too, the default browser before the others.
+    ///   A place covers a program if the app's signer signed it or the app's signer is unknown. Anyone can put
+    ///   a program in a browser's folder. One there whose signature was not confirmed may be that app's
+    ///   (`countsAsUnread(_:)`). For such an agent a path that is missing or was cut settles nothing else.
     /// - A signature that is still to come is waited for, whatever the program's file is called. One that cannot be
     ///   read leaves only that name and the place, as for any program (`keepsFarEnds(ofProgramAt:signing:)`).
     /// - Where the store let go of the path, what would be a doubt without it is `pathGoneByAge`.
@@ -72,10 +71,10 @@ public extension BrowserList {
             return .listedBySignature
         }
         let isTold = program.session.agent.isTold
+        if let standing = standingByThePersonsApps(of: program, byPlace: isTold) {
+            return standing
+        }
         if isTold {
-            if let standing = standingByThePersonsApps(of: program) {
-                return standing
-            }
             guard program.path.value?.isTruncated == false else { return .mayBeABrowser }
         }
         switch program.signing {
@@ -92,12 +91,13 @@ public extension BrowserList {
     }
 
     /// Which app on the list a program is of, by its place there or by its signature, or `nil` where neither says one.
-    private func standingByThePersonsApps(of program: FlowRootProgram) -> SessionBrowserStanding? {
+    private func standingByThePersonsApps(of program: FlowRootProgram, byPlace: Bool) -> SessionBrowserStanding? {
         func isAmong(_ signatures: Set<BrowserSignature>) -> Bool {
             program.signing.value.map { BrowserRule.isAmong(signatures, $0) } ?? false
         }
         func isCovered(by places: BrowserPlaces) -> Bool {
-            program.path.value.map { places.cover($0.untrusted.utf8, signing: program.signing) } ?? false
+            guard byPlace, let path = program.path.value else { return false }
+            return places.cover(path.untrusted.utf8, signing: program.signing)
         }
         if isAmong(personsSignatures.ofDefault) || isCovered(by: defaultBrowsers) {
             return .inDefaultBrowser

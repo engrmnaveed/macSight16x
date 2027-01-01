@@ -14,8 +14,7 @@ public enum BrowserListRefusal: Sendable, Hashable {
     case partOfMacOS(ObservedString)
     /// The app is Sight, whose own connections stay in view (NFR-6).
     case sight
-    /// The app is an agent of the registry. What an agent is connected to is kept whatever the list says, so adding it
-    /// would do nothing.
+    /// The person tried to add an app that the registry already names as an agent.
     case knownAgent(RegistryEntry)
     /// The app became the default browser after the person was asked whether to take it off.
     case isDefault(ObservedString)

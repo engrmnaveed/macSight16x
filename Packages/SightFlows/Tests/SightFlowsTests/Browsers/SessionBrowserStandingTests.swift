@@ -110,18 +110,18 @@ struct SessionBrowserStandingTests {
             .notABrowser, told: .inDefaultBrowser
         ),
         Case("one inside it with a listed signature", bundled, listed, .listedBySignature),
-        // The person's own browsers wherever they are. An agent of the registry is a browser's by Sight's list alone.
+        // The person's own browsers wherever they are, whoever named the agent.
         Case(
             "the default browser at another place", elsewhere, moved("com.example.default"),
-            .notABrowser, told: .inDefaultBrowser
+            .inDefaultBrowser
         ),
         Case(
             "an app the person added, at another place", elsewhere, moved("com.example.added"),
-            .notABrowser, told: .inAddedApp
+            .inAddedApp
         ),
         Case(
             "one with no path and the signature of such an app", .unknown(.notReported), moved("com.example.added"),
-            .notABrowser, told: .inAddedApp
+            .inAddedApp
         ),
         Case(
             "one whose signature cannot be read, with the file name of such an app",
@@ -282,7 +282,7 @@ extension SessionBrowserStandingTests {
     private static let inInner = known("/Applications/Example Default.app/Contents/Inner.app/Contents/MacOS/Inner")
 
     /// A program that somebody put into an app on the list, and that the person said is an agent, is that agent: its
-    /// own signature decides. An agent of the registry is asked about none of it.
+    /// own signature decides. An agent of the registry is never a browser by place alone.
     static let inSignedPlaces: [Case] = [
         Case("one of the default browser's", inDefault, signed("EXAMPLETM1"), .notABrowser, told: .inDefaultBrowser),
         Case("one of an added app's", bundled, signed("EXAMPLETM2"), .notABrowser, told: .inAddedApp),

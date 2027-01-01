@@ -911,9 +911,10 @@ Two narrower rules were looked at and not taken: to take an unread program for t
 
 | The program the session was recognized by | The session |
 |---|---|
-| Its signature is on the list, whoever named the agent and whatever rule found it | A browser's |
-| It is in the person's default browser or in another app on the list, the place covers it by its own signature (above), and the person named the agent | A browser's |
-| It is in such an app, and the registry named the agent | Not a browser's: where an agent of the registry connects is kept, whatever app its program is in |
+| Its signature is on Sight's own list, whoever named the agent and whatever rule found it | A browser's |
+| The registry named the agent and the program has the same signature as the main program of the default browser or another app on the person's list | A browser's, wherever the program runs |
+| The registry named the agent and Sight has read the program's signature. It runs in such an app, but the app's own signature differs or is unknown | The agent's. Sight keeps where it connects |
+| The person named the agent and the program matches a listed app by signature or by the rule for its place (above) | A browser's |
 | The store let go of its path by its age, and what is left of it does not rule a browser out | Not to be told any more (below) |
 | Its signature is still to come | It could be a browser's |
 | Its signature cannot be read | It could be one's if its file has the name of a listed browser's program, or if it is in an app on the list and the person named the agent |
@@ -1548,7 +1549,7 @@ Migration `browsers-1` (M2-34) adds two tables to the same file, after `flows-2`
 - **An app that was moved** has its helpers at a place that nobody has named. So beside each of the person's apps that has a signature the list has every copy that macOS knows of under the same identifier, unless it is shown to be another app, by the same rule as for Sight's own (above). One that can't be read, or that is being updated, has its place too. The signer there is the team that the app is kept with, so a copy covers no more than one that can be read. These copies are not saved. They are on the list for as long as the app is, and leave it with the app: saved, one would be on the list again after the person took it off.
   - *Until the list is made again,* a helper at the new place is stored like any program's. Its place then joins the list, and the store clears what was stored of the browser's programs there, as for any app that is new there.
   - *A copy that macOS runs from another place than the one it names* (it does so with a quarantined app that was never moved out of the folder it was downloaded to) is not found. Its own program is known by its signature, and its helpers are not.
-- **An agent of the registry is a browser by Sight's own signatures alone** (#141 b), also where its app is the person's default browser. So the signatures of the person's apps stand apart from Sight's own in `BrowserList`, and `standing(of:)` asks about them only for an agent that the person named.
+- **An agent of the registry is a browser by signature alone** (#141 b, #175). `BrowserList.standing(of:)` compares the root program's signature with Sight's own list, then with the default browser's and those of the apps the person added. Only for an agent the person named does it also ask about the program's place.
 
 **Where there is no list** (`NoBrowserList`). The table can't be read, a new default browser or the number can't be saved, what macOS names as the default browser can't be shown to be one app, or was deleted from a place that is not kept, or one of the two files is not the one that the app was built with. There is then no list, and never one that lacks an app of the person's. What starts what records takes that as it takes any missing list: nothing looks and nothing that connects is stored, the vitals go on, and each minute tries again (architecture §17.1). The sheet in Settings says so ([views.md](views.md) §20.4).
 

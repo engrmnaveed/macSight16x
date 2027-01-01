@@ -140,11 +140,13 @@ struct ServiceLines {
     }
 
     /// A real session service that has read the opening, and the provider under it.
-    func service() async throws -> (service: SessionService<ToldRecognizer>, provider: ServiceProcesses) {
+    func service(recognizer: ToldRecognizer? = nil) async throws
+        -> (service: SessionService<ToldRecognizer>, provider: ServiceProcesses)
+    {
         let provider = ServiceProcesses()
         let service = try await SessionService.start(
             provider: provider,
-            recognizer: SeamKnowledge().recognizer(),
+            recognizer: recognizer ?? SeamKnowledge().recognizer(),
             began: CoreBench.streamTime(-1000),
             home: #require(ProjectRule(home: "/Users/example"))
         )
