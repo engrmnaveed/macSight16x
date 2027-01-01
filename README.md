@@ -2,7 +2,7 @@
 
 **Everything your Mac does, in plain sight.**
 
-> **Status: pre-alpha.** Version 1.0 is being built. **There is nothing to download yet**, but you can [build the app from source](docs/building-from-source.md), with no Apple developer account. Today it shows your Mac's vitals. Who is connected to where can be seen in demo mode only, on sample data.
+> **Pre-alpha.** Version 1.0 is still in development. **There is nothing to download yet.** You can [build Sight from source](docs/building-from-source.md) without an Apple developer account. When you run it, Sight looks at your Mac's connections every few seconds and keeps a local record for 30 days. Use `--demo` to try it with sample data.
 
 ## What it is
 
@@ -29,9 +29,9 @@ Version 1.0 is to have two parts. It only watches.
 | Part | What 1.0 is to show | Today, in a build from source |
 |---|---|---|
 | **Vitals** | CPU, memory, disk, network and battery: a small meter in the menu bar, a panel that opens from it (Glance), and a window with their history | Works, with your own Mac's figures |
-| **Connections** | Which apps and agents are connected, and to which addresses, now and on earlier days | In demo mode only. For your own Mac, the pages say that connections aren't visible yet |
+| **Connections** | Which apps and agents connected, where and when, today and on earlier days | Today's connections on your Mac. Open Activity for a timeline, Network for addresses and Agents for sessions |
 
-Connections are to be shown by who is behind them. What a tool does that an agent started is to be shown as the agent's, where Sight can tell: "Claude Code, working in acme-api", and not only the name of a process. It cannot always tell, as the next part says.
+Now shows recent activity. Glance and Now show running agents. When Sight can tell that an agent started a tool, it groups the tool's activity under that agent.
 
 **The agents Sight recognizes** are on a list that comes with the app. An agent that is not on the list is not shown as one. An entry is made only from a real installation, never from a guess. The three agents are Claude Code, Codex and GitHub Copilot CLI. The six apps are ChatGPT, Claude, Cursor, LM Studio, Ollama and Visual Studio Code.
 
@@ -41,27 +41,27 @@ There are no pictures here yet. We will show some once the app can show for a re
 
 This comes before how to get the app, on purpose.
 
-**What 1.0 will leave out.** It will look at connections every few seconds, so what it shows is a sample.
+**Sight takes a sample every few seconds.** Here are the limits of what it can show.
 
 - **Short connections.** One that opens and closes between two looks can be missed.
-- **Some of what an agent started.** Sight will work out who started a program from what is running when it looks. If the one that started it has already ended, the program can be shown without its agent.
-- **Names.** It will show the address a program is connected to. It will not show the name the program asked for, such as that of a website, or who operates the address.
-- **Amounts.** It will not show how much was sent or received over a connection, or by any one app. The network figures are for the whole Mac.
+- **Some of what an agent started.** If the program that started a tool has already ended, Sight may show the tool without its agent.
+- **Names.** Sight can show an IP address. It cannot tell you which website a program asked for or who operates that address.
+- **Amounts.** The network figures cover the whole Mac. Sight cannot measure the amount sent or received by one app or over one connection.
 - **Other accounts.** Connections of programs in other accounts on the Mac are not included. Many of macOS's own services run in such accounts.
-- **Permissions.** It will not show which permissions your apps have, or what they do with them.
+- **Permissions.** Sight cannot tell which permissions your apps have or what they do with them.
 - **Times it did not look.** While Sight is not running, or the Mac sleeps, it sees nothing.
-- **What was said.** 1.0 will not read what goes over a connection.
-- **Work done through another program** that has access of its own, such as a browser that is open already. 1.0 will show the other program and not the agent, or nothing at all.
-- **Agents that run in the cloud.** It will see only what runs on this Mac.
-- **Intent.** It will show that a program is connected to an address, and not why.
-- **It cannot stop anything.** 1.0 will not block, hold or pause a connection, a program or an agent.
+- **What was said.** Sight does not read the contents of connections.
+- **Work done through another program** that has access of its own, such as a browser that is already open. Sight may see only that other program or miss the connection altogether.
+- **Agents that run in the cloud.** Sight sees only what runs on this Mac.
+- **Intent.** Sight cannot tell why a program connected to an address.
+- **It cannot stop anything.** Sight cannot block, hold or pause a connection, a program or an agent.
 
 Sight is not antivirus and not a sandbox. A program can delete files or change code without any connection at all. Longer lists, which also speak of later versions, are in [security and privacy](docs/engineering/security-privacy.md) §3 and [landscape](docs/product/landscape.md) §5.
 
 ## Status
 
-- **Works today, in a build from source:** the meter, Glance with its details, the System section with history, the vitals in the Now section, and settings for how the app looks and starts.
-- **In demo mode only:** the pages for connections and agents, on a made-up day.
+- A build from source shows your Mac's vitals and today's connections. System shows the history of your vitals.
+- Demo mode shows a made-up day without opening your record.
 - **Tested on:** macOS 27, where all tests run. On macOS 26 a development build was started once, in a virtual machine, and its main screens came up. More of that is to be done before 1.0.
 - **Needs:** macOS 26 or later, on a Mac with Apple silicon.
 
@@ -97,7 +97,7 @@ Then start it in demo mode, with sample data:
 open ".build/DerivedData/Build/Products/Debug/16x Sight.app" --args --demo
 ```
 
-No window opens. Look for the small grid of cells in the menu bar, and click it. To see your own Mac's vitals, quit the app and open it again without `--args --demo`.
+Look for the small grid of cells in the menu bar and click it. To start recording your own Mac's vitals and connections, quit Sight and open it again without `--args --demo`.
 
 Demo mode shows sample data, not your Mac's. It also shows parts that are planned for later versions, such as a connection that was stopped: no build can stop one.
 
@@ -116,17 +116,25 @@ Later versions will need more. The network extension of 1.1, for example, will r
 
 ## Privacy
 
-**What is stored today:** your Mac's vitals, the choices you make in Settings, and where the window was and which section it showed. The vitals are kept by the minute for 2 days, by the quarter of an hour for 31 days, and by the hour for a year. They are in your own Library folder, in files that only your account can open. Sight does not encrypt them. If FileVault is on, they are encrypted with the rest of the disk. Demo mode stores nothing of the sample day, only where the window was.
+### What is stored today
 
-**What 1.0 is to store besides:**
+Sight keeps its record in your Library folder, under `Application Support/com.16xbrains.sight`. Sight does not encrypt the database itself. FileVault encrypts it with the rest of the disk when turned on.
 
-- **For 30 days:** each connection Sight saw: which program, where that program is on your Mac and who signed it, which address, and when. When a program was first and last connected to an address, counted from the last time. The folder that each agent's session ran in, and the app it was started from.
-- **For 31 days:** how many connections each program had, minute by minute, and to which addresses. Where the program of each agent's session is on your Mac.
-- **For a year:** how many connections each program had, hour by hour, and never an address. Agents' sessions: which agent, when, and who signed its program. When Sight was looking, and when it was not.
-- **Until you change it:** which apps you added to the list of browsers.
-- **Also after you delete everything:** when you did that, and a count of how many changes Sight has ever recorded.
+| How long | What Sight keeps |
+|---|---|
+| 30 days after a connection ends | The program, its location and signature when known, the address and the times. Sight also keeps first and last contact with an address for 30 days after last contact. |
+| 30 days after an agent's session ends | Its project folder and the app it was started from. |
+| 31 days | Connection counts by minute, program and address, and the location of each agent's program. |
+| A year | Hourly counts without addresses, which agents ran and when, who signed their programs and when Sight was looking. |
+| From two days to a year | Vitals by minute for two days, by quarter hour for 31 days and by hour for a year. |
 
-Sight is to clear what is past its time once a day, while it runs. So things stay longer if it seldom runs. Of the apps on your list of browsers it is to store that they were connected, and when, but not to which address, unless an agent opened them. The full table is in [security and privacy](docs/engineering/security-privacy.md) §4.
+Sight clears old records once a day while it runs. It waits at least 15 minutes after startup. Records can stay longer if you run Sight infrequently or for only a few minutes at a time.
+
+**Browsers.** Sight keeps when a browser on its list connected. It leaves addresses and ports out of the record. A browser running as part of another agent's or bot's session counts as that agent's activity and its addresses can be stored. Sight treats an unlisted browser like any other app. Check the list in **Settings → Privacy and data**. Adding a browser also clears its past destinations.
+
+**Deleting the record.** In **Settings → Privacy and data**, choose **Delete everything…** and confirm. Sight clears the history and starts recording again. The browser list, your settings, the time of deletion and a count of changes remain. If copies still need to be cleared from the files, Settings says so. See [security and privacy](docs/engineering/security-privacy.md) §4 for the full limits.
+
+Sight remembers the window's position. It does not save which page you last viewed. Demo mode saves nothing of the sample day.
 
 **What leaves your Mac:** nothing that Sight records. An app built from source makes no network request of its own. Version 1.0 is to make two kinds: a check for updates, which you can turn off, and the download of an update when you ask for it.
 
@@ -135,14 +143,14 @@ Sight is to clear what is past its time once a day, while it runs. So things sta
 ```mermaid
 flowchart LR
     mac["macOS"] -->|"at short intervals"| vitals["Vitals"]
-    mac -. "every few seconds,<br>not joined yet" .-> looks["Connections"]
+    mac -->|"every few seconds"| looks["Connections"]
     vitals --> record[("Record<br>on this Mac")]
-    looks -.-> record
+    looks --> record
     vitals --> screens["Meter, Glance<br>and window"]
     record --> screens
 ```
 
-Sight is one ordinary app that runs as you. At short intervals it asks macOS for figures, keeps them in a database on your Mac, and draws them. The part that looks at connections is built and tested, and the app does not start it yet. The code is Swift 6, with SwiftUI and AppKit, in small packages that can each be tested alone. [The architecture](docs/engineering/architecture.md) describes them.
+Sight runs in your account. It asks macOS which programs are running and which connections they have open. It saves what it sees on your Mac. The code is Swift 6, with SwiftUI and AppKit, in small packages that can each be tested alone. [The architecture](docs/engineering/architecture.md) describes them.
 
 ## Our commitments
 

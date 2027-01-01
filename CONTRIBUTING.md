@@ -4,7 +4,7 @@ Thank you for looking. 16x Sight is an open-source macOS menu bar app that shows
 
 ## Where the project stands
 
-The first version, 1.0, is being built, and there has been no release. The repository holds the plan and the design (the vision, the requirements, the architecture and the approved screens) and the code built so far. The app shows the menu bar meter, Glance (the panel that opens from it) with its dropdowns, and the main window's System section, with vitals read from the Mac or, with `--demo`, from built-in sample data. In demo mode the window also has the Now, Activity, Agents and Network pages of a sample day. The app does not show the connections of your own Mac yet. What each version is planned to hold is in [the roadmap](docs/planning/roadmap.md).
+Version 1.0 is in development. There is no release yet. A build from source shows your Mac's vitals and looks at connections every few seconds. Activity, Agents, Network, Now and Glance use the live record. **Use `--demo` for sample data** when working on the interface. Before starting a live build, read [what Sight stores and how to delete it](README.md#what-is-stored-today). The [roadmap](docs/planning/roadmap.md) describes later work.
 
 ## What you can do today
 
