@@ -46,11 +46,7 @@ public final class SystemFeed {
     @ObservationIgnored var wakeups = MeterWakeups(sources: SystemRoute.overview.wakeupSources, available: [])
     @ObservationIgnored private(set) var tails = SystemTails()
     @ObservationIgnored let charts = SystemChartKeeper()
-    @ObservationIgnored private var snapshot: ProcessSnapshot?
-    /// Whether the newest pass is in no round's lists yet.
-    @ObservationIgnored private var passIsWaiting = false
-    /// The pass in the model on screen. A round can rank a newer one and put off publishing for history.
-    @ObservationIgnored private var shownPass: Date?
+    @ObservationIgnored private var passes = Passes()
     @ObservationIgnored private var lists: SystemProcessLists?
 
     @ObservationIgnored private var pending: Work = []
@@ -178,12 +174,14 @@ public final class SystemFeed {
             let snapshots = await processes?.updates()
             guard !Task.isCancelled, let self else { return }
             sourceList = list
-            snapshot = newest ?? snapshot
+            if let newest {
+                passes.accept(newest)
+            }
             let available = Set(capabilities.filter(\.value.isAvailable).keys)
             wakeups = MeterWakeups(sources: page.wakeupSources, available: available)
             listen(updates, snapshots)
             isBeginning = false
-            passIsWaiting = true
+            passes.ranked = nil
             pending = .charts
         }
     }
@@ -229,10 +227,8 @@ public final class SystemFeed {
     /// once when it should not wait: the lists made last do not stand for now, as before the first pass; no source is
     /// read every second, so no wakeup is coming; or the pass before it waits still, as when the sampler has stalled.
     func take(_ snapshot: ProcessSnapshot) {
-        guard snapshot.time != self.snapshot?.time else { return }
-        let anotherWaits = self.snapshot?.time != shownPass
-        self.snapshot = snapshot
-        passIsWaiting = true
+        let anotherWaits = passes.newest != nil && passes.order != passes.shown
+        guard passes.accept(snapshot) else { return }
         let listsStand = lists?.shown(at: now()).time != nil
         if !listsStand || wakeups.expected.isEmpty || anotherWaits {
             request(.lists)
@@ -241,7 +237,7 @@ public final class SystemFeed {
 
     /// Lets go of a page's model, which the window then cannot draw: the person left that page.
     private func letGo(of page: SystemRoute) {
-        shownPass = nil
+        passes.shown = nil
         switch page {
         case .overview: overview = nil
         case .cpu: cpuDetail = nil
@@ -253,8 +249,7 @@ public final class SystemFeed {
         overview = nil
         cpuDetail = nil
         tails = SystemTails()
-        snapshot = nil
-        shownPass = nil
+        passes = Passes()
         lists = nil
         isFromBeforeErase = false
     }
@@ -308,10 +303,12 @@ extension SystemFeed {
         guard !work.isEmpty, work != .history || charts.hasAnswer else { return nil }
         let time = now()
         let begun = epoch
-        let takesPass = passIsWaiting
+        let order = passes.order
+        let takesPass = passes.ranked != order
+        let snapshot = passes.newest
         let range = ChartRange(range)
         let due = work.contains(.charts) || charts.areDue(range: range, now: time, history: history)
-        return { [weak self, provider, processes, snapshot, tails, lists, charts, history] in
+        return { [weak self, provider, processes, tails, lists, charts, history] in
             let (read, chartsDue) = await tails.read(page.lines, from: provider, now: time, due: due)
             guard !Task.isCancelled else { return }
             let available = await provider.capabilities()
@@ -321,9 +318,7 @@ extension SystemFeed {
                 made = processes == nil ? nil : await SystemProcessLists.made(from: snapshot, provider: provider)
             }
             guard !Task.isCancelled, self?.epoch == begun else { return }
-            if self?.snapshot?.time == snapshot?.time {
-                self?.passIsWaiting = false
-            }
+            self?.passes.ranked = order
             self?.tails = read
             self?.lists = made
             guard let readings = self?.readings(page, at: time, range: range, capabilities: available) else { return }
@@ -387,8 +382,8 @@ extension SystemFeed {
     /// A round must still belong to this page, hour and range before its pass counts as shown.
     private func shows(_ readings: SystemReadings, epoch begun: Int) -> Bool {
         guard begun == epoch, ChartRange(range) == readings.range else { return false }
-        shownPass = readings.lists?.time
-        if !passIsWaiting {
+        passes.shown = readings.lists?.time == nil ? nil : passes.ranked
+        if passes.ranked == passes.order {
             pending.remove(.lists)
         }
         isFromBeforeErase = false
