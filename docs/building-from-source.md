@@ -66,7 +66,7 @@ open ".build/DerivedData/Build/Products/Debug/16x Sight.app"
 
 Click the grid in the menu bar to see Glance. Right-click the grid and choose **Open 16x Sight**. Activity shows today's connections, Network shows addresses, and Agents shows sessions. Now shows recent activity and live vitals. The charts in System fill in as Sight runs.
 
-In **Settings → Privacy and data**, check the list of browsers. Sight normally keeps when a listed browser connected without saving addresses or ports. A browser running in another agent's or bot's session counts as that agent's activity. Adding an app to the list also clears its past destinations.
+In **Settings → Privacy and data**, check the list of browsers. Sight normally keeps when a listed browser connected without saving addresses or ports. A browser running in another agent's or bot's session counts as that agent's activity. Adding an app to the list clears the past destinations Sight can trace to it. Addresses can stay in the record if Sight misses a copy of the browser, for example because it couldn't read its signature. See [security and privacy](engineering/security-privacy.md) §4.
 
 To clear the history, choose **Delete everything…** in that tab and confirm. Recording starts again. Your browser list and settings stay in place. Quit Sight to stop recording.
 
