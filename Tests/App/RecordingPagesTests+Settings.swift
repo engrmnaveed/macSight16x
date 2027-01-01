@@ -48,7 +48,9 @@ extension RecordingPagesTests {
         #expect(try rig.count("SELECT count(*) FROM program_answer_debt") == 0)
         let store = try #require(await run.owner.started.store)
         // What the store's own timer does ten minutes later.
-        #expect(await store.flows.compactIfOwed() == .done)
+        await store.flows.compactIfOwed()
+        let time = try #require(try await store.flows.lastErased())
+        #expect(await run.owner.record() == .open(deleted: time, leftovers: nil))
 
         try await rig.wait { !line().contains("may still be in its files") }
         #expect(!line().contains("may still be in its files"))

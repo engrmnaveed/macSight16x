@@ -21,7 +21,7 @@ struct LiveReport: Sendable {
     var provider: SamplingProvider?
     var hold: LiveHold?
     var attempts: Int?
-    var clearing: FlowClearing?
+    var clearing: PastClosed?
     var compaction: FlowCompaction?
     var consecutiveFailures = 0
     var recoveries = 0
@@ -36,12 +36,12 @@ struct LiveReport: Sendable {
             return .deleting
         }
         switch clearing {
-        case let .failed(.noRoom(needed)):
+        case let .noRoom(needed):
             let formatter = SightFormatter(
                 locale: .autoupdatingCurrent, calendar: .autoupdatingCurrent, timeZone: .autoupdatingCurrent
             )
             return .noRoom(needed: needed.map(formatter.byteSize))
-        case .failed(.databaseFailed): return .clearingFailed
+        case .clearingFailed: return .clearingFailed
         default: break
         }
         if hold == .defaultBrowserUnknown {
@@ -125,7 +125,7 @@ extension RealParts {
         if let store = started.store {
             report.compaction = await store.flows.compaction
             report.attempts = store.flows.holdAttempts
-            report.clearing = store.flows.clearing
+            report.clearing = store.flows.clearing.map { PastClosed(.clearing($0)) }
             if store.flows.givesFarEnds {
                 report.days = store.state.withLock { $0.days }
             }
