@@ -206,7 +206,7 @@ class Writer(r.Tools):
         for node in root.iter():
             for name in (node.tag, *node.attrib):
                 namespace, _, local = name.rpartition("}")
-                require(namespace != "{" + SPACE or local not in FORBIDDEN)
+                require(not namespace or (namespace == "{" + SPACE and local not in FORBIDDEN))
         items = []
         for node in root.findall("channel/item"):
             file = node.find("enclosure").attrib

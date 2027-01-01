@@ -374,6 +374,12 @@ class Releases(unittest.TestCase):
                             self.previous.write_bytes(self.sealed(body))
                             self.attempt(signs=1)
 
+    def test_foreign_namespace(self):
+        def foreign(item, original=writer["fields"]):
+            return original(item).replace("<item>", '<item><sparkle:channel xmlns:sparkle="urn:made-up"/>')
+        with patch.dict(writer["render"].__globals__, fields=foreign):
+            self.attempt(signs=1)
+
     def test_changed_while_appending(self):
         self.second()
         render = writer["render"]
