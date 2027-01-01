@@ -40,9 +40,7 @@ struct LiveReport: Sendable {
         case .clearingFailed: return .clearingFailed
         default: break
         }
-        if hold == .defaultBrowserUnknown {
-            return .writeFailed
-        }
+        guard hold != .defaultBrowserUnknown else { return .writeFailed }
         switch standing {
         case .notStarted, .starting, .opening: return .opening
         case .secondCopy: return .anotherCopy

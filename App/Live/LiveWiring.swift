@@ -383,6 +383,7 @@ extension LiveWiring {
                     report.days = nil
                 }
                 report.standing = standing
+                report.deleting = deletions > 0 && (standing == .starting || standing == .opening)
                 report.failure = failure
                 report.hasStore = started.store != nil
                 report.hasPlace = started.place != nil
