@@ -738,6 +738,7 @@ def main(arguments):
                                 build_jobs, jobs, scratch_dir, os.cpu_count(), memory, swap_in_use()), flush=True)
 
     # A stop must find every swift we started in running. Hold the signal here without blocking it in the child.
+    # An error escaping start ends the script, so no later stop waits for starting to clear.
     starting = False
     pending_stop = None
 
@@ -781,10 +782,11 @@ def main(arguments):
 
     def stop(signum, _frame):
         nonlocal pending_stop
-        if not starting:
-            raise Stopped(signum)
+        # Record even an immediate stop first. A second one must not interrupt shutdown.
         if pending_stop is None:
             pending_stop = signum
+            if not starting:
+                raise Stopped(signum)
 
     parent = os.getppid()
 
