@@ -5191,13 +5191,15 @@ The footer is E5's: "No accounts, no telemetry, no advertising."
 | Fixed, all in view | Scrolls past the window's limit, 700 pt or less (§17.4) | Four rows of times are longer than two menus |
 | No question, no list | Two sheets | No frame draws them |
 
-**Before the live switch lands** (M6-14), somebody looks at its question over a record that is not the person's own (in the virtual machine with a made-up record, or with the record in a private folder), with Keyboard navigation on: which button has the focus as it opens. It must not be "Delete everything", which is the first in the order: the space bar would press it. That piece does not merge before. If the focus is there, it has to start on Cancel (`defaultFocus`); nothing asks for that unseen. No test can say: in a window that is never shown SwiftUI gives its buttons no focus, also where the test answers that Keyboard navigation is on (tried on macOS 27.2).
+**Initial keyboard focus, checked before the live switch (M6-14).** On 1 January 2027 on macOS 27.2 with Keyboard navigation on, the deletion question opened with the focus ring on “Delete everything”. Pressing Space there would confirm deletion. Neither `prefersDefaultFocus` in a `focusScope` nor `defaultFocus` on the question with `focused` on Cancel moved the ring.
+
+All three questions now bind the visible Cancel button to a `@FocusState` and set it 100 ms after the button appears. With that change the ring was on Cancel in the deletion question. In demo mode “Show the list…” opened with the ring on Done. This completes the check required before the switch lands. Moving to the other button with Tab and setting focus without the delay were not tried. A test in a window that was never shown gave neither button focus, even with Keyboard navigation reported as on.
 
 **The erase reaches Now** and the source of its lines since the last look (§16.5) through the same call to `BrowserSessions.beginAgain()` as the other pages (§13.14), even while Now is out of sight.
 
 **For a person at a screen,** in demo mode where nothing else is said:
 
-- **First, with Keyboard navigation on, "Show the list…":** a ring on Done, or none. The sheet opens in the same way as the question, which demo mode never asks, so this is the first sign of what SwiftUI does there.
+- With Keyboard navigation on, check that Tab moves from Cancel to the other button in a question.
 - The tab on a 13-inch display, with the Dock at the bottom: the whole window in view. In live mode its last line is reached by scrolling.
 - With the largest text macOS offers there the window has to be lower, and in demo mode too the last line is reached by scrolling.
 - How the page looks as it scrolls under the tabs, and whether the scroll bar that shows for a moment is seen.
