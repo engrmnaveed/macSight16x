@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 
+import SightActorsCore
 import SightCore
 
 /// Which of the person's apps have an agent inside at one moment, and so the mark "Agent inside" (M2-41): one that a
@@ -24,18 +25,24 @@ public struct AgentsInside: Sendable, Equatable {
     /// the same.
     public static let none = AgentsInside([])
 
-    private let running: [ActorID: [Subject]]
+    /// The host's entry comes from the session, independently of any connection made at that bundle location.
+    private struct Hosted: Sendable, Equatable {
+        let agent: Subject
+        let host: RegistryEntry?
+    }
+
+    private let running: [ActorID: [Hosted]]
 
     /// Reads who runs inside which app from the sessions that go on (`OngoingSession.hostApp`).
     public init(_ sessions: [OngoingSession]) {
         let inOrder = sessions.enumerated().sorted {
             ($0.element.start.firstSeen, $0.offset) < ($1.element.start.firstSeen, $1.offset)
         }
-        var running: [ActorID: [Subject]] = [:]
+        var running: [ActorID: [Hosted]] = [:]
         for (_, session) in inOrder {
-            guard let app = session.hostApp,
-                  running[app]?.contains(where: { $0.id == session.subject.id }) != true else { continue }
-            running[app, default: []].append(session.subject)
+            guard let app = session.hostApp else { continue }
+            let entry: RegistryEntry? = if case let .recognized(host) = session.host { host } else { nil }
+            running[app, default: []].append(Hosted(agent: session.subject, host: entry))
         }
         self.running = running
     }
@@ -44,7 +51,15 @@ public struct AgentsInside: Sendable, Equatable {
     /// never the same app as another account runs it.
     func mark(of actor: Subject) -> Mark? {
         guard actor.kind == .app, actor.account == .person else { return nil }
-        let inside = running[actor.id] ?? []
+        // Filter before counting an agent once. Its first session here can have a different host.
+        var seen: Set<ActorID> = []
+        var inside: [Subject] = []
+        for session in running[actor.id] ?? [] {
+            if case let .registered(entry) = actor.name, session.host != entry { continue }
+            if seen.insert(session.agent.id).inserted {
+                inside.append(session.agent)
+            }
+        }
         return inside.isEmpty && !actor.hasOwnAgent ? nil : Mark(running: inside, hasOwn: actor.hasOwnAgent)
     }
 }

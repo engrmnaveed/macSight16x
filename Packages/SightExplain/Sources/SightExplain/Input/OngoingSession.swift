@@ -24,8 +24,8 @@ public struct OngoingSession: Sendable, Equatable {
     /// What it runs inside now, or `notKnown` where the source does not say.
     public let host: AgentRun.Host
 
-    /// Which of the day's actors the app is that it runs inside, while that app's process runs: what gives the app its
-    /// mark (`AgentsInside`). It is told by where the app's bundle is, and never by its name. `nil` where no app hosts
+    /// The day's actor at the running host's bundle location. For a registered app `AgentsInside` also requires
+    /// `host` to have the same registry entry as that actor. `nil` where no app hosts
     /// it, where the app has exited or has made no connection in the day, and where the source does not say.
     public let hostApp: ActorID?
 
