@@ -270,7 +270,9 @@ The writer verifies the trailing `sparkle-signatures` block against the unsigned
 
 **How long a check can take.** A check started by “Check now” or “Update…” has two minutes from the press to the answer, including time the Mac spends asleep. If the answer is still missing at the limit, Sight uses Sparkle’s cancellation for that check and says “Couldn't check.” The person can ask again at once. A late answer changes nothing. The time to consider an offer and the download of a new version are outside that limit.
 
-**The daily check has no such limit.** Sparkle schedules it once a day (86,400 seconds, §3.2) and gives Sight no cancellation for it. A server that sends a little before each timeout without finishing its answer can keep this check open. Settings says “Checking…” and “Check now” stays enabled, unless the row is already offering a newer version. A press waits for the same answer. Opening the update window shows “Checking for a newer version…”. Closing the window or turning off automatic checks leaves this request running. To end it, quit Sight.
+**The daily check has no time limit of its own.** Sparkle schedules it once a day (86,400 seconds, §3.2) and gives Sight no way to cancel it. If the server keeps sending data often enough to avoid the system’s timeout and never finishes the answer, the check can stay open for as long as Sight runs. Sparkle holds the answer in memory, so its memory use can keep growing as more arrives.
+
+While Sight is waiting for that answer, Settings shows “Checking…” and no failure. “Check now” stays enabled but starts no second check. If the row already offers a newer version, it keeps showing that offer instead. The update window says “Checking for a newer version…”. Closing the window or turning off automatic checks leaves the request running. If the answer never ends, quit Sight and open it again to make a fresh check.
 
 **Measured on the loopback with Sparkle 2.10.1, 1 January 2027.** With no response at all after the server accepted the connection, the system ended both kinds of check after about 60 seconds. With a response that sent one byte every 5 seconds or every 50 seconds, both kinds were still waiting after ten minutes before Sight added the limit. With the limit, the requested checks ended at two minutes. The daily checks were still waiting at ten minutes, when the observation ended.
 
@@ -309,6 +311,8 @@ An error of the library's is a fault by where the check or the update was when i
 | Being installed | It can't be ended. The answer is no, and nothing is changed |
 
 Nothing of it is saved. The library writes down a version to skip when a release that was found ready is given up, and that is removed again before the end is told. The person's setting stays as it was.
+
+**Two answers can overlap if the uninstall fails.** On the loopback, a daily check was receiving one byte every 100 milliseconds when “Delete everything” began. We simulated a failure to turn off the login item. Sight resumed updates while Sparkle was still receiving the first answer. A press of “Check now” opened a second connection. The server continued sending on both, so both answers could grow in memory at once.
 
 ### 4.6 What is tried, and what is not
 

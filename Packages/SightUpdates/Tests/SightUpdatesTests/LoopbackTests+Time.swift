@@ -21,6 +21,7 @@ extension LoopbackTests {
 
         /// Ask by hand during a daily check, and make the daily check due during one asked for by hand. A second
         /// press never asks again. Give a second connection two seconds to come.
+        /// If two checks can receive answers at once, Sight 1.0 needs a size limit because both occupy memory.
         @Test(arguments: [true, false])
         func `only one connection whoever asks first`(daily: Bool) async throws {
             try await withMadeUpApp(Self.silent, isAutomatic: daily) { app, server in
