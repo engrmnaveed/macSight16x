@@ -24,19 +24,26 @@ struct FlowRunTimes: Equatable {
     let started: Double
     let readThrough: Double
 
-    /// Each readable run in start order. A bad row vouches for nothing. A failure of the query still stops the job.
+    /// A later run can correct an earlier clock that was far ahead. If that correction cannot be read, trust
+    /// nothing before it from any provider. A query failure still stops the job.
     static func stored(_ connection: Database) throws -> [FlowRunTimes] {
         let statement = try connection.cachedStatement(sql: StoreSQL.retentionRuns)
-        var unreadable = 0
-        let runs: [FlowRunTimes] = try FlowRow.read(statement, with: [], leavingOut: &unreadable) { row in
-            let started: Double = try row.value("started")
-            let through: Double = try row.value("read_through")
-            guard let source: ConnectionProviderID = try row.codedIfKnown("source"),
-                  started.isFinite, through.isFinite, through >= started
-            else { throw FlowRowRefusal.malformed }
-            return FlowRunTimes(source: source.code, started: started, readThrough: through)
+        var runs: [FlowRunTimes] = []
+        var unreadable = false
+        try FlowRow.forEach(statement, [:]) { row in
+            do {
+                let started: Double = try row.value("started")
+                let through: Double = try row.value("read_through")
+                guard let source: ConnectionProviderID = try row.codedIfKnown("source"),
+                      started.isFinite, through.isFinite, through >= started
+                else { throw FlowRowRefusal.malformed }
+                runs.append(FlowRunTimes(source: source.code, started: started, readThrough: through))
+            } catch is FlowRowRefusal {
+                runs.removeAll(keepingCapacity: true)
+                unreadable = true
+            }
         }
-        if unreadable > 0 {
+        if unreadable {
             FlowStore.log.error("Retention skipped unreadable runs (FlowRowRefusal)")
         }
         return runs

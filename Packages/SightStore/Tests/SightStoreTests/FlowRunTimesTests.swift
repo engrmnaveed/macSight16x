@@ -57,6 +57,31 @@ struct FlowRunTimesTests {
         #expect(vouched.map { ($0 / 86400 * 1000).rounded() / 1000 } == made.vouched)
     }
 
+    /// Mix the two spells ahead and the return to the right time with runs eight days apart near the proof limit.
+    /// For each of 10,368 histories on one or two providers, lose each row in turn and everything before it.
+    @Test func `losing the earlier runs never makes deletion take more than the whole history would`() {
+        let spans: [ClosedRange<Double>] = [0 ... 40, 340 ... 341, 41 ... 99, 471 ... 480, 488 ... 490, 500 ... 500]
+        func reference(_ runs: [FlowRunTimes]) -> Double {
+            FlowRetention.reference(after: 99 * 86400, at: 500 * 86400, isBegunAgain: false) { runs }
+        }
+        func check(_ runs: [FlowRunTimes]) {
+            if runs.count < 4 {
+                for span in spans {
+                    for source in [Int64(0), 1] where source == 0 || !runs.isEmpty {
+                        check(runs + [FlowRunTimes(span, source: source)])
+                    }
+                }
+                return
+            }
+            let whole = reference(runs)
+            for lost in runs.indices {
+                let remaining = reference(Array(runs.dropFirst(lost + 1)))
+                #expect(remaining <= whole, "lost run \(lost) of \(runs)")
+            }
+        }
+        check([])
+    }
+
     /// There a run is read until the next start, up to a day after the last work, and the first wrong day goes two days
     /// on from that.
     @Test(arguments: [1, 2, 9, 20])
