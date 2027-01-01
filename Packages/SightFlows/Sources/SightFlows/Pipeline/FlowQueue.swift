@@ -67,10 +67,8 @@ enum FlowItem: Sendable, Hashable {
 
     /// Like a revision that takes a far end back, a signature must not wait for room.
     var isSignature: Bool {
-        if case .signature = self {
-            return true
-        }
-        return false
+        guard case .signature = self else { return false }
+        return true
     }
 
     /// Whether what is stored of a session goes by it.
@@ -166,9 +164,12 @@ struct FlowQueue: Sendable {
     mutating func take() -> ArraySlice<FlowItem> {
         inFlight = min(next, items.count)
         var takenBack = 0
+        var signed: Set<ProcessKey> = []
         for index in 0 ..< inFlight {
-            // Signatures are written last. Never let a later opening teach the row another program first.
-            if index > 0, items[index - 1].isSignature, !items[index].isSignature {
+            // Signatures are written last. Only a later word about the same process could teach its row first.
+            if case let .signature(word) = items[index] {
+                signed.insert(word.process.key)
+            } else if let process = items[index].attributedProcess, signed.contains(process.key) {
                 inFlight = index
                 break
             }
@@ -221,7 +222,7 @@ struct FlowQueue: Sendable {
 
     /// Whether a revision that does not keep a far end waits.
     var takesBackFarEnd: Bool {
-        items.contains { $0.takesBackFarEnd || $0.isSignature }
+        items.contains(where: \.takesBackFarEnd)
     }
 
     /// The connections of which something waits to be written.

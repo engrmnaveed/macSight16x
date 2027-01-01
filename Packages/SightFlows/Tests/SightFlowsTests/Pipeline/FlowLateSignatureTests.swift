@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 
+@testable import SightActorsSessions
 import SightCore
 @testable import SightFlows
 import SightNet
@@ -9,6 +10,47 @@ import Testing
 struct FlowLateSignatureTests {
     private static let short = BrowserList(bundlePaths: [ObservedString("/Applications/Other.app")], signatures: [])
     private static let long = short.union(MadeProcess.browsers)
+
+    @Test func `a program every five seconds for ten minutes needs forty transactions`() {
+        var bench = CoreBench(browsers: Self.short)
+        bench.subscribe()
+        bench.subscribeToSessions()
+        for number in 1 ... 120 {
+            let delay = Double(5 + number % 7)
+            let program = MadeProcess(pid: Int32(number), signedAt: bench.now + delay)
+            bench.add(program)
+            let flow = MadeFlow(number, program, at: bench.now)
+            bench.look(.appeared(flow.record()))
+            bench.pass(1)
+            bench.end(flow)
+            bench.pass(4)
+        }
+        #expect(bench.sink.batches.count == 40)
+        #expect(bench.sink.rows.count == 120)
+        #expect(bench.sink.processes.values.count { $0.signing.isKnown } >= 117)
+    }
+
+    @Test func `an open connection tells its signature while the answer still waits on another`() throws {
+        let program = MadeProcess.renamed(10, signedAt: 5)
+        let flow = MadeFlow(1, program)
+        var bench = CoreBench(browsers: Self.short)
+        bench.add(program)
+        bench.subscribe()
+        bench.look(.appeared(flow.record()))
+        bench.pass(1)
+        bench.commit()
+        var pending = try #require(program.answer(at: 5).answer)
+        pending.awaitsSignature = true
+        let answer = FlowAnswer(.answered(pending), [program.record(at: 5)], .answered(pending), of: program.key)
+        #expect(!answer.isFinal)
+        bench.core.take(answer, of: program.key, at: bench.moment)
+        bench.takeSteps()
+        #expect(bench.sink.processes[program.key]?.signing.isKnown == false)
+        bench.commit()
+        #expect(bench.sink.batches.last?.signatures.map(\.connection) == [flow.id])
+        #expect(bench.sink.processes[program.key]?.signing.value == program.signing)
+        #expect(bench.row(flow)?.attribution.joinFlags.contains(.provisional) == true)
+    }
 
     private static func ended(_ limits: FlowLimits = FlowLimits()) -> (CoreBench, MadeFlow) {
         let copy = MadeProcess.renamed(10, signedAt: 5)
@@ -170,6 +212,8 @@ struct FlowLateSignatureTests {
         #expect(bench.isFarEndKept(flow) == false)
         #expect(bench.sink.processes[process.key]?.signing.isKnown == false)
         bench.pass(1)
+        #expect(bench.sink.processes[process.key]?.signing.isKnown == false)
+        bench.pass(14)
         #expect(bench.sink.processes[process.key]?.signing.value == process.signing)
         #expect(bench.isFarEndKept(flow) == false)
     }
