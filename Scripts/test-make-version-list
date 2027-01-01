@@ -3,6 +3,7 @@
 """Test the writer with private files and stand-ins at every call out. No signer or keychain is needed."""
 import base64
 import contextlib
+import errno
 import hashlib
 import io
 import json
@@ -454,7 +455,7 @@ class Releases(unittest.TestCase):
         earlier = self.second()
         good = self.attempt(True)
         steps = self.events
-        self.attempt()
+        self.assertIn("already exists", self.attempt())
         self.assertTrue((self.finished / "appcast.xml").read_bytes() == good)
         shutil.rmtree(self.finished)
         for index, name in enumerate(steps, 1):
@@ -464,6 +465,17 @@ class Releases(unittest.TestCase):
                 words = self.attempt(signs=steps[:index - 1].count("sign"))
                 self.assertIn("Interrupted", words)
                 self.assertTrue((self.outputs / "list-v1.0.0/appcast.xml").read_bytes() == earlier)
+        self.stop, self.failure = steps.index("attach") + 1, "detach"
+        self.assertIn("Interrupted", self.attempt())
+
+    def test_full_disk(self):
+        write = Path.write_bytes
+        def full(path, data):
+            if path.name == "appcast.xml":
+                raise OSError(errno.ENOSPC, TOOL_TEXT)
+            return write(path, data)
+        with patch.object(Path, "write_bytes", full):
+            self.assertIn("disk is full", self.attempt(signs=2))
 
     def test_failures(self):
         for self.failure, count in [("attach", 0), ("detach", 0), ("codesign", 0), ("settings", 0), ("build", 0),
