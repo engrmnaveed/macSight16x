@@ -449,6 +449,14 @@ def stop(process):
             pipe.close()
 
 
+def wait_steps(seconds):
+    """A signal can arrive between Python's last check and the start of a wait. Give Python another look
+    within a second, with one deadline for the whole wait."""
+    deadline = time.monotonic() + seconds
+    while (left := deadline - time.monotonic()) > 0:
+        yield min(1, left)
+
+
 class Tools:
     """Runs the tools: each with a fixed environment, no standard input, a session of its own and a limit, and with all
     it says in the log, but for the one that lists the person's certificates (the_certificate)."""
@@ -473,7 +481,13 @@ class Tools:
                 except OSError:
                     raise Failed("{} could not be run. It comes with macOS or with Xcode".format(
                         os.path.basename(command[0]))) from None
-            out, err = process.communicate(timeout=minutes * 60)
+            # After a timeout communicate resumes both pipes and returns the whole output on success.
+            for seconds in wait_steps(minutes * 60):
+                with contextlib.suppress(subprocess.TimeoutExpired):
+                    out, err = process.communicate(timeout=seconds)
+                    break
+            else:
+                raise subprocess.TimeoutExpired(command, minutes * 60)
         except subprocess.TimeoutExpired:
             stop(process)
             self.note(command, "ended by this script after {} minutes".format(minutes))
@@ -1356,7 +1370,8 @@ class Signer:
 
     def staple(self, what, path):
         for number, seconds in enumerate(TRIES, start=1):
-            time.sleep(seconds)
+            for delay in wait_steps(seconds):
+                time.sleep(delay)
             status, _, said = self.tools.run([XCRUN, "stapler", "staple", path])
             if status == 0:
                 return
