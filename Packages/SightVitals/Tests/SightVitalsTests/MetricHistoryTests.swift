@@ -60,6 +60,39 @@ struct MetricHistoryTests {
         #expect(history.metrics == [Self.core0])
     }
 
+    /// With slot 60 at 09:59:31 the slot 55 read is just outside the hour at 10:59:26.500.
+    @Test func `stopping ten milliseconds past a battery slot leaves a continuous pair for the chart`() {
+        let source = BatteryMetric.source
+        let charge = MetricID(BatteryMetric.charge)
+        var schedule = SamplingSchedule()
+        let rule = SamplingRule(whileWatched: .seconds(5), otherwise: .seconds(60))
+        schedule.set(source, rule: rule, isActive: true, isWatched: true, at: .zero)
+        var history = MetricHistory()
+        for slot in stride(from: 0, through: 3600, by: 5) {
+            if slot == 60 {
+                schedule.setWatched([], at: .milliseconds(60010))
+            }
+            let time = Duration.milliseconds(Int64(slot * 1000 + 50))
+            let steps = schedule.steps(at: time)
+            if slot >= 60, slot < 120 || !slot.isMultiple(of: 60) {
+                #expect(steps.isEmpty)
+                continue
+            }
+            #expect(steps == [.read(source, slot: Int64(slot))])
+            if slot == 120 {
+                let pair = SamplingSchedule.Continuity(sincePrevious: .seconds(65), isContinuous: true)
+                #expect(schedule.continuity(of: source) == pair)
+            }
+            let date = Self.at(Double(slot) + 0.05)
+            history.record(MetricSample(source: source, time: date, readings: [charge: .known(0.78)]))
+            schedule.finishedReading(source, succeeded: true)
+        }
+        let cutoff = Self.at(3655.5 - MetricHistory.span)
+        let points = history.points(of: charge, since: .distantPast, after: cutoff)
+        #expect(points.last { $0.time < Self.at(55.5) }?.time == Self.at(55.05))
+        #expect(points.first { $0.time >= Self.at(55.5) }?.time == Self.at(120.05))
+    }
+
     // MARK: - Metrics of a source
 
     @Test func `a source's metrics are those with points, each under the source that recorded it`() {

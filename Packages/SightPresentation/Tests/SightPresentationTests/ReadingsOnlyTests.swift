@@ -26,6 +26,8 @@ struct ReadingsOnlyTests {
         #expect(await readings.points(of: usage, since: start).map(\.time) == [start])
         #expect(await readings.points(of: usage, last: 2).map(\.time) == [Meter.at(-1), start])
         #expect(await readings.gaps(of: MeterSources.cpu, since: .distantPast) == [gap])
+        #expect(await readings.chartPoints(of: usage, startingAt: start).map(\.time) == [Meter.at(-1), start])
+        #expect(await readings.chartGaps(of: MeterSources.cpu, startingAt: start) == [gap])
         #expect(await readings.facts(CPUFacts.self) == .known(SystemTable.cores))
 
         var updates = await readings.updates().makeAsyncIterator()
