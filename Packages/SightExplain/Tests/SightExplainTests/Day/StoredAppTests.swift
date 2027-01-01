@@ -183,6 +183,46 @@ struct StoredAppTests {
         }
     }
 
+    @Test func `a replacement reserves both sets of names but only its own signatures can grant them`() async throws {
+        let bundled = try #require(BundledRegistry.registry)
+        let file = """
+        {"schema":1,"kind":"agents","sequence":2,"updated":"2026-12-31","agents":[
+        {"key":"example-editor","name":"ExampleEditor","vendor":"Example Vendor","kind":"app","surface":"ide",
+        "sessionRoot":false,"match":[{"kind":"codeSignature","teamId":"EXAMPLETM1","signingId":"com.example.editor"}],
+        "modelHosts":[],"defaultScope":"coding-agent"}]}
+        """
+        let current = try AgentRegistry(decoding: Array(file.utf8))
+        let editor = try #require(current.entries.first)
+        let updated = DayNames.made(agents: current.entries)
+        let words = SentenceContext(
+            reserved: updated.reservedNames(bundled: bundled), suffixes: context.suffixes, formatter: context.formatter
+        )
+        for (folder, signature, granted) in [
+            ("Cursor", SigningIdentity.ofNobody, false), ("Cursor", signed, false),
+            ("ExampleEditor", .ofNobody, false), ("ExampleEditor", try Self.signature(of: editor), true),
+        ] {
+            let bundle = "/Applications/\(folder).app"
+            var process = SessionsGoingOnTests.process(bundle + "/Contents/MacOS/" + folder)
+            process.signing = .known(signature)
+            let host = HostApp.app(process, bundlePath: ObservedString(bundle))
+            var made = try day(.known(signature), bundle: bundle)
+            let run = try #require(made.runs.keys.first)
+            try KeptDay.add(5, to: &made, in: run, at: 20)
+            let kept = try KeptDay(made, AgentsInsideDayTests.word(inside: host), names: updated)
+            let list = try await ListedDay(kept.reader.read(at: 100), at: Clock.at(100))
+            let app = try #require(list.today.apps.first)
+            let session = try #require(list.runs.first).run
+            for kind in SentenceReading.Kind.allCases {
+                let name = Sentence.appName(app, context: words).reading(kind)
+                let place = Sentence.agentPlace(session, context: words).reading(kind)
+                #expect(name.text == (granted ? folder : "A program named " + folder))
+                #expect(place.text.hasSuffix((granted ? "Inside " : "Inside a program named ") + folder))
+                #expect(name.names.first?.origin == (granted ? .dataFile : .observed))
+                #expect(place.names.last?.origin == (granted ? .dataFile : .observed))
+            }
+        }
+    }
+
     @Test func `the name can change without changing the program and a look alike stays observed`() async throws {
         for folder in ["CURSOR", "Curs\u{043E}r", "Renamed"] {
             let bundle = "/opt/" + folder + ".app"
