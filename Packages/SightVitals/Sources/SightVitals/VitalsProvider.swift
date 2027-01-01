@@ -32,6 +32,10 @@ public protocol VitalsProvider: Sendable {
     /// as its end. A gap already published is not rewritten.
     func gaps(of source: MetricSourceID, since date: Date) async -> [ObservationGap]
 
+    /// The hour chart alone looks further back to find the read just before its left edge and any intervening gap.
+    func chartPoints(of metric: MetricID, startingAt start: Date) async -> [MetricPoint]
+    func chartGaps(of source: MetricSourceID, startingAt start: Date) async -> [ObservationGap]
+
     /// A source's facts as last read: what it can tell that is not a number changing over time. Never touches the
     /// system. `notCovered` when there is no such source, it is unavailable, or it has no such facts; `notReported`
     /// when they have not been read yet. The facts of the previous run are given until the new run has read them. A
@@ -47,6 +51,14 @@ public protocol VitalsProvider: Sendable {
 }
 
 public extension VitalsProvider {
+    func chartPoints(of metric: MetricID, startingAt start: Date) async -> [MetricPoint] {
+        await points(of: metric, since: start.addingTimeInterval(-MetricHistory.allowance))
+    }
+
+    func chartGaps(of source: MetricSourceID, startingAt start: Date) async -> [ObservationGap] {
+        await gaps(of: source, since: start.addingTimeInterval(-MetricHistory.allowance))
+    }
+
     /// What one source can tell, as last reported, or `nil` before it has been asked.
     func capabilities(of source: MetricSourceID) async -> SourceCapabilities? {
         await capabilities()[source]

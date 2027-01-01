@@ -45,15 +45,33 @@ struct MetricRingTests {
         #expect(ring.count == 3)
     }
 
-    @Test func `the standard ring holds one hour at one second, and no more`() {
+    @Test func `the standard ring keeps the hour and five minutes at one second`() {
         var ring = MetricRing()
-        #expect(ring.capacity == 3600)
-        for second in 0 ... 3600 {
+        #expect(ring.capacity == 3900)
+        for second in 0 ... 3900 {
             ring.append(Self.point(Double(second)))
         }
-        #expect(ring.count == 3600)
+        #expect(ring.count == 3900)
         #expect(ring.first == Self.point(1))
-        #expect(ring.latest == Self.point(3600))
+        #expect(ring.latest == Self.point(3900))
+    }
+
+    @Test(arguments: [1, 2, 5, 10, 60])
+    func `the five minutes cost only the extra reads at each pace`(pace: Int) {
+        var old = MetricRing(capacity: 3600)
+        var current = MetricRing()
+        for second in stride(from: 0, through: 7800, by: pace) {
+            let point = Self.point(Double(second))
+            old.append(point)
+            old.removePoints(through: point.time.addingTimeInterval(-3600))
+            current.append(point)
+            current.removePoints(through: point.time.addingTimeInterval(-MetricHistory.span))
+        }
+        let extra = current.count - old.count
+        let bytes = extra * MemoryLayout<MetricPoint>.stride
+        print("MEASURE \(pace)s, \(old.count) to \(current.count) points, \(bytes) extra bytes")
+        print("MEASURE \(pace)s reserved bytes \(old.reservedBytes) to \(current.reservedBytes)")
+        #expect(extra == 300 / pace)
     }
 
     @Test func `a ring read every five seconds keeps an hour in a fifth of the space`() {
