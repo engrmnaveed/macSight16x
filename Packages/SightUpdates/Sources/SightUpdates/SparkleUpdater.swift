@@ -120,7 +120,8 @@ public final class SparkleUpdater: UpdaterService {
         }
     }
 
-    /// Lets the updater go. The library ends a check that is under way as its updater goes.
+    /// Lets the updater go when Sight quits or is about to be removed. Sight hears nothing more and starts nothing
+    /// through it. The library can go on receiving an answer until the transfer ends or Sight quits.
     public func stop() {
         conversation?.close()
         readiness = nil

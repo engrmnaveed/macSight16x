@@ -121,7 +121,7 @@ struct UpdateModelOrderTests {
     }
 
     /// An updater that says things out of turn still gets nothing the person did not agree to.
-    @Test func `with events in any order nothing starts, downloads or installs without its reason`() {
+    @Test func `with events in any order nothing starts, stops, downloads or installs without its reason`() {
         struct State: Hashable {
             var model: UpdateModel
             /// Whether the offer in the window was there long enough to be read.
@@ -156,7 +156,9 @@ struct UpdateModelOrderTests {
                 let isForced = steps.contains(.installAndReopen) && !next.hasAgreed
                 let opensItself = steps.contains(.showWindow) && event != .pressedUpdate
                 let isLate = next.model.isStopped && steps.contains(where: Self.beginsSomething)
-                if isStartWrong || isEarly || isTaken || isForced || opensItself || isLate {
+                let mayStop = next.model.isStopped && (event == .stopped || (state.model.isStopped && event == .ended))
+                let isStopWrong = steps.contains(.stop) && !mayStop
+                if isStartWrong || isEarly || isTaken || isForced || opensItself || isLate || isStopWrong {
                     faults.append("\(event) in \(state) gives \(steps)")
                 }
                 if seen.insert(next).inserted {
