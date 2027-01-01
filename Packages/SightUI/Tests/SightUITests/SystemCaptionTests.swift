@@ -53,8 +53,9 @@ struct SystemCaptionTests {
         }
         #expect(peak(short, day.user, day.system) == nil)
         #expect(peak(short, short, day.system) == nil)
-        #expect(peak(short, short, short) != nil)
-        #expect(peak(day.usage, day.user, short) != nil)
+        #expect(peak(short, short, short) == nil)
+        #expect(peak(day.usage, day.user, short) == nil)
+        #expect(peak(day.usage, day.user, day.system) != nil)
         let split = VitalSeries(readInterval: nil, points: [
             VitalPoint(time: day.window.start, reading: .known(0.6)),
             VitalPoint(time: now.addingTimeInterval(-30), reading: .unknown(.notReported)),

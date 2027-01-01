@@ -91,15 +91,21 @@ struct CPUDetailFitTests {
     @Test func `the title, the keys and the longest peak fit the smallest card`() throws {
         // 12:59 PM, Nov 13: 18 days, 21 hours and 3 minutes before 10:02 AM, Dec 2.
         let ago = 18 * 86400 + 21 * 3600 + 3 * 60
-        let high = SystemMetricLine(VitalMetric(
-            unit: .fraction,
-            availability: .available,
-            series: VitalSeries(readInterval: nil, points: [
-                VitalPoint(time: now.addingTimeInterval(-Double(ago)), reading: .known(1)),
-                VitalPoint(time: now, reading: .known(0.2)),
-            ])
+        func line(_ high: Double) -> SystemMetricLine {
+            SystemMetricLine(VitalMetric(
+                unit: .fraction,
+                availability: .available,
+                series: VitalSeries(readInterval: nil, points: [
+                    VitalPoint(time: now.addingTimeInterval(-Double(ago)), reading: .known(high)),
+                    VitalPoint(time: now, reading: .known(high * 0.2)),
+                ])
+            ))
+        }
+        let rects = rects(CPUDetail(
+            now: now, range: .last30Days, usage: line(1), user: line(0.6), system: line(0.4),
+            cores: calm.cores, loadAverages: calm.loadAverages, coreCount: calm.coreCount,
+            bootTime: calm.bootTime, topUsers: nil
         ))
-        let rects = rects(detail(range: .last30Days, usage: high))
         let card = try part(rects, "history")
         let system = try part(rects, "history.key.1")
         let peak = try part(rects, "history.peak")
