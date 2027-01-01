@@ -20,13 +20,17 @@ final class MadeUpApp {
     /// Everything the updater said since it was last asked for, in order.
     private(set) var reports: [UpdateModel.Report] = []
 
-    /// A check and the days without a signed list go by this clock. Only the test moves it.
+    /// The test moves both clocks, or just the continuous clock for time spent asleep.
     @MainActor
-    private final class Clock {
-        var now = ContinuousClock.now
+    private final class Clock<Instant: Comparable> {
+        var now: Instant
         var wake: AsyncStream<Void>.Continuation?
 
-        func sleep(until limit: ContinuousClock.Instant) async {
+        init(_ now: Instant) {
+            self.now = now
+        }
+
+        func sleep(until limit: Instant) async {
             guard now < limit, !Task.isCancelled else { return }
             let (ticks, continuation) = AsyncStream<Void>.makeStream()
             wake = continuation
@@ -36,7 +40,12 @@ final class MadeUpApp {
         }
     }
 
-    private let clock = Clock()
+    private let clock = Clock(ContinuousClock.now)
+    private let awake = Clock(SuspendingClock().now)
+
+    var hasWaitedForEnd: Bool {
+        awake.wake != nil
+    }
 
     private let identifier = "sight-tests.updates.\(UUID().uuidString)"
     private let folder: URL
@@ -82,7 +91,8 @@ final class MadeUpApp {
         }
         updater = SparkleUpdater(
             bundle: bundle, address: address, version: version, storage: defaults,
-            now: { [clock] in clock.now }, sleep: { [clock] in await clock.sleep(until: $0) }
+            now: { [clock] in clock.now }, sleep: { [clock] in await clock.sleep(until: $0) },
+            awake: { [awake] in awake.now }, sleepAwake: { [awake] in await awake.sleep(until: $0) }
         )
         updater.report = { [weak self] in self?.reports.append($0) }
         noteWrongSignature(.now)
@@ -129,9 +139,13 @@ final class MadeUpApp {
         advance(by: .seconds(days * 86400))
     }
 
-    func advance(by time: Duration) {
+    func advance(by time: Duration, asleep: Bool = false) {
         clock.now += time
         clock.wake?.yield()
+        if !asleep {
+            awake.now += time
+            awake.wake?.yield()
+        }
     }
 
     /// Makes the last check of the library's own more than a day old.

@@ -28,6 +28,7 @@ final class UpdateConversation: NSObject {
 
     private(set) var phase = UpdatePhase.checking
     private(set) var check: SPUUpdateCheck?
+    var afterCancellation: (() -> Void)?
     /// An uninstall can be called off while the daily answer is still coming in.
     var isPaused = false
     private var isClosed: Bool {
@@ -94,6 +95,7 @@ final class UpdateConversation: NSObject {
 
     /// Sparkle can ask permission several turns after the call. Even then a timeout must retire this driver.
     func asked() {
+        isRefused = false
         check = .updates
     }
 
@@ -106,10 +108,11 @@ final class UpdateConversation: NSObject {
         limit = nil
         expired = check != nil
         report(.failed(.noAnswer))
-        // End the wait without relying on a later callback. If Sparkle has yet to ask permission the closed
-        // driver refuses it, and a cancellation handed over late is used immediately.
-        cancel?()
-        report(.ended)
+        if expired {
+            cancel?()
+        } else {
+            report(.ended) // Still waiting to ask. There is no driver to wait for.
+        }
         return false
     }
 
@@ -200,10 +203,11 @@ final class UpdateConversation: NSObject {
     }
 
     /// The library is done with a check or an update, however it went.
-    private func end() {
+    func finishCycle() {
         // A refused daily check cannot take away a question still waiting for the library.
-        guard !isRefused, !expired else { return }
+        guard !isRefused, !expired || check != nil else { return }
         check = nil
+        take(&afterCancellation)?()
         guard !isClosed else { return }
         limit = nil
         pending = nil
@@ -313,7 +317,7 @@ extension UpdateConversation: SPUUpdaterDelegate {
     }
 
     func updater(_: SPUUpdater, didFinishUpdateCycleFor _: SPUUpdateCheck, error _: (any Error)?) {
-        end()
+        finishCycle()
     }
 }
 

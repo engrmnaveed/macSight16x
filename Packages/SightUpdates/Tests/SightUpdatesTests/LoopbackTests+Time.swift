@@ -77,6 +77,8 @@ extension LoopbackTests {
                 app.updater.check()
                 app.advance(by: .seconds(120))
                 #expect(!first.isInTime())
+                #expect(app.reports == [.failed(.noAnswer)])
+                try await Self.wait { app.reports.contains(.ended) }
                 #expect(app.takeReports() == [.failed(.noAnswer), .ended])
                 try #require(app.updater.conversation !== first)
                 app.updater.check()
@@ -226,8 +228,9 @@ extension LoopbackTests {
                 // Stay in this turn so Sparkle cannot deliver its end before the retry.
                 app.advance(by: .seconds(3600))
                 #expect(!old.isInTime())
-                try #require(updates.model.session == .none)
+                try #require(updates.model.session == .ending)
                 updates.press(.tryAgain)
+                #expect(app.updater.conversation === old)
                 try await Self.wait { server.requests.count == 2 }
                 let before = updates.model
                 var replies: [SPUUserUpdateChoice] = []
@@ -262,6 +265,75 @@ extension LoopbackTests {
                 try await Task.sleep(for: .milliseconds(10))
             }
         }
+    }
+}
+
+enum CancellationEnd: CaseIterable {
+    case twice, late, never
+}
+
+extension LoopbackTests.Time {
+    /// Stand in for the first driver so its end can be withheld. The retry goes to the real library and server.
+    @Test(arguments: CancellationEnd.allCases, [false, true])
+    func `only the end or five waking seconds can release a waiting press`(
+        event: CancellationEnd, uninstall: Bool
+    ) async throws {
+        let settings = ["SULastCheckTime": Date.now]
+        try await withMadeUpApp(Self.silent, isAutomatic: true, preferences: settings) { app, server in
+            let updates = try LoopbackTests.Start.updates(of: app, isTold: true)
+            updates.handle(.launched)
+            try await Self.wait { app.updater.canAsk }
+            let old = try #require(app.updater.conversation)
+            let receive = app.updater.report
+            var words: [UpdateModel.Report] = []
+            app.updater.report = {
+                words.append($0)
+                receive($0)
+            }
+            try await Self.cancelCheck(app, updates, old, uninstall: uninstall)
+            #expect(words == (uninstall ? [] : [.failed(.noAnswer)]))
+            let press = app.updater.checkTime
+            updates.pressSettingsRow()
+            app.advance(by: .seconds(60), asleep: true)
+            updates.pressSettingsRow()
+            app.advance(by: .seconds(5) - .nanoseconds(1))
+            try await Self.wait { app.hasWaitedForEnd || server.connections > 0 }
+            #expect(app.hasWaitedForEnd && server.connections == 0)
+            #expect(words == (uninstall ? [] : [.failed(.noAnswer)]))
+            if event == .twice {
+                old.finishCycle()
+            } else {
+                app.advance(by: .nanoseconds(1))
+            }
+            try await Self.wait { server.requests.count == 1 }
+            let next = try #require(app.updater.conversation)
+            app.advance(by: .seconds(1))
+            if event != .never {
+                old.finishCycle()
+            }
+            #expect(next !== old && next.limit?.deadline == press + .seconds(120))
+            #expect(words == (uninstall ? [] : [.failed(.noAnswer), .ended]))
+            #expect(updates.model.session == .checking && server.connections == 1)
+        }
+    }
+
+    private static func cancelCheck(
+        _ app: MadeUpApp, _ updates: AppUpdates, _ old: UpdateConversation, uninstall: Bool
+    ) async throws {
+        updates.handle(.updater(.began))
+        old.limit = CheckLimit(since: app.updater.checkTime, sleep: { _ in }, wake: {})
+        old.asked()
+        var cancellations = 0
+        old.showUserInitiatedUpdateCheck { cancellations += 1 }
+        if uninstall {
+            #expect(await updates.stopUpdates(within: .zero))
+            updates.resumeUpdates()
+        } else {
+            app.advance(by: .seconds(120))
+            #expect(!old.isInTime())
+            #expect(updates.model.fault == .noAnswer)
+        }
+        #expect(cancellations == 1)
     }
 }
 
