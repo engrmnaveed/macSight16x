@@ -44,7 +44,7 @@ In `docs/`:
 
 | File | What it is |
 |---|---|
-| [building-from-source.md](building-from-source.md) | The build guide, for somebody who has never seen the project: build the app, run it in demo mode and on your own Mac's figures, what to do when a step fails, how to remove it, and what works without an Apple developer account |
+| [building-from-source.md](building-from-source.md) | How to build Sight, try the sample day, run it on your own Mac, clear its record and remove it |
 | [adding-an-agent.md](adding-an-agent.md) | Read a signature, prepare a registry entry and check the evidence in review |
 | [decisions.md](decisions.md) | The record of decisions: date, decision, reason, who decided |
 | **product/** | |
@@ -97,6 +97,6 @@ Where things stand:
 - **"Impossible" is not on offer.** The product is meant to make abuse of a permission hard to do unnoticed and easy to stop. The docs say plainly what it cannot see, and the public materials must too.
 - **The space is active.** Outbound, Flowlight, ACTVT, Little Snitch and a growing list of agent monitors each cover part of this ([landscape](product/landscape.md) §3). The bet is on putting it together, in the open, so that a non-specialist can read it.
 - **No version has a date.** The estimates in the roadmap are planning figures from before the versions, one for each area of work.
-- **1.0 shows a sample.** It is planned to look at connections every few seconds, so it can miss short ones. It gives addresses alone: not the names that programs asked for, not who operates an address ([decisions](decisions.md) #176), and no sizes. It does not cover system services or other accounts ([roadmap](planning/roadmap.md) §2.1).
+- **Sight samples connections.** A build from source looks every few seconds and can miss short connections. It shows addresses without website names, operators or amounts ([decisions](decisions.md) #176). The record covers programs in your account. See [what is stored today](../README.md#what-is-stored-today) before running it.
 - **macOS 26 is the minimum, and the app has had one short look on it.** Its tests run on macOS 27. On 24 December 2026 an unsigned debug build started on macOS 26.6.2, in a virtual machine, and its meter, Glance and pages came up. The sources that read the hardware, the keyboard alone, VoiceOver and a signed build have not been tried there. The rest of the smoke test is planned before 1.0 ([decisions](decisions.md) #46, #169, #188).
 - **The design is reference, not code.** The handoff is web markup. The product is rebuilt natively in SwiftUI and AppKit, and nothing from the handoff is copied into the app. The color tokens were contrast-checked when they were made (4.5:1 for all text on all surfaces, both themes; see the [brand book](design/design-system/README.md)).

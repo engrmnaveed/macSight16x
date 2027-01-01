@@ -56,17 +56,21 @@ You can add one of these after `--demo`:
 
 **Quit Sight before you start it another way.** While it runs, `open` only brings the running copy forward, and what stands after `--args` is not read. To quit, right-click the grid and choose "Quit 16x Sight".
 
-## 4. Run it on your own Mac's figures
+## 4. Run it on your own Mac
+
+**This starts recording.** Without `--demo`, Sight looks at the connections of programs in your account every few seconds. It can miss short connections. It keeps a record on this Mac for 30 days after each connection ends. Totals and some information about agent sessions stay longer. Read [what Sight stores](../README.md#what-is-stored-today) before starting it.
 
 ```bash
 open ".build/DerivedData/Build/Products/Debug/16x Sight.app"
 ```
 
-- **What works:** the grid in the menu bar, Glance, the System section with its history, and the vitals in Now. History begins with the first start, so the longer charts fill over the following days.
-- **What does not yet:** your own connections and agents. Activity, Agents and Network say that they aren't visible yet.
-- **What it asks for:** nothing. It needs no permission and no administrator's password.
-- **What it stores:** your Mac's vitals, in `~/Library/Application Support/com.16xbrains.sight`. Your choices in Settings, and where the window was and which section it showed, in `~/Library/Preferences/com.16xbrains.sight.plist`.
-- **What it sends:** nothing. A copy built from source has no address to ask for updates.
+Click the grid in the menu bar to see Glance. Right-click the grid and choose **Open 16x Sight**. Activity shows today's connections, Network shows addresses, and Agents shows sessions. Now shows recent activity and live vitals. The charts in System fill in as Sight runs.
+
+In **Settings → Privacy and data**, check the list of browsers. Sight normally keeps when a listed browser connected without saving addresses or ports. A browser running in another agent's or bot's session counts as that agent's activity. Adding an app to the list also clears its past destinations.
+
+To clear the history, choose **Delete everything…** in that tab and confirm. Recording starts again. Your browser list and settings stay in place. Quit Sight to stop recording.
+
+Sight stores the record under `~/Library/Application Support/com.16xbrains.sight`. Your settings and the window position are in `~/Library/Preferences/com.16xbrains.sight.plist`. It needs no special permission or administrator's password. A copy built from source has no address to ask for updates.
 
 ## 5. When a step fails
 
@@ -119,7 +123,7 @@ Scripts/check-license-headers
 | What | Without an account |
 |---|---|
 | Building and testing every package | Yes |
-| Building the app, and running it in demo mode or on your own Mac's vitals | Yes |
+| Building the app and running it with sample data or with your own Mac's vitals and connections | Yes |
 | Building the app the way a release is built, to compare with somebody else's build ([releasing.md](engineering/releasing.md)) | Yes, with exactly the version of Xcode that GitHub's builds use |
 | The network filter, planned for version 1.1 | No. Running one needs a paid account. The app does not contain it, and building it for a team other than the maintainer's is not supported yet |
 | Watching the use of permissions, planned for version 1.4 | No. It also needs an entitlement that Apple grants to a team on request |

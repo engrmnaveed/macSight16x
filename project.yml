@@ -97,7 +97,7 @@ packages:
   SightPresentation:
     path: Packages/SightPresentation
   # Only the app links the live readers for installed apps and the sampler (docs/engineering/architecture.md §16.9).
-  # App/Live assembles the sampler and pipeline. Nothing calls that assembly at launch yet.
+  # Live mode starts the sampler and pipeline through App/Live.
   SightSampling:
     path: Packages/SightSampling
   # Holds Sparkle, the update library, as built code. The app alone links it: never the network filter or the helper
@@ -116,8 +116,7 @@ targets:
       # at launch from M2-06 on (docs/engineering/architecture.md §11.1).
       - path: Resources/Registry/agents.json
         buildPhase: resources
-      # Sight's own list of browsers, checked in the same way (docs/engineering/actors-and-agents.md §3). It is read
-      # as what records starts, and nothing starts that yet.
+      # Live mode checks the bundled browser list before recording (docs/engineering/actors-and-agents.md §3).
       - path: Resources/Registry/browsers.json
         buildPhase: resources
       # The public suffix list, unmodified (decision #45), which the activity timeline's sentences cut
