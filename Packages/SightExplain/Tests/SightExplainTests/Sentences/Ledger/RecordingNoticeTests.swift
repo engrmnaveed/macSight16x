@@ -19,7 +19,7 @@ struct RecordingNoticeTests {
             .notOpened: ("Sight couldn't open its stored data.", common),
             .newer: ("Sight couldn't open its stored data.", "A newer version of Sight saved this record. " + common),
             .damage: ("Sight couldn't open its stored data.", "The record may be damaged. " + common),
-            .diskFull: ("Sight couldn't open its stored data.", "The disk needs more free space. " + common),
+            .paused: ("Sight isn't recording new connections.", nil),
             .lists: (
                 "Sight isn't recording new connections.",
                 "It couldn't read the lists it needs to recognize agents and browsers."
@@ -34,8 +34,16 @@ struct RecordingNoticeTests {
                 "Sight keeps trying, but there may be gaps in the record."
             ),
             .clearing: ("Today's connections can't be shown yet.", "Sight is clearing stored data first."),
+            .deleting: ("Today's connections can't be shown yet.", "Sight is clearing stored data first."),
+            .clearingFailed: (
+                "Today's connections can't be shown yet.",
+                "Sight couldn't clear stored data. It tries again within the hour."
+            ),
+            .noRoom(needed: "1.2 GB"): (
+                "Today's connections can't be shown yet.",
+                "Sight couldn't clear stored data: it needs about 1.2 GB of free space. It tries again within the hour."
+            ),
         ]
-        #expect(notices.count == RecordingNotice.allCases.count)
         for (notice, (title, detail)) in notices {
             #expect(notice.title == title && notice.detail == detail)
             #expect(notice.line == [title, detail].compactMap { $0 }.joined(separator: " "))

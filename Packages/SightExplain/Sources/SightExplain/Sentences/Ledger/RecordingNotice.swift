@@ -4,9 +4,10 @@ import Foundation
 import SightCore
 
 /// Day page notices from the copy guide. A cause is given only when the recorder knows it.
-public enum RecordingNotice: Sendable, Hashable, CaseIterable {
-    case opening, anotherCopy, copyUnknown, notOpened, newer, damage, diskFull
-    case lists, held, heldLong, writeFailed, clearing
+public enum RecordingNotice: Sendable, Hashable {
+    case opening, anotherCopy, copyUnknown, notOpened, newer, damage
+    case lists, held, heldLong, writeFailed, paused, deleting, clearing, clearingFailed
+    case noRoom(needed: String?)
 
     public var keepsLists: Bool {
         self == .held || self == .heldLong || self == .writeFailed
@@ -20,26 +21,27 @@ public enum RecordingNotice: Sendable, Hashable, CaseIterable {
         switch self {
         case .opening: OpeningKey.opening.text()
         case .anotherCopy, .copyUnknown: OpeningKey.copy.text()
-        case .notOpened, .newer, .damage, .diskFull: LedgerNotice.notOpened.title.text
-        case .lists, .held, .heldLong, .writeFailed: RecordingKey.paused.text()
-        case .clearing: LedgerNotice.clearing.title.text
+        case .notOpened, .newer, .damage: LedgerNotice.notOpened.title.text
+        case .lists, .held, .heldLong, .writeFailed, .paused: RecordingKey.paused.text()
+        case .clearing, .deleting, .clearingFailed, .noRoom: LedgerNotice.clearing.title.text
         }
     }
 
     public var detail: String? {
         switch self {
-        case .opening: nil
+        case .opening, .paused: nil
         case .anotherCopy: OpeningKey.anotherCopy.text()
         case .copyUnknown: OpeningKey.copyUnknown.text()
         case .notOpened: LedgerNoticeKey.nothingRecorded.text()
         case .newer: reason(.newer)
         case .damage: reason(.damage)
-        case .diskFull: reason(.diskFull)
         case .lists: RecordingKey.lists.text()
         case .held: RecordingKey.held.text()
         case .heldLong: RecordingKey.heldLong.text()
         case .writeFailed: RecordingKey.writeFailed.text()
-        case .clearing: LedgerNotice.clearing.detail?.text
+        case .clearing, .deleting: LedgerNotice.clearing.detail?.text
+        case .clearingFailed: LedgerNotice.clearingFailed.detail?.text
+        case let .noRoom(needed): LedgerNotice.noRoom(needed: needed).detail?.text
         }
     }
 
@@ -76,8 +78,6 @@ enum OpeningKey: WordsKey {
     case newer
     /// "The record may be damaged." (copy guide §5).
     case damage
-    /// "The disk needs more free space." (copy guide §5).
-    case diskFull
 
     func resource(_: String, _: String, _: String, _: String) -> LocalizedStringResource {
         switch self {
@@ -99,8 +99,6 @@ enum OpeningKey: WordsKey {
             LocalizedStringResource("A newer version of Sight saved this record.", comment: "Day page notice.")
         case .damage:
             LocalizedStringResource("The record may be damaged.", comment: "Day page notice.")
-        case .diskFull:
-            LocalizedStringResource("The disk needs more free space.", comment: "Day page notice.")
         }
     }
 }

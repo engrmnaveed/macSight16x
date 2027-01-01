@@ -43,7 +43,6 @@ actor LiveWiring<Parts: LiveParts> {
     var retryWhenFree = false
     var edit: Task<Bool, Never>?
     private var failure: StoreError?
-    private var noRoom = false
     private var failedToClose = false
 
     /// The loop of the minutes, once it was begun.
@@ -123,7 +122,6 @@ actor LiveWiring<Parts: LiveParts> {
         } catch {
             parts.unavailable()
             failedToClose = error is LiveCloseFailure
-            noRoom = (error as? CocoaError)?.code == .fileWriteOutOfSpace
             failure = failedToClose ? .writeFailed : error as? StoreError ?? .cannotOpen
             return .storeNotOpen
         }
@@ -386,7 +384,7 @@ extension LiveWiring {
                 }
                 report.standing = standing
                 report.failure = failure
-                report.noRoom = noRoom
+                report.hasStore = started.store != nil
                 report.hasPlace = started.place != nil
                 report.hold = changes.hold
                 await pages.tell(report, generation: generation)

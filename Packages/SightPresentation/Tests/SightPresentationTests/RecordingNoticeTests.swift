@@ -7,10 +7,17 @@ import SightCore
 import SightUI
 import Testing
 
+extension RecordingNotice {
+    static let examples: [Self] = [
+        .opening, .anotherCopy, .copyUnknown, .notOpened, .newer, .damage, .lists, .held, .heldLong, .writeFailed,
+        .paused, .deleting, .clearing, .clearingFailed, .noRoom(needed: nil), .noRoom(needed: "1.2 GB"),
+    ]
+}
+
 @Suite(.hangCeiling)
 @MainActor
 struct RecordingNoticeTests {
-    @Test(arguments: RecordingNotice.allCases)
+    @Test(arguments: RecordingNotice.examples)
     func `only the earlier lists that may be shown stay`(_ notice: RecordingNotice) async throws {
         let records = try NetworkDay.crowd(3)
         let source = DaySource.telling(coverage: .names(.exact)) { position, _ in
@@ -55,7 +62,7 @@ struct RecordingNoticeTests {
         #expect(try !ActivityFeedAgainTests.timeline(activity).notes.contains(notice.line))
     }
 
-    @Test(arguments: RecordingNotice.allCases)
+    @Test(arguments: RecordingNotice.examples)
     func `what each page knows about running agents while recording is interrupted`(
         _ notice: RecordingNotice
     ) async throws {
