@@ -56,6 +56,32 @@ struct ObservedStringDisplayTests {
         #expect(ObservedString(burmese + "\u{303}").displayText == burmese)
     }
 
+    @Test(arguments: [0x6E5, 0x6E6] + Array(0xFC5E ... 0xFC63) + Array(0xFE70 ... 0xFE7F))
+    func `an Arabic sign encoded as a letter counts toward the four marks`(_ value: Int) throws {
+        let sign = try String(#require(Unicode.Scalar(value)))
+        let stack = String(repeating: sign, count: 30)
+        #expect(ObservedString("a" + stack).displayText == "a" + String(repeating: sign, count: 4))
+        #expect(ObservedString("a\u{301}" + stack).displayText == "a\u{301}" + String(repeating: sign, count: 3))
+    }
+
+    @Test func `a diaeresis or a selector between marks starts no new letter`() {
+        let group = "\u{A8}" + String(repeating: "\u{301}", count: 4)
+        let name = "a" + String(repeating: group, count: 12)
+        #expect(ObservedString(name).displayText == "a" + group + String(repeating: "\u{A8}", count: 11))
+        let pair = "\u{301}\u{FE00}"
+        let varied = "a" + String(repeating: pair, count: 40)
+        #expect(ObservedString(varied).displayText == "a" + String(repeating: pair, count: 4))
+    }
+
+    @Test(arguments: ["བྷྲཱུྃ", "ש\u{5B8}\u{5BC}\u{5C1}\u{596}\u{5BD}"])
+    func `only the display loses a fifth mark`(_ text: String) {
+        let original = ObservedString(text)
+        let shorter = String(text.unicodeScalars.dropLast())
+        #expect(original.displayText == shorter)
+        #expect(original.untrusted.utf8.elementsEqual(text.utf8))
+        #expect(original != ObservedString(shorter))
+    }
+
     @Test func `emoji and their joiners are kept`() {
         let family = "\u{1F468}\u{200D}\u{1F469}\u{200D}\u{1F467}"
         #expect(ObservedString("Backup \(family)").displayText == "Backup \(family)")
