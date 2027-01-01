@@ -90,9 +90,14 @@ public struct ReservedNames: Sendable {
         return ReservedNames(joined: names + more.names)
     }
 
-    /// The fixed names, and the name of every entry of `registry`, agents, bots and apps alike, with its vendor.
+    /// For a single bundled registry. A stored day's sentences use `DayNames.reservedNames(bundled:)`.
     public init(registry: AgentRegistry) {
-        self.init(names: Self.fixed + registry.entries.map { Name($0.name.untrusted, vendor: $0.vendor.untrusted) })
+        self.init(entries: registry.entries)
+    }
+
+    /// The fixed names and each agent, bot and app with its vendor.
+    init(entries: some Sequence<RegistryEntry>) {
+        self.init(names: Self.fixed + entries.map { Name($0.name.untrusted, vendor: $0.vendor.untrusted) })
     }
 
     /// The fixed names alone, for when no registry could be read.

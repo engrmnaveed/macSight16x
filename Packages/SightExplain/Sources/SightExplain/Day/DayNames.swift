@@ -43,6 +43,12 @@ public struct DayNames: Sendable {
         entries.isEmpty
     }
 
+    /// The reserved names for this day's sentence context. A registry update can remove an app or rename it.
+    /// Keep the bundled names and vendors reserved too, without granting any of their signature rules.
+    public func reservedNames(bundled: AgentRegistry?) -> ReservedNames {
+        ReservedNames(entries: Set(entries.values).union(bundled?.entries ?? []))
+    }
+
     /// The registry's entry for a stored agent or bot, or `nil` for any other actor, and for one the registry in use
     /// does not list. Keys are the same only byte for byte, as the store has them.
     func entry(of actor: ActorKey) -> RegistryEntry? {
