@@ -12,6 +12,32 @@ struct SessionLateReadingFileLimitTests {
     private let other = EngineRegistry.otherAgent
     private let bot = EngineRegistry.bot
 
+    /// Seed 1424941. The agent replaces the inner shell in the same look in which the bot starts its tool.
+    @Test(arguments: [true, false])
+    func `a tool stays with the bot that started it when both shells above run other programs`(isLate: Bool) {
+        var world = LateReadings()
+        let outer = world.start(272, .shell)
+        let inner = world.start(25, .shell, under: outer)
+        let lower = world.start(273, isLate ? EngineProgram.bot.unread : .bot, under: inner)
+        world.run.world.exec(inner, isLate ? EngineProgram.agent.unread : .agent)
+        let tool = world.start(337, .curl, under: lower)
+        world.changeFile(sequence: 2)
+        world.report(outer, .bot)
+        if isLate {
+            world.report(lower, .bot)
+            world.report(inner, .agent)
+        }
+
+        #expect(world.session(inner) == engineRoot(inner))
+        #expect(world.session(lower) == engineRoot(lower, bot))
+        #expect(world.answer(tool)?.awaitsSignature == false)
+        withKnownIssue("The final answer puts the tool in the agent's session instead of the lower bot's.") {
+            #expect(world.session(tool) == engineRoot(lower, bot))
+        } when: {
+            isLate
+        }
+    }
+
     /// Of two processes of an agent that only a new file knows, one below the other, the lower one had exited before
     /// that file; the upper one had too, or still runs. Here the upper one started the lower one, and what a walk
     /// brings in through that since is in the upper one's session. It goes with the lower one when the program above
