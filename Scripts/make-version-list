@@ -9,6 +9,7 @@ if not sys.flags.isolated:
     sys.exit("Run Scripts/make-version-list directly or with python3 -I.")
 
 import base64
+import errno
 import json
 import os
 import plistlib
@@ -170,6 +171,8 @@ class Writer(r.Tools):
             self.key.write_text(info["SUPublicEDKey"], encoding="ascii")
         finally:
             with r.interrupts_held():
+                if isinstance(sys.exc_info()[1], KeyboardInterrupt):
+                    self.step = "Interrupted. If the disk image is still open, restart the Mac to close it."
                 self.must([r.HDIUTIL, "detach", str(volume), "-force"], self.step)
                 require(not os.path.ismount(volume))
 
@@ -300,8 +303,10 @@ class Writer(r.Tools):
         require(os.geteuid() and sys.stdin.isatty() and not r.misplaced(__file__, PLACE))
         outputs = ROOT / r.OUTPUT_PLACE
         finished = outputs / ("list-" + request.tag)
-        require(outputs.resolve() == outputs and not os.path.lexists(finished))
+        self.step = "A finished list for this tag already exists. Nothing was overwritten."
+        require(not os.path.lexists(finished))
         self.step = "Check the local signing settings and the finished release folder."
+        require(outputs.resolve() == outputs)
         team = r.the_team(ROOT)
         self.work = Path(tempfile.mkdtemp(prefix="work-list-", dir=outputs))
         try:
@@ -337,7 +342,9 @@ def main(arguments):
     except KeyboardInterrupt:
         r.say("Interrupted. No new list was finished.", sys.stderr)
         return 1
-    except Exception:
+    except Exception as error:
+        if isinstance(error, OSError) and error.errno == errno.ENOSPC:
+            writer.step = "The disk is full. Free some space and try again."
         r.say(writer.step, sys.stderr)
         return 1
     r.say("Publish appcast.xml unchanged on Pages. Check the served bytes and keep this copy for next time.")
