@@ -88,7 +88,7 @@ final class SystemChartKeeper {
         let question = SystemHistoryReader.Question(range: readings.range, generation: generation)
         let answered = answer.flatMap { answer in
             let age = readings.now.timeIntervalSince(answer.end)
-            return answer.question == question && age < Self.oldestAnswer ? answer.stored : nil
+            return answer.question == question && (0 ..< Self.oldestAnswer).contains(age) ? answer.stored : nil
         }
         answer = nil
         if onlyHistory, answered == nil {
@@ -158,7 +158,7 @@ final class SystemChartKeeper {
             reader.ask(question, request, of: Array(tails.keys), from: store, onAnswer: receive)
             guard reader.isAwaiting else { return every(.readFailed) }
             let last = Dictionary(uniqueKeysWithValues: tails.keys.map { line in
-                (line, charts.lastAnswer(to: question, of: line))
+                (line, charts.lastAnswer(to: question, of: line, at: now))
             })
             return (last, true)
         }

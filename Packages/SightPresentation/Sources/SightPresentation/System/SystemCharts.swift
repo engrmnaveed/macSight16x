@@ -55,12 +55,15 @@ struct SystemCharts: Sendable {
 
     /// Keep the words of a failed read until this store answers, even for a new range. Only the same range
     /// can reuse the actual readings.
-    func lastAnswer(to question: SystemHistoryReader.Question, of line: SystemLine) -> StoredHistory {
+    func lastAnswer(to question: SystemHistoryReader.Question, of line: SystemLine, at now: Date) -> StoredHistory {
         guard question.generation == self.question?.generation else { return .notAnswered }
         if failed.contains(line) {
             return .readFailed
         }
-        guard question == self.question, let last = stored[line], last != .notRead else { return .notAnswered }
+        // After a rollback the window begins earlier. The first bucket we asked for on the later clock
+        // cannot tell us where the record starts.
+        guard question == self.question, let chart = charts[line], chart.workedOutAt <= now,
+              let last = stored[line], last != .notRead else { return .notAnswered }
         return last
     }
 
