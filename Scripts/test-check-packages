@@ -103,6 +103,8 @@ if [ "$phase" = build ]; then
     if [ "$build" = after ]; then after; exit $?; fi
     [ "$build" = pass ]; exit $?
 fi
+# Keep the test launch under way without starting any other process.
+if [ "$test" = pause ]; then exec sleep 120; fi
 # As the real one does: the tests run in a process of their own, which leads a process group of its own.
 set -m
 (
@@ -514,14 +516,18 @@ def case_order_by_times():
 # It says each process that the script asks the system about or signals, before that is done: "asked:" for a swift the
 # script started and for one that an answer gave as the child of such a one, "asked about a stranger:" for any other.
 DRIVER = r"""
-import ctypes, errno, importlib.machinery, importlib.util, json, os, signal, sys, types
+import ctypes, errno, importlib.machinery, importlib.util, json, os, signal, sys, time, types
 sys.dont_write_bytecode = True
 loader = importlib.machinery.SourceFileLoader("check_packages", sys.argv[1])
 module = importlib.util.module_from_spec(importlib.util.spec_from_loader("check_packages", loader))
 loader.exec_module(module)
 values = json.loads(sys.argv[2])
 refused = values.pop("refused", False)
-stop_during_start = values.pop("stop_during_start", None)
+stop_phase = values.pop("stop_phase", None)
+stop_during_start = values.pop("stop_during_start", [])
+stop_again = values.pop("stop_again", None)
+wait_for_parent = values.pop("wait_for_parent", False)
+parent = os.getppid()
 for name, value in values.items():
     assert hasattr(module, name), name
     setattr(module, name, value)
@@ -558,10 +564,19 @@ def start_and_know(package, phase):
     start(package, phase)
     if package.process is not None:
         its_own.add(package.process.pid)
-        if stop_during_start and package.name == "B":
+        if wait_for_parent:
+            # Have the timer check for the shell's end before this launch can be registered.
+            for _ in range(600):
+                if os.getppid() != parent:
+                    signal.raise_signal(signal.SIGALRM)
+                    print("parent gone during start", flush=True)
+                    break
+                time.sleep(0.1)
+        if phase == stop_phase and package.name == "B":
             # Wait for the test to see both stand-ins. B has started but begin cannot register it until we return.
             sys.stdin.read(1)
-            signal.raise_signal(stop_during_start)
+            for signum in stop_during_start:
+                signal.raise_signal(signum)
 
 def is_marked_and_over_limit(package, now):
     if package.name in marks:
@@ -581,6 +596,14 @@ module.Package.start = start_and_know
 module.ctypes = types.SimpleNamespace(**dict(vars(ctypes), CDLL=Library))
 module.os = types.SimpleNamespace(**dict(vars(os), cpu_count=lambda: 2, **{
     name: Noted(name, getattr(os, name)) for name in ("getpgid", "kill", "killpg")}))
+if stop_again:
+    def set_timer(timer, delay, *args):
+        if delay == 0:
+            # Shutdown has begun, but the stop handlers are still installed.
+            signal.raise_signal(stop_again)
+            print("second stop returned", flush=True)
+        return signal.setitimer(timer, delay, *args)
+    module.signal = types.SimpleNamespace(**dict(vars(signal), setitimer=set_timer))
 status = module.main(sys.argv[4:])
 print("timer left:", *signal.getitimer(signal.ITIMER_REAL))
 sys.exit(status)
@@ -1029,19 +1052,27 @@ def alive(pid):
     return True
 
 
-def case_stopped(signum, name, during_start=False):
+def case_stopped(signum, name, during_start=None, second=None):
     with tempfile.TemporaryDirectory() as folder:
         box = Sandbox(folder)
-        folders = [box.package("A", pause=60), box.package("B", pause=60)]
+        # Outlast even the full wait for both starts and the waits for shutdown.
+        folders = [box.package("A", pause=120),
+                   box.package("B", test="pause") if during_start == "test" else box.package("B", pause=120)]
         command, env = box.command(folders, ["--jobs", "2"])
+        if second:
+            name += " then " + second.name
         if during_start:
-            command = driven(command, {"stop_during_start": signum})
-            name += " during start"
+            stops = [signum, second] if second else [signum]
+            command = driven(command, {"stop_phase": during_start, "stop_during_start": stops})
+            name += " during " + during_start + " start"
+        elif second:
+            command = driven(command, {"stop_again": second})
         process = subprocess.Popen(command, cwd=box.folder, env=env, stdin=subprocess.PIPE,
                                    stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+        phases = {"A": "build", "B": during_start or "build"}
         started = []
-        for _ in range(100):
-            started = [event for event in box.events() if event[0] == "start"]
+        for _ in range(600):
+            started = [event for event in box.events() if event[0] == "start" and event[2] == phases[event[1]]]
             if len(started) == 2:
                 break
             time.sleep(0.1)
@@ -1062,6 +1093,8 @@ def case_stopped(signum, name, during_start=False):
         expect("the packages under way are stopped with it ({})".format(name), none_left(stand_ins),
                "still running: {}".format([(event[1], int(event[5])) for event in started if alive(int(event[5]))]))
         expect("it says so ({})".format(name), b"stopped" in err, err.decode(errors="replace"))
+        if second and not during_start:
+            expect("the second stop returned during shutdown", b"second stop returned" in out, str(out))
 
 
 def none_left(numbers):
@@ -1542,19 +1575,19 @@ def case_only_its_own():
             process.wait()
 
 
-def case_parent_gone():
+def case_parent_gone(during_start=False):
     with tempfile.TemporaryDirectory() as folder:
         box = Sandbox(folder)
-        folders = [box.package("A", pause=60)]
+        folders = [box.package("A", pause=120)]
         command, env = box.command(folders)
         # A shell that starts it in the background and waits, as Scripts/check does, killed so that no trap runs.
-        quoted = " ".join(shlex.quote(part) for part in driven(command, {}))
+        quoted = " ".join(shlex.quote(part) for part in driven(command, {"wait_for_parent": during_start}))
         output = os.path.join(folder, "output")
         with open(output, "wb") as handle:
             shell = subprocess.Popen(["/bin/bash", "-c", quoted + " & wait"], cwd=box.folder, env=env, stdout=handle,
                                      stderr=subprocess.STDOUT)
         started = []
-        for _ in range(100):
+        for _ in range(600):
             started = [event for event in box.events() if event[0] == "start"]
             if started:
                 break
@@ -1577,6 +1610,8 @@ def case_parent_gone():
                 break
             time.sleep(0.1)
         expect("it says that it was stopped", "check-packages: stopped" in out, out)
+        if during_start:
+            expect("the parent check returned during start", "parent gone during start" in out, out)
         expect_no_stranger("a script whose parent has gone asks about and signals none but its own", out)
 
 
@@ -1625,7 +1660,9 @@ def main():
     case_stopped(signal.SIGTERM, "SIGTERM")
     case_stopped(signal.SIGHUP, "SIGHUP")
     for signum in (signal.SIGHUP, signal.SIGTERM, signal.SIGINT):
-        case_stopped(signum, signum.name, during_start=True)
+        case_stopped(signum, signum.name, during_start="build")
+    case_stopped(signal.SIGTERM, "SIGTERM", second=signal.SIGINT)
+    case_stopped(signal.SIGHUP, "SIGHUP", during_start="test", second=signal.SIGTERM)
     case_stopped_in_tests()
     case_limits()
     case_limits_of_tests()
@@ -1638,6 +1675,7 @@ def main():
     case_only_its_own()
     case_starts_nothing_else()
     case_parent_gone()
+    case_parent_gone(during_start=True)
     case_usage()
     if failures:
         print("{} failed.".format(len(failures)))
