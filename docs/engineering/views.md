@@ -2511,7 +2511,7 @@ No frame draws any of these; where they stand and their type are proposals. The 
 
 ### 13.15 What Sight says of its own looking (M6-12)
 
-A gap is stored only once a look has finished. Until then only the source can tell a quiet Mac from a Sight that has stopped looking. `DaySource.state()` gives `ObserverState` beside the day, from the sampler's status in live mode. `Sentence.observing(_:now:context:)` in `SightExplain` puts it into one sentence. No page shows that sentence yet.
+A gap is stored only once a look has finished. Until then only the source can tell a quiet Mac from a Sight that has stopped looking. `DaySource.state()` gives `ObserverState` beside the day, from the sampler's status in live mode. The last completed look is timed from the report's wall clock so reading the same report later never moves that look forward. `Sentence.observing(_:now:context:)` in `SightExplain` puts it into one sentence. No page shows that sentence yet.
 
 The states are those of [connections/sampling.md](connections/sampling.md) §5, whose order the source has already gone by.
 
@@ -2987,7 +2987,7 @@ Agents appears between Activity and Network. It shows the sample day's list in d
 
 ### 14.8 B7: the page of one agent session (A7b)
 
-`AgentsFeed.section(in:)` offers this route to the window. `SessionVisit` starts its own numbered read and deadline before asking the reader for a turn. The list stays until the first answer or timeout. Back, leaving the section, a day beginning again (§13.14), a changed actor, kind or start, or a missing session discards the visit. A timeout after an answer freezes the page as of the last answer. A recording warning leaves the header with the warning and omits the figures. The app has yet to opt into this route.
+`AgentsFeed.section(in:)` offers this route to the window. `SessionVisit` starts its own numbered read and deadline before asking the reader for a turn. The list stays until the first answer or timeout. Back, leaving the section, a day beginning again (§13.14), a changed actor, kind or start, or a missing session discards the visit. A timeout after an answer freezes the page as of the last answer. A recording warning leaves the header with the warning and omits the figures. The main window uses this route for Agents.
 
 The views for a session at 1× and a bot's day live in `Packages/SightUI/Sources/SightUI/Agents/`. §14.11 describes how a session's day becomes a page. The page draws what it is given. It adds up no connection, words no sentence about the session and never reads the clock.
 
@@ -3753,7 +3753,7 @@ Network appears between Agents and System. It shows the sample day's destination
 
 **Where the toolbar departs from B9:** no depth dial, no "Today" menu, no search field and no Pause, where the frame draws all four (§7.6 has the last two for every section). A control with nothing to do is not drawn.
 
-**Words proposed:** none of its own. "Connections aren't visible yet." is on screen in Network for the first time; Activity has the same sentence.
+Network uses the live owner's notice while today's connections cannot be shown (§13.14).
 
 **Tests.** `MainSectionTests`, `MainWindowStateTests`, `WindowEntryTests` and `MainWindowToolbarTests` in `SightUI`: the section offered, kept and restored, its one depth, every entry point from it, and no dial. `NetworkPageRefreshTests` checks that the page keeps asking while it is given a way to, whatever it shows. `SectionRefreshTests` checks Activity, Agents and both System pages the same way. Each test shortens the minute in the environment, draws the page once and waits for two requests. The app keeps the default 60 seconds. `NetworkFeedAgainTests`, `NetworkFeedDateTests` and `NetworkFeedOpenTests` hold the feed's part. The app's own few lines have no test.
 
@@ -4161,7 +4161,7 @@ What stands under the vitals (A3 §3 and §4, F1's six states) and the place abo
 **What no test holds**, and is for a person at a Mac. In live mode:
 
 - With full keyboard access: the ring of the CPU tile as Glance opens, and of each other tile as Tab reaches it, is whole on all four sides, and stands clear of the line between two tiles. No image has a ring: only a window that has the keyboard draws one.
-- With VoiceOver: after the header the four tiles, in their order; then "Connections aren't visible yet."; then "Open 16x Sight". On return from a dropdown, the tile that was left is read.
+- With VoiceOver, check the header, the four tiles in order, the running agents or the notice in their place and then “Open 16x Sight”. On return from a dropdown, the tile that was left is read.
 
 And in demo mode, of the agents:
 
@@ -4474,7 +4474,7 @@ Now comes before Activity in the sidebar. It reads the sample day in demo mode a
 
 **At the hold of the sample day** (`--demo --demo-hold`) the clock stands at 09:40:13, before that day's last look. Nothing is newer than the look, so the lines stand under "Earlier today", the held connection among them. The line under the status counts Claude Code with those that work: "3 agents are working." B2 has "Claude Code is held. 2 agents are working." there, and a card under it that answers the hold. Both are M3-11's.
 
-**Words proposed:** none of its own. "Connections aren't visible yet." is on screen in Now for the first time, over vitals.
+Now keeps the vitals visible beside a recording notice.
 
 **Tests.** `NowSectionTests` exercises the section and its controls, the visibility claims, last look and hold prompt. `RecordingPagesTests` exercises the live feed over a temporary record. `MainSectionTests`, `MainWindowStateTests`, `WindowEntryTests` and `MainWindowToolbarTests` in `SightUI` cover the section's depth, entry points and toolbar. `MainWindowSourceTests` checks the window's sources in both modes. `HoldWindowSourceTests` checks that both headers hear of the prompt.
 
@@ -5095,10 +5095,11 @@ Under them: “Sight clears out what is past its time once a day, while it runs.
 | Copies not cleared for another reason | “Copies of things Sight deleted may still be in its files. Sight tries again while it's open.” | On |
 | The record is being opened | “Sight is opening its record.” | Off |
 | The record could not be opened | “Sight couldn't open its record, so nothing can be deleted from here. Quit Sight and open it again.” | Off |
+| Another copy was open at startup | “This copy of Sight isn't recording. Another copy was already open, so this one only shows live vitals.” | Off |
 | Demo mode | “Demo mode deletes nothing.” | Off |
 
 - **The time and the copies are two sentences, and neither leans on the other.** Where both hold, the time comes first. The copies can be of something else than what was deleted then: the past of an app that came to the list of browsers, or what went past its time. The store does not say which, so the line does not either. Nor does it say that Sight clears them now, since the clean-up can wait for minutes before it starts.
-- **The page keeps no copy of how the record stands.** `RecordEraser` is observable, and the line is made from its `standing` each time, so it goes when the files are clear.
+- **The page keeps no copy of how the record stands.** `RecordEraser` is observable, and the line is made from its `standing` each time, so it goes when the files are clear. Reopening the tab during deletion restores its subscription immediately. The row can then hear that cleanup finished even if the deletion outlasted the window.
 - **One answer deletes once,** however often the button is pressed. A deletion that began goes on when the window closes. If it fails then, the row says so when the window opens again.
 - **It can be used while something is still to be cleared.** Where the disk has no room to clear one app's past, deleting everything is a way out.
 - **The order of the act is the app's,** in its own live part: the record first, and only when that worked, what is held in memory and on the pages.
@@ -5122,6 +5123,7 @@ One row on the page, “Browsers”, says: “Sight doesn't keep what the apps o
   - *The names are reserved on this page alone* (`SentenceContext.reserving(_:)`). Everywhere else a browser is known by the name of its app, and would itself read as a program that only calls itself so.
   - *Demo mode's list* has the seven by their names, and a test holds them to the file's.
 - **The page's list comes from the list as it was made for this Mac** (`ListedBrowser.list(_:clearing:)`, from `BrowserListMaker`'s, [store.md](store.md) §19.1). An entry of Sight's own gets its name from the entry itself, so what shows web pages inside other apps is never called a browser. Only an app that came to the list as it was made is said to be cleared.
+- **A second copy** uses the same two sentences as the deletion row (§20.3) for both the browser row and the list. The controls are disabled.
 - **A list that could not be read is never an empty one.** The sheet then has no row and says: “Sight couldn't read this list. Until it can, no new connections are kept.” (`BrowserListText.unreadable`). It says “new”, since what was kept before stays. Nothing can be added or taken off meanwhile.
 - **The page learns no signature,** and shows where an app is only when two rows show one name.
 - `BrowserListModel` (`SightPresentation`) changes the list through a `BrowserListService`: one change at a time, one answer for one change. Before it asks for an app to be taken off it looks at the app as the list has it then: one that became the default browser while the question stood stays, and the page says why. The service looks again and refuses the same. What is chosen after the sheet closed is dropped. A change that began goes on, and a refusal that comes then is said when the sheet opens again.
