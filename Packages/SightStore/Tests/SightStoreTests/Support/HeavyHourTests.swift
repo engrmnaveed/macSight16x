@@ -47,7 +47,6 @@ struct HeavyHourTests {
         let elapsed = ContinuousClock.now - began
         let after = measuring ? try StoreMeasurementTests.Usage.now() : nil
         #expect(lost > 0 && lost == hour.lives.count { $0.program.omitted == .lostSession })
-        try hour.searchFiles(at: file, .finished)
         if let before, let after {
             let wal = try CrashTests.walSize(file)
             try await database.pool.writeWithoutTransaction { _ = try $0.checkpoint(.truncate) }
@@ -63,6 +62,7 @@ struct HeavyHourTests {
             #expect(growth <= 2_000_000)
         }
         try await hour.check(store)
+        try hour.searchFiles(at: file, .finished)
     }
 
     private func replay(

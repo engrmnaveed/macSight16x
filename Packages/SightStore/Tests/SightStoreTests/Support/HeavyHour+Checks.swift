@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import Foundation
+import GRDB
 import SightCore
 import SightExplain
 @testable import SightFlows
@@ -124,6 +125,7 @@ extension HeavyHour {
                 ), bytesUnknown: records.count - bytes.count
             )
         }
+        try await persisted(totals, store)
         for minute in minutes.entries {
             guard case let .known(place) = minute.destination else {
                 Issue.record("Missing place")
@@ -145,6 +147,51 @@ extension HeavyHour {
             try #require(hour.serviceKey == nil && tally == hour.tally)
         }
         #expect(totals.isEmpty)
+    }
+
+    /// The reader above can make changed hours afresh. After the next due job, check both tables without that reader.
+    private static func persisted(_ expected: [Group: FlowTally], _ store: FlowStore) async throws {
+        try await store.runJobs(at: Made.time(3660))
+        try await store.database.pool.read { database in
+            let sqlProgress = "SELECT rolled_through_rev = next_rev - 1 FROM flow_progress"
+            try #require(try Bool.fetchOne(database, sql: sqlProgress) == true)
+            var left = expected
+            let sql = """
+            WITH totals AS (
+              SELECT minute AS start, source, actor, session, destination, NULL AS class,
+                     connections, exact_starts, ended, bytes_sent, bytes_received, bytes_unknown FROM flow_minute
+              UNION ALL
+              SELECT hour, source, actor, session, NULL, class,
+                     connections, exact_starts, ended, bytes_sent, bytes_received, bytes_unknown FROM flow_hour
+            )
+            SELECT t.*, a.uuid AS who, s.uuid AS root, d.key AS place FROM totals t
+              JOIN actor a ON a.id = t.actor LEFT JOIN session s ON s.id = t.session
+              LEFT JOIN destination d ON d.id = t.destination
+            """
+            for row in try Row.fetchAll(database, sql: sql) {
+                let place: PlainRollUps.Place
+                if let kind: Int64 = row["class"] {
+                    place = try .kind(DestinationClass(code: kind))
+                } else {
+                    let bytes: Data = try #require(row["place"] as Data?)
+                    place = try .known(DestinationKey(bytes: Array(bytes)))
+                }
+                let root: UUID? = row["root"]
+                let key = try Group(
+                    start: row["start"], source: ConnectionProviderID(code: row["source"]),
+                    actor: ActorID(rawValue: row["who"]), session: root.map(SessionID.init(rawValue:)), place: place
+                )
+                let found = left.removeValue(forKey: key)
+                let tally = try #require(found)
+                try #require(tally.connections == row["connections"] && tally.exactStarts == row["exact_starts"])
+                try #require(tally.ended == row["ended"] && tally.bytesUnknown == row["bytes_unknown"])
+                let sent: Int64? = row["bytes_sent"]
+                let received: Int64? = row["bytes_received"]
+                try #require(tally.bytes?.sent == sent.map(UInt64.init))
+                try #require(tally.bytes?.received == received.map(UInt64.init))
+            }
+            #expect(left.isEmpty)
+        }
     }
 
     /// A page hears first of the opening and then of the final record. Count each final report once across parts.
