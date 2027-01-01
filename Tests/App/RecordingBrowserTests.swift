@@ -125,9 +125,15 @@ struct RecordingBrowserTests {
         let rig = try RecordingRig()
         let owner = try await rig.running()
         let store = try #require(await owner.started.store)
+        // A late pull's jobs can overlap the next minute. That minute skips them and can set firstMinuteEnded
+        // while the initial roll-up still runs. On this new file the day's first mark comes after that roll-up.
+        try await rig.wait {
+            try rig.count("SELECT count(*) FROM flow_progress WHERE retained_on IS NOT NULL") == 1
+        }
         try await rig.record(1, by: owner, count: 1)
         try await rig.look(0, by: owner)
-        try await rig.advance {
+        // The look has ended the connection. Wait for the write without advancing toward the next roll-up.
+        try await rig.wait {
             await owner.glanceOpens()
             return try rig.count("SELECT count(*) FROM flow WHERE end_time IS NOT NULL") == 1
         }
