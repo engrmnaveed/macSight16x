@@ -3,7 +3,8 @@
 import AppKit
 import SightPresentation
 
-/// Shows the menu bar item's button pressed for as long as Glance is open (docs/engineering/views.md §6.4).
+/// Keeps the menu bar button's highlight flag set while Glance is open. On macOS 27 the item still looks
+/// unpressed after the click (docs/engineering/views.md §6.4).
 ///
 /// AppKit's button looks pressed while a click on it lasts, and takes the look away as the click ends. Glance opens as
 /// the mouse goes down, so the look it asks for would most often go with the click's own. It is set at once, and again
@@ -18,7 +19,7 @@ final class PressedLook {
         self.button = button
     }
 
-    /// Shows the button pressed, or as it was.
+    /// Sets or clears the highlight flag.
     func set(_ isPressed: Bool) {
         self.isPressed = isPressed
         button.highlight(isPressed)
