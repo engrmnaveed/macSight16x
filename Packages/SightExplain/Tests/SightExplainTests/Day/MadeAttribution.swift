@@ -14,7 +14,7 @@ extension MadeDay.Maker {
     static let browsers = BrowserList(
         bundlePaths: [ObservedString(browserPath)],
         signatures: [BrowserSignature(
-            teamIdentifier: nil, signingIdentifier: "com.example.web-helper", programName: "web-helper"
+            teamIdentifier: nil, signingIdentifier: "com.example.web-helper", programName: "web-helper", kind: .webViews
         )]
     )
 

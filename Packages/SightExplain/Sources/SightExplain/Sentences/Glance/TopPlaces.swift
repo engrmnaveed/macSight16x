@@ -123,7 +123,7 @@ private struct Ranked {
         amount = entry.bytes.total.number
         isUnrecognized = switch entry.place.site {
         case .host, .address: true
-        case .service, .thisMac, .thisMacPortNotKnown, .browsers, .notKept: false
+        case .service, .thisMac, .thisMacPortNotKnown, .browsers, .webView, .notKept: false
         }
         orderBytes = entry.place.orderBytes
     }

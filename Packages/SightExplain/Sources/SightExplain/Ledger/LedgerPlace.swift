@@ -12,7 +12,7 @@ import SightPolicy
 /// connections are never counted with the person's (`../decisions.md` #62 a). Every connection whose destination is not
 /// kept has a place that stands for all like it, since nothing says whether they went to one place or several
 /// (`../decisions.md` #98): one for those of the programs Sight knows to be browsers and of the sessions it treats as
-/// one, and one for the rest.
+/// one, one for the program that connects for web pages, and one for the rest.
 public struct LedgerPlace: Sendable, Hashable {
     /// The place itself.
     public enum Site: Sendable, Hashable {
@@ -30,6 +30,8 @@ public struct LedgerPlace: Sendable, Hashable {
         /// Every destination that is not kept because a browser connected there (`Destination.ofBrowser`), or a session
         /// that Sight treats as one (`Destination.ofBrowsersSession`).
         case browsers
+        /// The system program that connects for web pages, including those in apps that are no browser.
+        case webView
         /// Every other destination that is not kept. So it never says that a program is a browser, and every one of
         /// another account's that is not kept is here, since nothing is to be said of its programs.
         case notKept
@@ -49,21 +51,23 @@ public struct LedgerPlace: Sendable, Hashable {
         case let .address(address, _): .address(address.ipv4MappedAsIPv4)
         case let .thisMac(_, .known(port)): .thisMac(port: port)
         case .thisMac(_, .unknown): .thisMacPortNotKnown
-        case .notKept: destination.isOfBrowser && account == .person ? .browsers : .notKept
+        case .notKept where account == .person && destination.isOfBrowser: .browsers
+        case .notKept where account == .person && destination == .ofWebView: .webView
+        case .notKept: .notKept
         }
         self.account = account
     }
 
     /// Whether it stands for destinations that are not kept, of which an entry holds no host, address or port.
     var isNotKept: Bool {
-        site == .browsers || site == .notKept
+        site == .browsers || site == .webView || site == .notKept
     }
 
     /// Whether it is a port of this Mac, known or not.
     var isThisMac: Bool {
         switch site {
         case .thisMac, .thisMacPortNotKnown: true
-        case .service, .host, .address, .browsers, .notKept: false
+        case .service, .host, .address, .browsers, .webView, .notKept: false
         }
     }
 }
@@ -80,6 +84,7 @@ extension LedgerPlace {
         return switch site {
         case .browsers: [person, 0, 0]
         case .notKept: [person, 0, 1]
+        case .webView: [person, 0, 2]
         case let .service(key): [person, 1] + Array(key.rawValue.utf8)
         case let .host(host): [person, 2] + host.untrustedBytes
         case let .address(address): [person, 3] + address.orderBytes

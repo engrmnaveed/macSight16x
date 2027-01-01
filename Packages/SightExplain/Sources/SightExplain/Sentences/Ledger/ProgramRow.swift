@@ -106,11 +106,14 @@ public struct ProgramRow: Sendable, Equatable {
     /// would say nothing.
     private static func notes(_ program: LedgerProgram, _ context: SentenceContext) -> [String] {
         let formatter = context.formatter
-        let browsers = browsersNote(program, context).map { [$0] } ?? []
-        guard program.notKept > 0 else { return browsers }
-        guard !program.places.isEmpty || !browsers.isEmpty else { return [LedgerKey.placeNotKept.text()] }
+        var notes = browsersNote(program, context).map { [$0] } ?? []
+        if program.ofWebView > 0 {
+            notes.append(LedgerKey.webPage.text())
+        }
+        guard program.notKept > 0 else { return notes }
+        guard !program.places.isEmpty || program.ofBrowser > 0 else { return notes + [LedgerKey.placeNotKept.text()] }
         let key = Plural.key(for: program.notKept, one: SessionKey.placeNotKept, other: .placesNotKept)
-        return browsers + [key.text(formatter.count(program.notKept))]
+        return notes + [key.text(formatter.count(program.notKept))]
     }
 
     /// That Sight keeps no place of a browser, or `nil` for a program with no connection of one. An agent is never

@@ -23,6 +23,8 @@ enum LedgerKey: WordsKey {
     /// "Sight couldn't keep what this was connected to.": under "Not kept", for programs that could not be told from a
     /// browser in time. It names no browser, since none is known to be one. Proposal (`../decisions.md` #98).
     case placeNotKept
+    /// "This may be a web page, so Sight doesn't keep what it was connected to." Under "Not kept" (copy guide §5).
+    case webPage
 
     // The Used by column, as VoiceOver and a help tag read it.
 
@@ -103,6 +105,11 @@ enum LedgerKey: WordsKey {
             LocalizedStringResource(
                 "Sight couldn't keep what this was connected to.",
                 comment: "Under 'Not kept' in the destinations list: connections of programs not known to be browsers."
+            )
+        case .webPage:
+            LocalizedStringResource(
+                "This may be a web page, so Sight doesn't keep what it was connected to.",
+                comment: "Under 'Not kept' for the system program that connects for web pages."
             )
         case .namesAndMore:
             LocalizedStringResource(

@@ -121,7 +121,7 @@ public struct ConnectionActivity: Sendable, Equatable {
         self.id = id
         self.subject = subject
         self.tool = tool
-        self.destination = destination.isOfBrowser && !subject.takes(destination) ? .notKept : destination
+        self.destination = destination.hasOmissionReason && !subject.takes(destination) ? .notKept : destination
         self.direction = direction
         self.bytes = bytes
         self.firstSeen = firstSeen

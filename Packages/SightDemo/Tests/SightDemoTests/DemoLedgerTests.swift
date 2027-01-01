@@ -40,7 +40,7 @@ struct DemoLedgerTests {
         case let .thisMac(port): "This Mac:\(port)"
         case .thisMacPortNotKnown: "This Mac"
         case .browsers: "Browsers"
-        case .notKept: "Not kept"
+        case .notKept, .webView: "Not kept"
         }
     }
 

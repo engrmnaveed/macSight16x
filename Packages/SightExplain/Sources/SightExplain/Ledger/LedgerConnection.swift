@@ -113,6 +113,8 @@ private extension Destination {
             withoutClaim(named: .address(address.ipv4MappedAsIPv4, nameUnknown: reason))
         case .host, .thisMac:
             withoutClaim(named: naming)
+        case .notKept where account == .person && self == .ofWebView:
+            .ofWebView
         case .notKept:
             isOfBrowser && account == .person ? .ofBrowser : .notKept
         }

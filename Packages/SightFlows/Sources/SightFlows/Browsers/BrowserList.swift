@@ -237,6 +237,15 @@ public struct BrowserList: Sendable, Hashable {
         }
     }
 
+    /// Whether the listed program that connects for web pages made this connection outside a session. A file name
+    /// alone can be reason enough to leave a place out, but cannot tell a page why it was left out.
+    public func isWebView(_ attribution: FlowAttribution) -> Bool {
+        guard attribution.rootProgram == nil, let signing = attribution.program.signing.value,
+              signatures.contains(where: { $0.kind == .webViews && BrowserRule.names($0, signing) })
+        else { return false }
+        return BrowserRule.decision(for: BrowserEvidence(attribution), in: self) == .browser
+    }
+
     /// Whether nobody may be told where a stored connection went, by what this list says of it today: it is a
     /// browser's, or may be one's. It is what the store clears (store.md §15.8), asked of one connection by itself. The
     /// store may have the place for a while yet: a connection is stored by what was known then, and the store looks
