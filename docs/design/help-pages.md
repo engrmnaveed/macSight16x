@@ -277,7 +277,7 @@ Its files are set so that only your account can open them. An administrator can 
 
 - **1 year**: How many of each program's connections Sight saw, hour by hour, and never an address. Agents' sessions. This Mac's vitals, by the hour after 31 days. When Sight was looking. [looks]
 
-- **Never stored**: What the apps on your list of browsers are connected to, unless an agent opened them. Sight holds it in memory for up to 10 min after a connection ends. [looks]
+- **Not stored**: What the apps on your list of browsers are connected to, unless an agent opened them. Sight holds it in memory for up to 10 min after a connection ends. If Sight doesn't recognize a browser in time, an address can still be stored. [looks]
 
 #### When things stay longer
 
