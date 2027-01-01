@@ -238,11 +238,12 @@ class Releases(unittest.TestCase):
         self.assertNotEqual((env or {}).get("HOME"), self.home)
         return 0, out, out + TOOL_TEXT
 
-    def attempt(self, success=False, signs=0, args=None):
+    def attempt(self, success=False, signs=0, args=None, never=()):
         self.events, self.signed, existed = [], [], self.finished.exists()
         words = io.StringIO()
         previous = self.previous.read_bytes() if self.previous.exists() else None
         normal = [self.tag, COMMIT, "--account", ALIAS] + (["--previous", str(self.previous)] if previous else ["--first"])
+        normal.extend(word for tag in never for word in ("--never-listed", tag))
         with contextlib.redirect_stdout(words), contextlib.redirect_stderr(words), contextlib.ExitStack() as signals:
             for number in r.ENDING:
                 signals.callback(signal.signal, number, signal.getsignal(number))
@@ -307,6 +308,34 @@ class Releases(unittest.TestCase):
         self.attempt(args=[self.tag, COMMIT, "--account", ALIAS, "--first"])
         self.previous.unlink()
         self.attempt(args=[self.tag, COMMIT, "--account", ALIAS, "--previous", str(self.previous)])
+
+    def test_first_skipped(self):
+        self.publish("1.0.1", "8")
+        self.assertIn("v1.0.0", self.attempt())
+        first = self.attempt(True, never=["v1.0.0"])
+        self.assertEqual(first.count(b"<item>"), 1)
+        self.assertIn(b"<title>1.0.1</title>", first)
+
+    def test_middle_skipped(self):
+        self.second()
+        self.publish("10.0.0", "13")
+        for invalid in ["v1.0.0", self.tag, "v9.0.0", "v1.1.0-rc.1", "v2.0.9999"]:
+            self.attempt(never=["v2.0.9999", invalid])
+        kept = self.attempt(True, never=["v2.0.9999"])
+        self.assertIn(b"<title>1.0.0</title>", kept)
+        self.assertNotIn(b"2.0.9999", kept)
+        self.previous.write_bytes(kept)
+        self.publish("11.0.0", "14")
+        self.assertIn("v2.0.9999", self.attempt())
+        self.assertNotIn(b"2.0.9999", self.attempt(True, never=["v2.0.9999"]))
+
+    def test_two_skipped(self):
+        self.second()
+        self.publish("3.0.0", "13")
+        self.publish("4.0.0", "14")
+        self.assertIn("v2.0.9999, v3.0.0", self.attempt())
+        self.assertIn("v2.0.9999", self.attempt(never=["v3.0.0"]))
+        self.assertEqual(self.attempt(True, never=["v3.0.0", "v2.0.9999"]).count(b"<item>"), 2)
 
     def test_history(self):
         data = self.second()
