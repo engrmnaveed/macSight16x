@@ -427,6 +427,8 @@ After the four steps, on the very app that they looked at:
 ### 6.4 A release
 
 1. Check the notes as in §1 before tagging and do what §2 asks before pushing. Push the tag alone.
+
+   Check too that nobody else can come to answer at the address of the list of versions: HTTPS only, no shared host, and no name that still points at a hosting service no longer in use. A list can't be forged, but whoever answers there can slow Sight down and keep the news of a version back ([updates.md](updates.md) §4.4).
 2. Take the tag and the commit from the message that announces them, and not from GitHub's page: the script holds the one to the other.
 
    ```bash
