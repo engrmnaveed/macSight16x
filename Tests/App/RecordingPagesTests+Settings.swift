@@ -5,7 +5,6 @@ import SightActorsCore
 import SightActorsSessions
 import SightCore
 import SightExplain
-import SightFlows
 @testable import SightPresentation
 import SightStore
 @testable import SightUI
