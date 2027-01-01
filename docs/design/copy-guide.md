@@ -326,6 +326,7 @@ VoiceOver reads each of these as one element, its label and then its value, in t
 | Day summary, only the system web helper's places omitted (line 25, ruled by the lead after #269, line 5; the owner may reverse it) | "Some connections may be web pages. Sight doesn't keep what they were connected to, so those places aren't counted." |
 | Day summary, only the web helper's and listed browsers' places omitted (line 26, ruled by the lead after #269, line 5; the owner may reverse it) | "Some connections may be web pages. Sight doesn't keep what they or the apps on your list of browsers are connected to, so those places aren't counted." |
 | Under one session, counting the times in that session | "Sight may have missed connections 5 times in this session." |
+| Under one session, when the day has more gaps than Sight keeps with their times (line 27, ruled by the lead after #269, line 6; the owner may reverse it) | "Sight may have missed connections in this session." |
 | Under the reason a session keeps no places, the first rule that applies | "Its signature is on Sight's list of browsers.", "It's part of your default browser.", "It's part of an app on your list of browsers." |
 | Adding a recognized agent to the list of browsers | "Sight knows Claude Code as an agent, so it can't be added." |
 | One chart line has only recent readings | "System: Sight couldn't read its history. Only readings since 9:59 AM are shown." |
