@@ -241,7 +241,7 @@ extension DayBeginningTests {
         stage.feed.stopDay()
     }
 
-    @Test(arguments: [RecordingNotice.diskFull, .anotherCopy])
+    @Test(arguments: [RecordingNotice.paused, .anotherCopy])
     func `queued expiry cannot cover either window's recording notice`(_ notice: RecordingNotice) async throws {
         let look = NowLastLook(NowSinceLookTests.paused())
         let blocked = Gate()

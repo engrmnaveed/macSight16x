@@ -15,13 +15,13 @@ import Testing
 
 extension RecordingPagesTests {
     enum Failure: CaseIterable, Sendable {
-        case second, link, full, damaged, newer, locked, lists, unknown, refused
+        case second, link, damaged, newer, locked, lists, unknown, refused
 
         var notice: RecordingNotice {
             switch self {
             case .second: .anotherCopy
-            case .link, .locked, .refused: .notOpened
-            case .full: .diskFull
+            case .link, .locked: .notOpened
+            case .refused: .paused
             case .damaged: .damage
             case .newer: .newer
             case .lists: .lists
@@ -44,7 +44,6 @@ extension RecordingPagesTests {
             let open = parts.open
             parts.open = { url in
                 switch failure {
-                case .full: throw CocoaError(.fileWriteOutOfSpace)
                 case .damaged: throw StoreError.failedIntegrityCheck
                 case .newer: throw StoreError.newerSchema
                 case .locked: throw StoreError.cannotOpen
@@ -123,6 +122,13 @@ extension RecordingPagesTests {
         #expect(run.showing(failure.notice))
         #expect(run.presenter.picture != nil && run.now.vitalsBuilt > 0)
         if failure == .refused {
+            guard case .open = run.wiring.history.current.state else {
+                Issue.record("The history should still be open")
+                return
+            }
+            await run.pages.privacy.refresh()
+            #expect(run.pages.privacy.deleting.canAsk)
+            #expect(failure.notice.line == "Sight isn't recording new connections.")
             #expect(try rig.count("SELECT count(*) FROM flow_run") == 0)
         }
         if failure == .unknown {

@@ -15,7 +15,8 @@ struct LiveReport: Sendable {
     var standing = LiveStanding.notStarted
     var failure: StoreError?
     var hasPlace = false
-    var noRoom = false
+    var hasStore = false
+    var deleting = false
     var service: SessionService<ToldRecognizer>?
     var provider: SamplingProvider?
     var hold: LiveHold?
@@ -30,19 +31,29 @@ struct LiveReport: Sendable {
     var days: LiveDays?
 
     var notice: RecordingNotice? {
+        if deleting {
+            return .deleting
+        }
+        switch clearing {
+        case let .failed(.noRoom(needed)):
+            let formatter = SightFormatter(
+                locale: .autoupdatingCurrent, calendar: .autoupdatingCurrent, timeZone: .autoupdatingCurrent
+            )
+            return .noRoom(needed: needed.map(formatter.byteSize))
+        case .failed(.databaseFailed): return .clearingFailed
+        default: break
+        }
         if hold == .defaultBrowserUnknown {
             return .writeFailed
-        }
-        if noRoom {
-            return .diskFull
-        }
-        if case .failed(.noRoom) = clearing {
-            return .diskFull
         }
         switch standing {
         case .notStarted, .starting, .opening: return .opening
         case .secondCopy: return .anotherCopy
         case .storeNotOpen:
+            // Starting the flow clock can fail after the history has opened.
+            if hasStore {
+                return .paused
+            }
             if failure == .newerSchema {
                 return .newer
             }
@@ -51,7 +62,7 @@ struct LiveReport: Sendable {
             }
             return hasPlace ? .notOpened : .copyUnknown
         case .noLists: return .lists
-        case .pipelineNotOpen, .over: return .notOpened
+        case .pipelineNotOpen, .over: return .paused
         case .recording:
             if hold == .forListsSinceLong {
                 return .heldLong

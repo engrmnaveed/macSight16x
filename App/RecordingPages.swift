@@ -60,11 +60,12 @@ final class RecordingPages {
         privacy = PrivacyModels(deleting: deleting, browsers: browsers) { ActivityContext.bundled().sentences }
         privacy.hide = record.hide
         record.willBegin = { [weak self] in
-            guard let self, report.standing == .recording else { return }
-            var opening = report
-            opening.standing = .opening
-            opening.days = nil
-            accept(opening)
+            guard let self else { return }
+            var clearing = report
+            clearing.deleting = true
+            clearing.standing = .opening
+            clearing.days = nil
+            accept(clearing)
         }
         delivery.receive = { [weak self] in self?.accept($0) }
     }

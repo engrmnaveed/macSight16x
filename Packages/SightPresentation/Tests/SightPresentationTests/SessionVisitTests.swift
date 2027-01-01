@@ -158,7 +158,7 @@ struct SessionVisitTests {
         #expect(visit.reads.day > day && visit.page == nil && visit.unavailable == nil)
     }
 
-    @Test(arguments: RecordingNotice.allCases)
+    @Test(arguments: RecordingNotice.examples)
     func `a session never shows a whole figure under a warning`(_ notice: RecordingNotice) async throws {
         let list = try await List()
         let visit = try list.open()
