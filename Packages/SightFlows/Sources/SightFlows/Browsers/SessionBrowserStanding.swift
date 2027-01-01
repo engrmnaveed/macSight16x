@@ -51,13 +51,13 @@ public extension BrowserList {
     ///
     /// - A signature of Sight's own list names it, whoever listed the agent and whatever rule recognized it.
     /// - The program's signature is compared with the default browser's and then those of the apps the person added.
-    ///   For an agent of the registry only signatures count (`../decisions.md` #141 b, #175).
+    ///   For an agent of the registry the app's place never counts (`../decisions.md` #141 b, #175).
     /// - For an agent the person named, each app's place counts too, the default browser before the others.
     ///   A place covers a program if the app's signer signed it or the app's signer is unknown. Anyone can put
     ///   a program in a browser's folder. One there whose signature was not confirmed may be that app's
     ///   (`countsAsUnread(_:)`). For such an agent a path that is missing or was cut settles nothing else.
     /// - A signature that is still to come is waited for, whatever the program's file is called. One that cannot be
-    ///   read leaves only that name and the place, as for any program (`keepsFarEnds(ofProgramAt:signing:)`).
+    ///   read leaves that name for either kind of agent and the place for one the person named.
     /// - Where the store let go of the path, what would be a doubt without it is `pathGoneByAge`.
     func standing(of program: FlowRootProgram) -> SessionBrowserStanding {
         let standing = standing(byWhatIsKnownOf: program)
@@ -83,8 +83,7 @@ public extension BrowserList {
             return isInDoubt ? .mayBeABrowser : .notABrowser
         case .unknown(.notCovered):
             guard let path = program.path.value else { return .mayBeABrowser }
-            let couldBe = isTold ? places.hold(path.untrusted.utf8) || BrowserRule.couldBeListed(path, in: self)
-                : BrowserRule.couldBeOnOwnList(path, of: self)
+            let couldBe = (isTold && places.hold(path.untrusted.utf8)) || BrowserRule.couldBeListed(path, in: self)
             return couldBe ? .mayBeABrowser : .notABrowser
         case .unknown: return .mayBeABrowser
         }

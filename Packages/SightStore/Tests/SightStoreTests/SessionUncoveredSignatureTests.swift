@@ -11,8 +11,8 @@ import Testing
 /// today. What the session's row knows of its program then changes though the list of browsers does not (store.md
 /// §15.8 and §15.9).
 struct SessionUncoveredSignatureTests {
-    /// The registry knows the agent by where its program is, and the list of browsers by its signature. Both are
-    /// invented. The file is not called like the listed program, so without a signature nothing says a browser.
+    /// The registry knows the agent by where its program is. Sight's own list knows it by signature under another
+    /// file name. Both are invented.
     private static let agent = ToldLife.Agent(
         path: "/opt/example/bin/example-cli",
         signature: ProgramSignature(storedTeam: "EXAMPLETM2", storedIdentifier: "com.example.web-agent")!
@@ -49,6 +49,45 @@ struct SessionUncoveredSignatureTests {
         bench.seam = try ToldLife.seam(of: [agent], ToldRecognizer(registry(), answers: [:]), now)
         await bench.subscribe()
         return bench
+    }
+
+    @Test(arguments: [true, false])
+    func `a file named like a listed browser costs the session its far ends until its signature is read`(
+        isDefault: Bool
+    ) async throws {
+        let app = ObservedString("/Applications/Example.app")
+        let browser = BrowserSignature(
+            teamIdentifier: "EXAMPLETM2", signingIdentifier: "com.example.web", programName: "example-cli"
+        )
+        let list = BrowserList(
+            defaultBrowser: isDefault ? app : nil, bundlePaths: isDefault ? [] : [app], signatures: [],
+            personsSignatures: isDefault ? .init(ofDefault: [browser]) : .init(ofAdded: [browser])
+        )
+        let flows = try await FlowsDatabase.make(withGraph: false)
+        var before = try await Self.life(over: flows, list, readsSignatures: false)
+        let old = PipelineFlow(1, of: ToldLife.tool, host: PipelineFlow.browsersHost)
+        await before.appear(old)
+        await before.pass(5)
+        await before.commit()
+        #expect(try await before.records().isEmpty)
+        await before.pass(15)
+        #expect(before.core.counts.farEndsNotKept.timeLimit == 1)
+        let record = try await before.record(old)
+        #expect(record.attribution.rootProgram?.signing == .unknown(.notCovered))
+        #expect(record.facts.isFarEndNotKept)
+        _ = await before.quit()
+        #expect(try flows.copiesOfBrowsersHost() == 0)
+
+        var after = try await Self.life(over: flows, list, readsSignatures: true, at: 60)
+        let new = PipelineFlow(2, of: ToldLife.tool, at: 60, host: PipelineFlow.browsersHost)
+        await after.appear(new)
+        await after.pass(20)
+        let next = try await after.record(new)
+        #expect(next.attribution.session == record.attribution.session)
+        #expect(next.attribution.rootProgram?.signing.isKnown == true)
+        #expect(next.facts.remote == .known(new.remote))
+        #expect(try await after.record(old).facts.isFarEndNotKept)
+        _ = await after.quit()
     }
 
     /// The program is a browser's from the moment its signature is read, and what an earlier run stored is found by
