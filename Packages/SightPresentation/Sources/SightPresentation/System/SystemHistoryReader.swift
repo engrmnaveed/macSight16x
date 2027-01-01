@@ -80,6 +80,7 @@ final class SystemHistoryReader {
         if let store {
             reads += 1
             tasks.append(Task { [weak self] in
+                guard !Task.isCancelled else { return }
                 let read = await HistorySeries.read(request, of: lines.map(\.metric), from: store)
                 guard let self, !Task.isCancelled else { return }
                 cancel()

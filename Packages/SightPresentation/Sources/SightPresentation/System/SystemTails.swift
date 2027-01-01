@@ -27,12 +27,26 @@ struct SystemTails: Sendable {
     /// Each source's gaps that end within the hour, oldest first.
     private(set) var gaps: [MetricSourceID: [ObservationGap]] = [:]
 
+    /// A clock rollback can drop points kept since the last read. In that case read the hour again.
+    func read(
+        _ lines: [SystemLine],
+        from provider: any VitalsProvider,
+        now: Date,
+        due: Bool
+    ) async -> (tails: SystemTails, chartsDue: Bool) {
+        if !due, let next = await updated(from: provider, now: now) {
+            return (next, false)
+        }
+        return await (Self.hour(of: lines, from: provider, now: now), true)
+    }
+
     /// The hour of each of a page's lines, read whole from a provider.
     static func hour(of lines: [SystemLine], from provider: any VitalsProvider, now: Date) async -> SystemTails {
         var tails = SystemTails()
         tails.lines = lines
         let since = now.addingTimeInterval(-hour)
         for line in lines {
+            guard !Task.isCancelled else { return tails }
             tails.points[line] = await provider.points(of: line.metric, since: since)
         }
         tails.gaps = await gaps(of: lines, from: provider, since: since)
@@ -46,6 +60,7 @@ struct SystemTails: Sendable {
         var next = self
         let since = now.addingTimeInterval(-Self.hour)
         for line in lines {
+            guard !Task.isCancelled else { return nil }
             let kept = points[line] ?? []
             let new = await provider.points(of: line.metric, since: kept.last?.time ?? since)
             guard Self.continues(kept, with: new) else {
@@ -87,6 +102,7 @@ struct SystemTails: Sendable {
     ) async -> [MetricSourceID: [ObservationGap]] {
         var gaps: [MetricSourceID: [ObservationGap]] = [:]
         for source in Set(lines.map(\.source)) {
+            guard !Task.isCancelled else { break }
             gaps[source] = await provider.gaps(of: source, since: since)
         }
         return gaps

@@ -9,14 +9,8 @@ import SightVitals
 /// Feeds the main window's System section, its overview (B16) and its CPU detail (B17), from the sampler, the history
 /// store and the per-process sampler, in live mode and in demo mode (docs/engineering/views.md §11).
 ///
-/// Each visible page claims its sources and process lists on the attention board. It publishes at each wakeup,
-/// on changes of range or sources, when history answers and on the view's minute refresh. A process pass normally
-/// joins the next wakeup (`take(_:)`). Leaving the page cancels its work. The next page can start even if a read
-/// for the last one never returns. Hiding keeps the model unless the hour was erased. Closing lets everything go.
-///
-/// A round reads the sampler's hour when shown and when the charts are due (`SystemChartKeeper`), and just the new
-/// points at wakeups in between. No reading after the model's "now" is used. A wakeup draws from the store's last
-/// answer while the next read runs beside it.
+/// A round reads the sampler's hour when shown and when the charts are due, and just new points in between.
+/// A process pass normally joins the next wakeup. Hiding keeps the model unless the hour was erased.
 @MainActor
 @Observable
 public final class SystemFeed {
@@ -37,9 +31,8 @@ public final class SystemFeed {
     @ObservationIgnored private var range: SystemRange
     @ObservationIgnored private(set) var depth = Depth.glance
     @ObservationIgnored private(set) var page: SystemRoute?
-    /// The page last seen, kept while none can be: the one whose model the feed holds.
+    /// The page whose model the feed holds, even when hidden.
     @ObservationIgnored private var lastSeen: SystemRoute?
-    @ObservationIgnored private var session = 0
     /// Counts what ends the round under way: the page hidden or left, and the hour erased. Such a round is dropped.
     @ObservationIgnored var epoch = 0
     /// Whether the hour was erased since the model shown was made: such a model is not kept to show again.
@@ -62,8 +55,7 @@ public final class SystemFeed {
 
     @ObservationIgnored private var pending: Work = []
     @ObservationIgnored private(set) var isBeginning = false
-    /// Only the current page's rounds. A test can await the last round of a page left behind.
-    @ObservationIgnored private(set) var worker: Task<Void, Never>?
+    @ObservationIgnored private var workers: [SystemRoute: Task<Void, Never>] = [:]
     @ObservationIgnored private var waiters: [(awaitsHistory: Bool, waiter: AsyncStream<Void>.Continuation)] = []
 
     /// How many overviews and CPU details were built, and how many were published (differed from the one shown): for
@@ -107,10 +99,8 @@ public final class SystemFeed {
 
     // MARK: - What the window tells it
 
-    /// Takes the System page that can be seen now, or `nil` when none can: claims what it shows, and starts work for
-    /// it when it comes into sight or the person moves to it; withdraws the claim and stops when none can be seen.
-    /// Coming to another page than the one last seen lets go of the left page's model at once: the window draws a page
-    /// as soon as its route changes, before it tells the feed, so a page come back to has no old model to draw.
+    /// Claims what the visible page shows. The window draws before telling the feed, so a page left behind
+    /// must let go of its model at once. Passing `nil` withdraws the claim and stops the work.
     public func setPage(_ page: SystemRoute?) {
         let previous = self.page
         self.page = page
@@ -120,16 +110,15 @@ public final class SystemFeed {
         }
         lastSeen = page ?? lastSeen
         guard page != previous else { return }
-        if previous != nil {
-            stop()
+        if let previous {
+            stop(previous)
         }
         if let page {
             start(page)
         }
     }
 
-    /// Takes the toolbar's range, which every chart of both pages shares. The toolbar's `SystemRange` becomes the
-    /// charts' `ChartRange` in one place: `ChartRange.init(_:)`.
+    /// Takes the toolbar's range, which every chart of both pages shares.
     public func setRange(_ range: SystemRange) {
         guard range != self.range else { return }
         self.range = range
@@ -145,8 +134,7 @@ public final class SystemFeed {
         request(.newReadings)
     }
 
-    /// Works the charts out again and publishes with a newer "now": the view asks once a minute while it is shown, so
-    /// its words move on and no chart's note grows older than a minute, whether or not the sampler wakes.
+    /// The view asks once a minute so the words stay current even when the sampler stops.
     public func refresh() {
         request(.charts)
     }
@@ -167,30 +155,46 @@ public final class SystemFeed {
         for await _ in idle {}
     }
 
-    // MARK: - Running
-
     private func isIdle(awaitingHistory: Bool) -> Bool {
         !isBeginning && worker == nil && pending.isEmpty && !(awaitingHistory && charts.isReadingStore)
     }
 
-    /// Starts work for a page. Its first round reads the hour of its own lines and works its charts out
-    /// (`begin(_:session:)`), so nothing read for the other page is used.
+    /// A page owns its sampler work until the last lookup returns, even if the provider ignores cancellation.
+    /// On a return visit, wait for that lookup. The other page can start at once.
     private func start(_ page: SystemRoute) {
-        session += 1
-        let current = session
         isBeginning = true
-        tasks.append(Task { await self.run(page, session: current) })
+        guard workers[page] == nil else { return }
+        workers[page] = Task { [weak self, sources, provider, processes] in
+            defer { self?.finished(page) }
+            guard !Task.isCancelled else { return }
+            let list = await sources()
+            guard !Task.isCancelled else { return }
+            let updates = await provider.updates()
+            guard !Task.isCancelled else { return }
+            let capabilities = await provider.capabilities()
+            guard !Task.isCancelled else { return }
+            let newest = await processes?.latest()
+            guard !Task.isCancelled else { return }
+            let snapshots = await processes?.updates()
+            guard !Task.isCancelled, let self else { return }
+            sourceList = list
+            snapshot = newest ?? snapshot
+            let available = Set(capabilities.filter(\.value.isAvailable).keys)
+            wakeups = MeterWakeups(sources: page.wakeupSources, available: available)
+            listen(updates, snapshots)
+            isBeginning = false
+            passIsWaiting = true
+            pending = .charts
+        }
     }
 
-    private func stop() {
-        session += 1
+    private func stop(_ page: SystemRoute) {
         epoch += 1
         for task in tasks {
             task.cancel()
         }
         tasks = []
-        worker?.cancel()
-        worker = nil
+        workers[page]?.cancel()
         charts.reset()
         if isFromBeforeErase {
             letGoOfAll()
@@ -200,45 +204,24 @@ public final class SystemFeed {
         resumeIfIdle()
     }
 
-    /// Runs until the page goes out of sight or the person leaves it: begins, then takes each update from the sampler.
-    private func run(_ page: SystemRoute, session current: Int) async {
-        guard let updates = await begin(page, session: current) else { return }
-        for await update in updates {
-            guard !Task.isCancelled, current == session else { return }
-            take(update)
-        }
-    }
-
-    /// Learns the provider's sources, subscribes to its updates and to the per-process snapshots, and asks for the
-    /// page's first model. Returns the updates, or `nil` when the page went out of sight meanwhile.
-    func begin(_ page: SystemRoute, session current: Int) async -> AsyncStream<VitalsUpdate>? {
-        let list = await sources()
-        let updates = await provider.updates()
-        let capabilities = await provider.capabilities()
-        // The newest pass, read here so the first model has it, subject to its age; the stream starts with it too.
-        let newest = await processes?.latest()
-        let snapshots = await processes?.updates()
-        guard current == session else { return nil }
-        sourceList = list
-        snapshot = newest ?? snapshot
-        let available = Set(capabilities.filter(\.value.isAvailable).keys)
-        wakeups = MeterWakeups(sources: page.wakeupSources, available: available)
+    private func listen(_ updates: AsyncStream<VitalsUpdate>, _ snapshots: AsyncStream<ProcessSnapshot>?) {
+        tasks.append(Task { [weak self] in
+            for await update in updates {
+                guard !Task.isCancelled else { return }
+                self?.take(update)
+            }
+        })
         if let snapshots {
             lists = lists ?? .notReadYet
-            tasks.append(Task {
+            tasks.append(Task { [weak self] in
                 for await snapshot in snapshots {
-                    guard !Task.isCancelled, current == self.session else { return }
-                    self.take(snapshot)
+                    guard !Task.isCancelled else { return }
+                    self?.take(snapshot)
                 }
             })
         } else {
             lists = nil
         }
-        isBeginning = false
-        // The first round reads the hour of this page's own lines, works its charts out and makes its lists.
-        passIsWaiting = true
-        request(.charts)
-        return updates
     }
 
     /// Takes one pass of the per-process sampler. It waits for the next round, usually the next wakeup's within a
@@ -276,25 +259,34 @@ public final class SystemFeed {
         isFromBeforeErase = false
     }
 
-    /// Asks for a round; refused while the page begins, before the source list is known, as begin asks for the first.
-    func request(_ work: Work) {
-        guard page != nil, !isBeginning else { return }
-        pending.formUnion(work)
-        guard worker == nil else { return }
-        worker = Task { await self.work() }
+    /// Only the work of the page in sight counts towards idle.
+    var worker: Task<Void, Never>? {
+        page.flatMap { workers[$0] }
     }
 
-    /// Does what this page asks, one round at a time. Once cancelled, even if a provider still answers,
-    /// leave the next page's work and its waiters alone.
-    private func work() async {
-        while !Task.isCancelled, !pending.isEmpty {
-            let work = pending
-            pending = []
-            await perform(work, epoch: epoch)
+    /// A task for a page left and revisited can still be returning from a cancelled lookup.
+    private func finished(_ page: SystemRoute) {
+        workers[page] = nil
+        guard self.page == page else { return }
+        if isBeginning {
+            start(page)
+        } else if !pending.isEmpty {
+            request(pending)
+        } else {
+            resumeIfIdle()
         }
-        guard !Task.isCancelled else { return }
-        worker = nil
-        resumeIfIdle()
+    }
+
+    func request(_ work: Work) {
+        guard let page, !isBeginning else { return }
+        pending.formUnion(work)
+        guard worker == nil else { return }
+        workers[page] = Task { [weak self] in
+            while !Task.isCancelled, let round = self?.nextRound(page) {
+                await round()
+            }
+            self?.finished(page)
+        }
     }
 
     private func resumeIfIdle() {
@@ -308,41 +300,59 @@ public final class SystemFeed {
 // MARK: - One round
 
 extension SystemFeed {
-    /// Does one round. What it read is kept only if nothing has ended the round meanwhile (`epoch`): read before the
-    /// hour was erased, it is not to be shown, and the erase has asked for a round of its own.
-    private func perform(_ work: Work, epoch begun: Int) async {
-        // An answer of the store that an earlier round drew already needs no round of its own.
-        guard let page, work != .history || charts.hasAnswer else { return }
+    /// Take the pass with "now". Keep the inputs, never the feed, across a provider call.
+    private func nextRound(_ page: SystemRoute) -> (@MainActor () async -> Void)? {
+        let work = pending
+        pending = []
+        guard !work.isEmpty, work != .history || charts.hasAnswer else { return nil }
         let time = now()
-        // The pass taken with "now": one that comes while this round reads is the next round's.
-        let snapshot = snapshot
+        let begun = epoch
         let takesPass = passIsWaiting
-        passIsWaiting = false
         let range = ChartRange(range)
-        var chartsDue = work.contains(.charts) || charts.areDue(range: range, now: time, history: history)
-        let read: SystemTails
-        if !chartsDue, let updated = await tails.updated(from: provider, now: time) {
-            read = updated
-        } else {
-            // The sampler dropped points it held (the Mac's clock was set back): the hour, and the charts, again.
-            chartsDue = true
-            read = await SystemTails.hour(of: page.lines, from: provider, now: time)
-        }
-        let capabilities = await provider.capabilities()
-        var made = lists
-        if takesPass {
-            made = processes == nil ? nil : await SystemProcessLists.made(from: snapshot, provider: provider)
-        }
-        guard begun == epoch else {
-            // An erase needs the pass again. Another page makes its own lists when it begins.
-            if !Task.isCancelled, takesPass {
-                passIsWaiting = true
+        let due = work.contains(.charts) || charts.areDue(range: range, now: time, history: history)
+        return { [weak self, provider, processes, snapshot, tails, lists, charts, history] in
+            let (read, chartsDue) = await tails.read(page.lines, from: provider, now: time, due: due)
+            guard !Task.isCancelled else { return }
+            let available = await provider.capabilities()
+            guard !Task.isCancelled else { return }
+            var made = lists
+            if takesPass {
+                made = processes == nil ? nil : await SystemProcessLists.made(from: snapshot, provider: provider)
             }
-            return
+            guard !Task.isCancelled, self?.epoch == begun else { return }
+            if self?.snapshot?.time == snapshot?.time {
+                self?.passIsWaiting = false
+            }
+            self?.tails = read
+            self?.lists = made
+            guard let readings = self?.readings(page, at: time, range: range, capabilities: available) else { return }
+            let publishes = await charts.bringUpToDate(
+                readings,
+                tails: read,
+                history: history,
+                isDue: chartsDue,
+                mustPublish: work.mustPublish
+            )
+            guard publishes, self?.epoch == begun else { return }
+            let lines = charts.lines(readings, tails: read)
+            switch page {
+            case .overview:
+                let next = await readings.overview(lines: lines)
+                self?.publish(next, from: readings, epoch: begun)
+            case .cpu:
+                let next = await readings.cpuDetail(lines: lines)
+                self?.publish(next, from: readings, epoch: begun)
+            }
         }
-        tails = read
-        lists = made
-        let readings = SystemReadings(
+    }
+
+    private func readings(
+        _ page: SystemRoute,
+        at time: Date,
+        range: ChartRange,
+        capabilities: [MetricSourceID: SourceCapabilities]
+    ) -> SystemReadings {
+        SystemReadings(
             provider: provider,
             now: time,
             range: range,
@@ -352,46 +362,29 @@ extension SystemFeed {
             lists: lists?.shown(at: time),
             showsPartPower: page.showsPartPower(at: depth)
         )
-        let publishes = await charts.bringUpToDate(
-            readings,
-            tails: tails,
-            history: history,
-            isDue: chartsDue,
-            mustPublish: work.mustPublish
-        )
-        guard publishes, begun == epoch else { return }
-        await publish(page, from: readings, epoch: begun)
     }
 
-    /// Builds the page's model from a round's readings and the charts, and publishes it unless it is equal to the one
-    /// shown, or no longer the one to show.
-    private func publish(_ page: SystemRoute, from readings: SystemReadings, epoch begun: Int) async {
-        let lines = charts.lines(readings, tails: tails)
-        switch page {
-        case .overview:
-            let next = await readings.overview(lines: lines)
-            guard shows(epoch: begun, range: readings.range) else { return }
-            overviewsBuilt += 1
-            shownPass = readings.lists?.time
-            isFromBeforeErase = false
-            guard next != overview else { return }
-            overview = next
-            overviewsPublished += 1
-        case .cpu:
-            let next = await readings.cpuDetail(lines: lines)
-            guard shows(epoch: begun, range: readings.range) else { return }
-            detailsBuilt += 1
-            shownPass = readings.lists?.time
-            isFromBeforeErase = false
-            guard next != cpuDetail else { return }
-            cpuDetail = next
-            detailsPublished += 1
-        }
+    private func publish(_ next: SystemOverview, from readings: SystemReadings, epoch begun: Int) {
+        guard shows(readings, epoch: begun) else { return }
+        overviewsBuilt += 1
+        guard next != overview else { return }
+        overview = next
+        overviewsPublished += 1
     }
 
-    /// Whether a round's model is still the one to show: nothing has ended the round since it began, and the range is
-    /// the same.
-    private func shows(epoch begun: Int, range: ChartRange) -> Bool {
-        begun == epoch && ChartRange(self.range) == range
+    private func publish(_ next: CPUDetail, from readings: SystemReadings, epoch begun: Int) {
+        guard shows(readings, epoch: begun) else { return }
+        detailsBuilt += 1
+        guard next != cpuDetail else { return }
+        cpuDetail = next
+        detailsPublished += 1
+    }
+
+    /// A round must still belong to this page, hour and range before its pass counts as shown.
+    private func shows(_ readings: SystemReadings, epoch begun: Int) -> Bool {
+        guard begun == epoch, ChartRange(range) == readings.range else { return false }
+        shownPass = readings.lists?.time
+        isFromBeforeErase = false
+        return true
     }
 }

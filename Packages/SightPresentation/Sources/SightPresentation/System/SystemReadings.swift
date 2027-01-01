@@ -152,6 +152,7 @@ struct SystemReadings {
         guard sources.contains(MemoryFacts.source) else { return nil }
         let memory = reader(MemoryFacts.source)
         let pressure = await metric(memory, MetricID(MemoryMetric.pressure), .fraction, gaps: gaps(memory))
+        guard !Task.isCancelled else { return nil }
         let installed: Observed<Int64> = switch await provider.facts(MemoryFacts.self) {
         case let .known(facts): .known(facts.physicalMemory)
         case let .unknown(reason): .unknown(reason)
@@ -168,7 +169,7 @@ struct SystemReadings {
     /// rates. Before the volumes are read the space has read nothing yet; with no startup volume among them, it cannot
     /// be read.
     private func disk(read: SystemMetricLine, write: SystemMetricLine) async -> SystemDiskPanel? {
-        guard sources.contains(DiskSpaceMetrics.source) else { return nil }
+        guard !Task.isCancelled, sources.contains(DiskSpaceMetrics.source) else { return nil }
         let space = reader(DiskSpaceMetrics.source)
         let availability = VitalsMapping.availability(of: DiskSpaceMetrics.available, in: space.capabilities)
         let panel = { (free: VitalMetric, total: Observed<Int64>) in
@@ -239,7 +240,7 @@ struct SystemReadings {
             gaps: gaps(network)
         )
         let state = VitalsMapping.connectivity(connected.series, availability: connected.availability, at: now)
-        guard state == .notConnected else { return [] }
+        guard !Task.isCancelled, state == .notConnected else { return [] }
         let hour = await provider.points(
             of: MetricID(NetworkMetrics.connectivity),
             since: now.addingTimeInterval(-SystemTails.hour)
@@ -255,7 +256,8 @@ struct SystemReadings {
 
     /// A source's gaps that started by now.
     func gaps(_ reader: SourceReader) async -> [ObservationGap] {
-        await reader.gaps().filter { $0.from <= now }
+        guard !Task.isCancelled else { return [] }
+        return await reader.gaps().filter { $0.from <= now }
     }
 
     /// A metric read from the provider with no point dated after now: an overview never uses a reading dated after
@@ -266,6 +268,7 @@ struct SystemReadings {
         _ unit: VitalUnit,
         gaps: [ObservationGap]
     ) async -> VitalMetric {
+        guard !Task.isCancelled else { return VitalMetric(unit: unit, availability: .notAnsweredYet, series: .empty) }
         let points = await reader.points(metric).prefix { $0.time <= now }
         return reader.metric(metric.name, unit, points: Array(points), gaps: gaps)
     }

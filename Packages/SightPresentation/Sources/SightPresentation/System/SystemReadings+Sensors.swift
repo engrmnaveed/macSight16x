@@ -41,7 +41,7 @@ extension SystemReadings {
 
     /// Each fan's speed, in the order the Mac numbers them, or why there is none.
     private func fans() async -> SystemFans {
-        guard sources.contains(FanMetric.source) else { return .notReadYet }
+        guard !Task.isCancelled, sources.contains(FanMetric.source) else { return .notReadYet }
         switch VitalsMapping.availability(of: FanMetric.speed, in: capabilities[FanMetric.source]) {
         case .notAnsweredYet: return .notReadYet
         case .unavailable(.notOnThisMac): return .noFans
