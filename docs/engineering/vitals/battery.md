@@ -218,9 +218,9 @@ The registry entry adds about a third to the CPU of the documented read, and no 
 
 **If the power management daemon does not answer.** A call that never returns holds one thread, for both sources together.
 
-- The other source's read waits behind it for at most a second and then fails as one failed read, a `sourceFailed` gap. While the call stays stuck, every later read of either source fails at once, and its call is not made.
+- The other source's read waits behind it for at most a second and then fails as one failed read, a gap under the same sleep rule as the stuck read below. While the call stays stuck, every later read of either source fails at once, and its call is not made.
 - Neither source is reported unavailable for it. A read that did not run shows no missing battery, so it does not count toward the twelve reads of §1, and it is not an attempt that found no power source information.
-- The source whose own read is the stuck one waits for it: the sampler records nothing for that source until the call returns or the sampler stops. When the sampler stops, the read ends at once and the time shows as a gap. The sampler has no deadline for a read yet (architecture §6.3).
+- The sampler gives the source whose own read is stuck fifteen waking seconds, then cancels that read and records a gap (`notRunning` after sleep, otherwise `sourceFailed`). The reader discards the late result. A request for capabilities has the same limit and leaves the last table in place if it runs out of time (architecture §6.2 and §6.3).
 - When the call returns, the next read of each source works.
 
 This is tested with a read held by a gate (`PowerSourcesSharedReaderTests`), not seen on a Mac: the daemon answered every read made here.

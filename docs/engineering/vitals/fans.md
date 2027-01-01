@@ -75,6 +75,7 @@ These read the sources of the `SightVitals` target and nothing else, as [gpu.md]
 | Either, after a request in this run has found fans | The last answer stands and the reads leave gaps, until the fans are back or the run ends. Fans do not leave, so one bad look proves nothing (decision #30 d) |
 
 - **Unavailable for either reason, the source is asked again every minute**, as every unavailable source is. So one wrong answer, "no fans" included, stands for about a minute.
+- **A discarded refresh** clears the fan count needed for the next read. If the published table still says fans are available, the sampler queues a fresh lookup, at most once a minute. Without an available table the usual minute check applies.
 - **A read in which a call is refused** is a failed read. The connection is closed, and the next read opens another.
 - **A read in which no fan gives a speed** is a failed read too, on the same connection.
 - The log says once why there are no fan speeds, with macOS's status number and nothing else.
