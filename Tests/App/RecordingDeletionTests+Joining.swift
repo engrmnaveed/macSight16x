@@ -12,6 +12,77 @@ import Synchronization
 import Testing
 
 extension RecordingDeletionTests {
+    private func startForKeep(early: Bool) async throws -> Run {
+        // The live owner waits for new runs. Also exercise the store's gate if opening reports success early.
+        let afterStart = Mutex(false)
+        let run = try await Run { parts in
+            let open = parts.opening
+            parts.opening = { pipeline, limit in
+                if early, afterStart.withLock({ $0 }) {
+                    return true
+                }
+                return await open(pipeline, limit)
+            }
+        }
+        try await run.start()
+        afterStart.withLock { $0 = true }
+        return run
+    }
+
+    @Test(arguments: [false, true])
+    func `a Keep inquiry joins an admitted erase even before the writer can commit`(early: Bool) async throws {
+        let run = try await startForKeep(early: early)
+        let (rig, owner, record) = (run.rig, run.owner, run.record)
+        try await rig.record(1, by: owner, count: 1)
+        let parts = try await UninstallRunTests.Example().make(owner)
+        let store = try #require(await owner.started.store)
+        let clock = rig.time.clock
+        var release: (@Sendable () -> Void)?
+        defer { release?() }
+        var inquiry: Task<Observed<Bool>, Never>?
+        try await rig.whileWriterIsBusy {
+            let deletion = Task { await record.erase() }
+            try await rig.wait { await owner.deletion != nil }
+            release = await rig.holdNextScrub(in: store.flows)
+            inquiry = Task {
+                let answer = await parts.isEarlierDeletionOwed()
+                #expect(await owner.deletion == nil)
+                return answer
+            }
+            try await rig.wait { clock.isWaiting(until: clock.now + .milliseconds(50)) }
+            let cancelled = Task { await parts.isEarlierDeletionOwed() }
+            cancelled.cancel()
+            #expect(await cancelled.value == .known(true))
+            let other = try OpenCopy(beside: rig.file)
+            defer { withExtendedLifetime(other) {} }
+            #expect(await parts.isAnotherCopyOpen())
+            #expect(try rig.count("SELECT count(*) FROM flow") == 1)
+            #expect(!deletion.isCancelled)
+        }
+        try await rig.wait { !store.flows.givesFarEnds }
+        #expect(await store.flows.isClearingOwed())
+        if early {
+            try await rig.wait { await owner.standing == .recording }
+            clock.pass(.seconds(1))
+            #expect(await inquiry?.value == .known(true))
+        } else {
+            #expect(await owner.standing == .opening)
+            #expect(clock.isWaiting(until: clock.now + .milliseconds(50)))
+        }
+        #expect(try rig.count("SELECT count(*) FROM flow") == 0)
+
+        release?()
+        try await rig.wait { store.flows.givesFarEnds }
+        try await rig.advance { await owner.standing == .recording }
+        clock.pass(.seconds(1))
+        if !early {
+            #expect(await inquiry?.value == .known(false))
+        }
+        #expect(await !store.flows.isClearingOwed())
+        #expect(await parts.isEarlierDeletionOwed() == .known(false))
+        _ = await owner.stop(.quit)
+    }
+
     @Test func `deleting the last answer creates its own cleanup debt before a reader releases the log`() async throws {
         let run = try await Run()
         try await run.start()
