@@ -217,7 +217,9 @@ struct FlowLateSignatureTests {
         #expect(bench.sink.processes[process.key]?.signing.value == process.signing)
         #expect(bench.isFarEndKept(flow) == false)
     }
+}
 
+extension FlowLateSignatureTests {
     /// The first program is always read before exec. The second can be a copy of it or another program, by its
     /// path or by its signature alone. The expected places follow directly from those choices.
     @Test(arguments: UInt64(0) ..< 240)
