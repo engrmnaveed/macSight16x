@@ -462,7 +462,7 @@ After the four steps, on the very app that they looked at:
 
 6. **For a final release only**, write the list that Sight asks about updates. A candidate never goes on it. It shares the final’s display version and Sight has no channel a person could join to try candidates. An installed candidate can still receive the final by its higher build number.
 
-   Keep the finished folder from step 2. Stay at the tagged commit, with the same Xcode and local signing settings. Have the update key available as in [updates.md](updates.md) §3.4. In Terminal replace `TAG` and `COMMIT` with the same tag and full commit, `ALIAS` with the update key’s account name and `FILE` with your own copy of the last published list. Use `--first` only if no list has ever been published.
+   Keep the finished folder from step 2. Stay at the tagged commit, with the same Xcode and local signing settings. Have the update key available as in [updates.md](updates.md) §3.4. In Terminal replace `TAG` and `COMMIT` with the same tag and full commit, `ALIAS` with the update key’s account name and `FILE` with your own copy of the last published list. Use `--first` only if no list has ever been published, except as a last resort below.
 
    ```bash
    DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer Scripts/make-version-list TAG COMMIT --account ALIAS --first
@@ -477,11 +477,15 @@ After the four steps, on the very app that they looked at:
 
 7. Only on success, publish `.build/releases/list-TAG/appcast.xml` unchanged on Pages. The command publishes nothing. Compare the served file byte for byte with the finished one. Stop and investigate any difference. Keep your own copy of the file you published apart from the place that serves it.
 
+**If you finished a list here but never published it**, pass that tag’s `.build/releases/list-TAG/appcast.xml` as `--previous` on the next release, or publish it first. The finished folder rules out `--never-listed` for that tag.
+
 **If you lose your copy**, download the last published list yourself and pass the file unchanged with `--previous`. The command takes no list address, never looks one up and checks the file’s signature and release history before trusting it.
 
 **If the command stops**, make sure the signing tool has stopped. A hard stop can leave the disk image mounted but hidden in Finder. Restarting the Mac closes it. A private `work-list-*` folder under `.build/releases` can hold signed files. Discard that run’s unfinished work after the image is closed. Only the final rename makes a complete folder. Check for it before retrying. An existing finished list stays intact.
 
 **A listed release stays on the list.** An app that has seen a signed list refuses a later one whose newest release is older ([updates.md](updates.md) §4.4). Taking the newest release off would block checks until a newer one appeared. The command authenticates your previous list, preserves its entries byte for byte and adds one higher build.
+
+**Last resort.** Do not delete a release from GitHub. Deleting a final recorded as a release or a gap makes the command refuse the last list whatever flags you pass. So does renaming the product or repository or changing the update key. Move the affected `list-TAG` folders out of `.build/releases` and keep them. With `--previous`, use an older copy that still passes and give `--never-listed TAG` for each public final between that copy and the new release. Otherwise use `--first` and name every earlier final still public that way. This marks even versions that were listed as never listed.
 
 **No list is signed that names a higher build than the one that is published.** Somebody could keep such a list and show it later, and every app that saw it would then refuse the true one. So the list is signed after the release is out, and only for a release whose build number was read out of the app in its own disk image: not out of the tag, `facts.txt` or `project.yml`. A trial (§6.2) never goes on it, since its build number may never come out.
 
