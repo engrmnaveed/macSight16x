@@ -320,21 +320,23 @@ extension UpdateConversationTests {
     }
 
     @Test(arguments: [true, false])
-    func `a late end cleans on rollback and writes nothing after permanent shutdown`(removing: Bool) {
+    func `a late daily check cleans on resume and writes nothing after permanent shutdown`(removing: Bool) throws {
         let memory = MemoryStorage()
         let storage = ClosingSettings(memory)
         let talk = Talk(storage: storage)
         let updater = Self.updater(for: talk)
-        talk.conversation.close()
+        try talk.conversation.updater(updater, mayPerform: .updatesInBackground)
+        talk.conversation.isPaused = true
         if removing {
             storage.close()
         } else {
+            talk.conversation.isPaused = false
             memory.keep(.text("4"), forKey: "SUSkippedVersion")
         }
-        talk.conversation.updater(updater, didFinishUpdateCycleFor: .updates, error: nil)
+        talk.conversation.updater(updater, didFinishUpdateCycleFor: .updatesInBackground, error: nil)
         #expect(memory.own["SUSkippedVersion"] == nil)
         #expect(memory.own.count == (removing ? 0 : 3))
-        #expect(talk.reports.isEmpty)
+        #expect(talk.reports == (removing ? [.began] : [.began, .ended]))
     }
 
     /// The library can go on for a moment with an updater that Sight has let go. Whatever it was about to do comes to
