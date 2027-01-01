@@ -97,9 +97,13 @@ struct LiveReportTests {
         )
         let words = LedgerNotice(.noRoom(needed: needed), formatter: formatter)
         for hold in [nil] + LiveHold.allCases.map(Optional.some) {
-            let report = LiveReport(
+            var report = LiveReport(
                 standing: .recording, hasStore: true, hold: hold, clearing: .noRoom(needed: needed)
             )
+            #expect(report.notice?.title == words.title.text)
+            #expect(report.notice?.detail == words.detail?.text)
+            report.standing = .opening
+            report.deleting = true
             #expect(report.notice?.title == words.title.text)
             #expect(report.notice?.detail == words.detail?.text)
         }

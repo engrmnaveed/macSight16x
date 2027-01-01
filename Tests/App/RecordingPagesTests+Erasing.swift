@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import Foundation
+import SightActorsCore
 import SightActorsSessions
 import SightExplain
 @testable import SightPresentation
@@ -9,6 +10,101 @@ import Synchronization
 import Testing
 
 extension RecordingPagesTests {
+    @Test func `a refused deletion restores the failed clearing at once`() async throws {
+        let rig = try RecordingRig()
+        let previous = try await rig.running()
+        try await rig.record(1, by: previous, count: 1)
+        _ = await previous.stop(.quit)
+        rig.apps.answers.withLock { $0.named = .app(RecordingApps.app()) }
+        // The new browser has a destination to clear. Refuse that update, then the erase of an unknown table.
+        try rig.execute("""
+        CREATE TRIGGER refuse BEFORE UPDATE OF destination ON flow BEGIN SELECT RAISE(ABORT, 'no'); END;
+        """)
+        let run = Run(rig)
+        await run.show()
+        let start = Task { await run.owner.start() }
+        try await rig.advance {
+            await run.owner.tellPages()
+            return run.pages.report.notice == .clearingFailed
+        }
+        try rig.execute("CREATE TABLE extra (a INTEGER)")
+        let deleting = run.pages.privacy.deleting
+        await deleting.refresh()
+        try #require(deleting.canAsk)
+        try await rig.whileWriterIsBusy {
+            deleting.ask()
+            deleting.confirm()
+            try await rig.wait { run.pages.report.deleting || deleting.stage != .deleting }
+            #expect(run.showing(.deleting))
+        }
+        await deleting.task?.value
+        #expect(deleting.failure == .other)
+        rig.time.clock.pass(.milliseconds(1))
+        await run.owner.tellPages()
+        try await rig.wait { run.pages.report.reportedAt == rig.time.wallTime() }
+        #expect(run.pages.report.clearing == .clearingFailed)
+        let restored = run.showing(.clearingFailed)
+        #expect(restored)
+        let stopping = Task { await run.stop() }
+        try await rig.advance { await run.owner.standing == .over }
+        rig.time.clock.pass(.seconds(1))
+        await stopping.value
+        await start.value
+    }
+
+    @Test(arguments: [false, true])
+    func `a deletion follows the first start but not a later retry for missing lists`(retry: Bool) async throws {
+        let rig = try RecordingRig()
+        let first = RecordingWait(), again = RecordingWait(), opening = RecordingWait()
+        defer { [first, again, opening].forEach { $0.release() } }
+        rig.apps.answers.withLock { $0.wait = first }
+        let run = Run(rig) { parts in
+            let open = parts.opening
+            parts.opening = { pipeline, limit in
+                await opening.wait()
+                return await open(pipeline, limit)
+            }
+        }
+        await run.show()
+        let start = Task { await run.owner.start() }
+        try await first.reached()
+        if retry {
+            rig.apps.answers.withLock { $0.wait = again }
+            rig.time.clock.pass(.seconds(31))
+            await start.value
+            try await again.reached()
+            try #require(await run.owner.standing == .noLists)
+        }
+        let deleting = run.pages.privacy.deleting
+        await deleting.refresh()
+        try #require(deleting.canAsk)
+        deleting.ask()
+        deleting.confirm()
+        await deleting.task?.value
+        try #require(deleting.failure == nil)
+        try await rig.wait { run.pages.report.standing == (retry ? .noLists : .starting) }
+        #expect(run.showing(retry ? .lists : .deleting))
+        if retry {
+            rig.time.clock.pass(.seconds(3600))
+            again.release()
+        } else {
+            first.release()
+        }
+        try await rig.wait { run.pages.report.standing == .opening }
+        let notice = run.pages.report.notice
+        #expect(notice == (retry ? .opening : .deleting))
+        opening.release()
+        try await rig.advance { await run.owner.firstMinuteEnded }
+        await start.value
+        let standing = await run.owner.standing
+        #expect(standing == .recording)
+        if standing == .recording {
+            try await rig.wait { run.pages.report.standing == .recording }
+            #expect(run.pages.report.days != nil)
+        }
+        await run.stop()
+    }
+
     @Test func `the first runs after the lists return do not inherit a past deletion`() async throws {
         let rig = try RecordingRig()
         rig.apps.answers.withLock { $0.registry = false }

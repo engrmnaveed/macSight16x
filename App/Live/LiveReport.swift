@@ -32,7 +32,6 @@ struct LiveReport: Sendable {
     var days: LiveDays?
 
     var notice: RecordingNotice? {
-        guard !deleting else { return .deleting }
         switch clearing {
         case let .noRoom(needed):
             let formatter = ActivityContext.live.sentences.formatter
@@ -40,6 +39,7 @@ struct LiveReport: Sendable {
         case .clearingFailed: return .clearingFailed
         default: break
         }
+        guard !deleting else { return .deleting }
         guard hold != .defaultBrowserUnknown else { return .writeFailed }
         switch standing {
         case .notStarted, .starting, .opening: return .opening
