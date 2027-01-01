@@ -92,10 +92,15 @@ struct HeavyHourRun {
     let programs: [ProcessKey: HeavyHour.Program]
     var core: FlowCore
     private var now: Duration
+    private let watched: Set<ConnectionID>
+    private var opened = Set<ConnectionID>()
+    private var ended = Set<ConnectionID>()
+    private var cursor: Int64 = 0
 
     init(_ hour: HeavyHour, _ store: FlowStore, at start: Int) {
         self.hour = hour
         self.store = store
+        watched = start == 0 ? Set(hour.lives.prefix(7).map(\.first.id)) : []
         programs = Dictionary(uniqueKeysWithValues: hour.programs.map { ($0.made.key, $0) })
         now = .seconds(start)
         core = FlowCore(
@@ -180,8 +185,50 @@ struct HeavyHourRun {
             case let .write(batch):
                 try hour.check(batch, afterChange: seconds >= Double(HeavyHour.change))
                 try await store.write(batch)
+                if ended != watched {
+                    try await readChanges(after: batch)
+                }
             }
             core.finish(step, result, at: moment)
+        }
+    }
+
+    /// The seven first seen at 5 end at 35. A possible lost session holds one past the first commit.
+    /// Read at each commit until all seven closes arrive, advancing even across batches that carry none of them.
+    private mutating func readChanges(after batch: FlowBatch) async throws {
+        let page = try await store.changes(after: cursor, limit: hour.lives.count)
+        try #require(!page.isCut && page.unreadable == 0 && page.revision >= cursor)
+        var previous = cursor
+        for row in page.records {
+            try #require(row.revision > previous && row.revision <= page.revision)
+            previous = row.revision
+        }
+        for change in batch.changes {
+            let id: ConnectionID
+            let closing: Bool
+            switch change {
+            case let .opened(opening): (id, closing) = (opening.facts.connection, false)
+            case let .updated(facts) where facts.end != nil: (id, closing) = (facts.connection, true)
+            default: continue
+            }
+            guard watched.contains(id) else { continue }
+            let row = try #require(
+                page.records.first { $0.facts.connection == id },
+                "connection \(id), commit at \(seconds), cursor \(cursor) to \(page.revision)"
+            )
+            if closing {
+                try #require(opened.contains(id) && !ended.contains(id))
+                try #require(row.facts.end?.time == Made.time(35))
+                ended.insert(id)
+            } else {
+                try #require(!opened.contains(id) && row.facts.end == nil)
+                opened.insert(id)
+            }
+        }
+        cursor = page.revision
+        if ended == watched {
+            let again = try await store.changes(after: cursor, limit: hour.lives.count)
+            try #require(again.records.isEmpty && again.unreadable == 0 && again.revision == cursor)
         }
     }
 
@@ -189,6 +236,7 @@ struct HeavyHourRun {
         core.quit(at: moment)
         try await write()
         let counts = core.counts
+        #expect(opened == watched && ended == watched)
         #expect(counts.recordsRefused == 0 && counts.changesRefused == 0 && counts.writesFailed == 0)
         #expect(counts.farEndsChanged == 0 && store.farEndsLeftOut == 0)
         #expect(counts.farEndsNotKept.lost == counts.farEndsNotKept.sessionMayBeLost)
