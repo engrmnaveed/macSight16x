@@ -8,16 +8,16 @@ import Testing
 /// changes or erases what was read (docs/engineering/architecture.md §6.4): erasing has one door,
 /// `VitalsWiring.erase(_:)` in `SightPresentation`.
 struct VitalsProviderTests {
-    /// Every name the protocol's file gives its readers, in order: the protocol's own, then the extension's one. The
+    /// Every name the protocol's file gives its readers, in order, including the extension's defaults. The
     /// compiler says nothing when a requirement with a default is added. So a name is added here only for something
     /// that reads, and once `ReadingsOnly` in `SightPresentation` passes it on; else the app would get the default's
     /// answer, and not the sampler's.
     @Test func `a provider gives its readers these and nothing else`() throws {
         let code = try DeviceRegistryTests.code(of: DeviceRegistryTests.sources.appending(path: "VitalsProvider.swift"))
         #expect(DeviceRegistryTests.names(/\b(?:func|var|subscript|init)\s*(\w*)/, in: code) == [
-            "capabilities", "latestSample", "metrics", "latest", "points", "points", "gaps", "facts", "updates",
-            "setAttention",
-            "capabilities",
+            "capabilities", "latestSample", "metrics", "latest", "points", "points", "gaps", "chartPoints", "chartGaps",
+            "facts", "updates", "setAttention",
+            "chartPoints", "chartGaps", "capabilities",
         ])
     }
 
