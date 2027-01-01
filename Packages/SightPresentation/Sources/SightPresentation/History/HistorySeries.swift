@@ -91,28 +91,31 @@ public struct HistorySeries: Sendable, Hashable {
             last.time == current?.time && (read == nil || Self.value(of: last, unit: unit) == read)
         } ?? false
         series = VitalSeries(readInterval: holds ? tail.series.readInterval : nil, points: points, gaps: gaps)
-        note = Self.note(steps.filter { !$0.isBefore(window) }, range: range, now: now, stored: stored, tail: tail)
+        // At the hour the sampler can replace the very bucket that shows the record reaches the left edge.
+        let knownAtStart = isRaw && grid?.knows(resolution.bucketStart(containing: window.start)) == true
+        note = Self.note(steps, in: window, stored: stored, knownAtStart: knownAtStart, tail: tail)
     }
 
     /// What a chart says, from its steps inside the window.
     private static func note(
-        _ steps: [HistoryStep],
-        range: ChartRange,
-        now: Date,
+        _ history: [HistoryStep],
+        in window: DateInterval,
         stored: StoredHistory,
+        knownAtStart: Bool,
         tail: HistoryTail
     ) -> ChartNote {
-        let window = range.window(endingAt: now)
+        let now = window.end
+        let steps = history.filter { !$0.isBefore(window) }
         let begins = steps.first(where: \.isRecorded)?.recordStart
         let (breaks, goesOn) = HistoryStep.breaks(in: steps, window: window)
         var missing: MissingHistory?
         if !tail.reaches(window.start, at: now), let reason = Self.missingReason(stored) {
-            let holdsHour = range != .lastHour && tail.reaches(now.addingTimeInterval(-3600), at: now)
+            let holdsHour = tail.reaches(now.addingTimeInterval(-3600), at: now)
             let shown: MissingHistory.Shown = holdsHour ? .lastHour : begins.map { .since($0) } ?? .nothing
             missing = MissingHistory(reason: reason, shown: shown)
         }
         // While the store has not answered, nobody knows whether the record begins before the sampler's readings.
-        let isKnown = stored != .notAnswered
+        let isKnown = stored != .notAnswered && !knownAtStart
         let beginsInside = begins.flatMap { $0 > window.start.addingTimeInterval(tail.startTolerance) ? $0 : nil }
         return ChartNote(
             recordedSince: isKnown ? beginsInside : nil,
