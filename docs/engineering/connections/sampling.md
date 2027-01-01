@@ -210,6 +210,8 @@ Seen on the development Mac (architecture §16.9 says how): both start-time call
 
 **Measured on 1 January 2027 on the quiet development Mac.** With 982 to 983 processes, no window open and recording on, the live app used **1.24% of one core** with the meter updating every second (NFR-1 asks for under 1%) and **0.96%** every five seconds (under 0.5%). Peak footprint was **38.7 MB** against NFR-2's 150 MB. This was an unsigned Release build of `ec7f34ec2` with `ENABLE_HARDENED_RUNTIME=NO`. [Views §6.3](../views.md#63-menu-bar-meter-m1-10) shows how the timings account for startup.
 
+Sight does not yet meet NFR-1, and 1.0 will not be released until it does or the owner decides otherwise based on new measurements.
+
 Two separate measurements used SightSampling at `4e6be5cf8`, built for Release with testing enabled.
 
 - **Whole process scans** (`SIGHT_MEASURE=scan-cost`). Of 983 processes listed, 975 were identified and 694 belonged to the person. Sight read all 694 working folders. Back to back, a scan took 8.16 ms of CPU with the folders and 5.44 ms without. At real intervals it took 19.7 ms. A whole scan every five seconds used **0.426% of a core** and one every second **2.016%**. The latter test ran a whole scan each time. In the app the looks between whole scans use the cheaper comparison.

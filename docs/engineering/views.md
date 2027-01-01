@@ -320,6 +320,8 @@ Words proposed for the copy guide (`StatusItemKey`; "1 bot" and "3 bots" are Gla
 
 **Cost against NFR-1.** On 1 January 2027 the live app recording with no window open **exceeded both CPU limits** on the development Mac. With 982 to 983 processes, Sight used **1.24% of one core** with the meter updating every second (under 1% required) and **0.96%** every five seconds (under 0.5% required). Peak memory footprint was **38.7 MB** against NFR-2's 150 MB. Maximum resident size ranged from 120 to 131 MB.
 
+Sight does not yet meet NFR-1, and 1.0 will not be released until it does or the owner decides otherwise based on new measurements.
+
 The Mac was on AC power, with load between 1.3 and 3.4 at the start and end of each run. The app was an unsigned Release build from a clean checkout of `ec7f34ec2`. The hardened runtime refused to load the ad hoc signed Sparkle framework because the team IDs differed. The measured build used `ENABLE_HARDENED_RUNTIME=NO`. Each row is one run, including startup.
 
 | Meter interval | Elapsed | User CPU | System CPU | Total CPU | Peak footprint in bytes |
