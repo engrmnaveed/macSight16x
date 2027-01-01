@@ -81,7 +81,8 @@ final class SystemChartKeeper {
         tails: SystemTails,
         history: VitalsHistoryHandle,
         isDue: Bool,
-        mustPublish: Bool
+        mustPublish: Bool,
+        onlyHistory: Bool = false
     ) async -> Bool {
         let (state, generation) = history.current
         let question = SystemHistoryReader.Question(range: readings.range, generation: generation)
@@ -90,6 +91,10 @@ final class SystemChartKeeper {
             return answer.question == question && age < Self.oldestAnswer ? answer.stored : nil
         }
         answer = nil
+        if onlyHistory, answered == nil {
+            charts.leaveDue()
+            return false
+        }
         // A chart that the readings since cannot be added to as a working-out would draw them: all again.
         let isDue = isDue || !charts.stitch(readings, tails: tails)
         guard isDue || answered != nil || !charts.fit(readings) else {

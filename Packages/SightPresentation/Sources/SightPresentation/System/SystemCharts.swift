@@ -41,6 +41,11 @@ struct SystemCharts: Sendable {
         asked = (question, time)
     }
 
+    /// A discarded reply leaves the next external event to ask again.
+    mutating func leaveDue() {
+        asked = nil
+    }
+
     /// Whether there are charts that can be drawn on at a time: worked out, for its range, and not after it.
     func fit(_ readings: SystemReadings) -> Bool {
         !charts.isEmpty && charts.values.allSatisfy { chart in

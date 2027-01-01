@@ -332,7 +332,8 @@ extension SystemFeed {
                 tails: read,
                 history: history,
                 isDue: chartsDue,
-                mustPublish: work.mustPublish
+                mustPublish: work.mustPublish,
+                onlyHistory: work == .history
             )
             guard publishes, self?.epoch == begun else { return }
             let lines = charts.lines(readings, tails: read)

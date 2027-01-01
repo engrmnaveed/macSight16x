@@ -178,21 +178,19 @@ struct SystemFeedDeadlineTests {
     }
 
     /// The read returns half an hour after it was asked: what the store recorded since is not in it, and would be drawn
-    /// as a time when nothing was read. It is not drawn, and the next minute's read is.
-    @Test func `an answer half an hour late is not drawn, and the store is asked again`() async {
+    /// as a time when nothing was read. Discard it and ask again on the next wakeup.
+    @Test func `an answer half an hour late is not drawn, and the store is asked again`() async throws {
         let (world, store) = await Self.overdue()
         await world.record(from: 1, through: 1799)
         await world.wakeup(at: 1800)
         #expect(Store.usage(world)?.note.missingHistory == Self.notRead)
-        let built = world.feed.overviewsBuilt
+        let held = try #require(world.feed.charts.reader.tasks.first)
         await store.release()
-        while world.feed.overviewsBuilt == built, !Task.isCancelled {
-            await Task.yield()
-        }
+        await held.value
         await world.feed.settle()
         #expect(Store.usage(world)?.note.missingHistory == Self.notRead)
         #expect(world.feed.storeReads == 1)
-        await world.wakeup(at: 1860)
+        await world.wakeup(at: 1801)
         #expect(world.feed.storeReads == 2)
         #expect(Store.usage(world)?.note.missingHistory == nil)
         #expect(Store.usage(world)?.history.points.first?.reading == .known(0.4))
@@ -211,6 +209,19 @@ struct SystemFeedDeadlineTests {
         await store.release()
         await world.feed.settle()
         #expect(Store.usage(world)?.note.missingHistory == nil)
+        #expect(Store.usage(world)?.history.points.first?.reading == .known(0.4))
+    }
+
+    @Test func `a discarded answer cannot ask for another read on its own`() async throws {
+        let (world, store) = await Self.overdue(.cpu)
+        let held = try #require(world.feed.charts.reader.tasks.first)
+        world.clock.set(World.start.addingTimeInterval(1801))
+        await store.release()
+        await held.value
+        await world.feed.settle()
+        #expect(world.feed.storeReads == 1)
+        await world.wakeup(at: 1802)
+        #expect(world.feed.storeReads == 2)
         #expect(Store.usage(world)?.history.points.first?.reading == .known(0.4))
     }
 
