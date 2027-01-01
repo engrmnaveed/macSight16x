@@ -53,20 +53,47 @@ struct SessionEngineStartTests {
         #expect(session.firstSeenIsStart == row.isStart, "\(row.name)")
     }
 
-    @Test func `admission after a wait over the open record limit is neither a start nor activity`() throws {
+    enum Admission: CaseIterable {
+        case root, member, change, exit
+    }
+
+    @Test(arguments: Admission.allCases, [true, false])
+    func `admission after a wait counts only what happened at that moment`(row: Admission, exact: Bool) throws {
         var world = EngineWorld()
-        let key = world.start(700, .agent)
+        world.isExact = exact
+        var engine = Engine.fixture(startsAreExact: exact)
+        let parent = row == .member ? world.start(700, .agent) : nil
+        var applied = 0
+        engine.run(world, from: &applied)
+        let program: EngineProgram = switch row {
+        case .root, .exit: .agent
+        case .member: .curl
+        case .change: .shell
+        }
+        let key = world.start(701, program, parent: parent)
         var record = try #require(world.records[key])
         world.tick()
         record.lastSeen = world.time
-        var engine = Engine.fixture()
-        engine.apply(.appeared(record))
-        engine.settle()
+        world.records[key] = record
+        world.events[applied] = .appeared(record)
+        switch row {
+        case .root, .member: break
+        case .change: world.exec(key, .agent)
+        case .exit: world.exit(key)
+        }
+        engine.run(world, from: &applied)
 
-        let session = try #require(engine.session(key))
-        #expect(session.firstSeen == world.time)
-        #expect(!session.firstSeenIsStart)
-        #expect(session.activity.latest(.process) == .known(nil))
+        let session = try #require(engine.session(parent ?? key))
+        #expect(engine.answer(for: key)?.attribution.session == session.root)
+        #expect(session.firstSeen == (row == .member ? EngineWorld.base : world.time))
+        #expect(session.firstSeenIsStart == (exact && (row == .member || row == .change)))
+        #expect(session.end?.foundGone == (row == .exit ? world.time : nil))
+        let activity: Date? = switch row {
+        case .root: nil
+        case .member: EngineWorld.base
+        case .change, .exit: world.time
+        }
+        #expect(session.activity.latest(.process) == .known(activity))
     }
 
     @Test func `a signature read at the moment the agent started leaves its start exact`() throws {
