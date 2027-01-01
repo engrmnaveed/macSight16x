@@ -5218,7 +5218,7 @@ Seven pages: what Sight shows, reading the meter, what Sight can't see, what a p
 
 ### 21.1 Each sentence is true of the copy that shows it
 
-`HelpPages` (`SightExplain`) is made from `HelpFacts`: which parts of Sight this copy has, and the figures that the pages name. No fact has a default, so whoever makes the pages says each. The app does in one place, `HelpFacts.ofTheApp` (`App/`), and says the same in demo mode: the help is about the copy on this Mac, never about the sample day. Today that is a copy that looks at no connections and can't uninstall itself, so whoever brings either says so there.
+`HelpPages` (`SightExplain`) uses `HelpFacts` to describe what this copy of Sight can do and supply the figures in Help. Every fact is required. `HelpFacts.ofTheApp` (`App/`) supplies the same facts in live and demo mode because Help describes the installed copy. This build looks at connections and running programs in live mode. It can't uninstall itself yet.
 
 | Fact | What it is | What waits for it |
 |---|---|---|

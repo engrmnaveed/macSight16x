@@ -63,9 +63,7 @@ final class GlanceController {
     /// picture in its header, claims what it shows on the attention board while open (the fourth tile's source on the
     /// strip; a dropdown's source and the process list), and keeps the per-process sampler running while open.
     ///
-    /// `agents` makes what feeds the agents under the strip, and the header's sentence, in demo mode. Live mode has
-    /// nothing that reads connections yet and gives `nil`: Glance then says that they aren't visible, and reads
-    /// nothing for it.
+    /// The header and the rows under the strip use `agents` in demo mode and `live` in live mode.
     convenience init(
         wiring: VitalsWiring,
         presenter: MeterPresenter<some MeterDisplay>,

@@ -7,8 +7,7 @@ import SightExplain
 import SightUI
 import SightVitals
 
-/// Feeds the Now section of the main window (B1; docs/engineering/views.md §16.5): in demo mode from the sample day,
-/// and in live mode, where nothing reads connections yet, with "Connections aren't visible yet." over the vitals.
+/// Feeds Now from today's record in live mode and the sample day in demo mode (B1, docs/engineering/views.md §16.5).
 ///
 /// While visible, read vitals every second and let ActorsReads decide when to read the day.
 /// While hidden, keep the page for a minute. Closing the window drops it.

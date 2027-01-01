@@ -8,8 +8,7 @@ import SightUI
 import SightVitals
 
 /// Feeds what stands under Glance's strip, the agents and what else is online, and what its header says of them
-/// (docs/engineering/views.md §16.3): in demo mode from the sample day, and in live mode, where nothing reads
-/// connections yet, with "Connections aren't visible yet." alone.
+/// (docs/engineering/views.md §16.3). It reads today's record in live mode and the sample day in demo mode.
 ///
 /// **When it reads** and how long a read counts are the rules that the Now page has too (`ActorsReads`). `GlanceFeed`
 /// tells it at each build of the strip that the strip shows (`show(_:)`), with the network path as its header has it.
