@@ -74,6 +74,7 @@ struct LiveWiringSourceTests {
             "Live/RealParts.swift: return try await SightDatabase.open(at: url, onCloseFailure: "
                 + "{ failed.withLock { $0 = true } })",
             "Live/RealParts.swift: return try Place(url: url, copy: OpenCopy(beside: url))",
+            "Uninstall/UninstallRun.swift: let place = await owner.started.place",
         ])
     }
 
