@@ -131,22 +131,24 @@ struct AgentSessionPageMakerTests {
             == ["Sight hasn't seen any connections."])
     }
 
-    /// Sight treats the session's own program as a browser, or could not tell in time: the card says whose doing it is
-    /// that no place is named, and the page counts the connections.
-    @Test func `where no place is kept the card says why in place of the rows`() throws {
+    /// The card says why Sight treats the agent's program as a browser, and the page counts the connections.
+    @Test(arguments: UnkeptPlaces.BrowserGround.allCases)
+    func `the card says why no place is kept`(ground: UnkeptPlaces.BrowserGround) throws {
         let reading = try Day.reading()
         let inputs = try reading.inputs.map { input -> BurstGrouper.Input in
             guard case let .connection(record) = input, record.subject.session == reading.session.subject.session
             else { return input }
             return try .connection(record.going(to: .notKept))
         }
-        let kept = reading.with(inputs: inputs, unkeptPlaces: .treatedAsBrowser(.listedSignature))
+        let kept = reading.with(inputs: inputs, unkeptPlaces: .treatedAsBrowser(ground))
         let page = try Day.page(kept)
         let ledger = try #require(page.ledger)
+        let detail = try #require(Sentence.whyTreatedAsBrowser(kept.unkeptPlaces))
         #expect(ledger.rows.isEmpty && ledger.fold == nil)
         #expect(ledger.notes.map(\.spoken) == [
             "Sight treats Claude Code as a browser, so it doesn't keep what this session was connected to. Its times "
                 + "are kept, and its amounts where Sight could see them.",
+            detail.text,
         ])
         #expect(ledger.notes.first?.nameCount == 1)
         #expect(ledger.caption?.hasSuffix(" connections") == true)
@@ -173,6 +175,7 @@ struct AgentSessionPageMakerTests {
             "Read your AWS credentials file",
             "Talked to: \(count) connections",
             why,
+            "Its signature is on Sight's list of browsers.",
         ])
         // Some of them gone already, it is the same page: none of the row that says Sight couldn't keep them.
         var isKept = false
@@ -196,9 +199,11 @@ struct AgentSessionPageMakerTests {
             context: ActivityDemoTests.context
         )?.page().timeline == nil)
     }
+}
 
-    // MARK: Read less far, and not read again
+// MARK: Read less far, and not read again
 
+extension AgentSessionPageMakerTests {
     /// The connections were read through 09:59 and the processes through 10:02.
     @Test func `connections read less far than now are at least, with the line that says why`() throws {
         let reading = try Day.reading()

@@ -3158,7 +3158,7 @@ What B7 says of an agent's session and of a bot's, in `SightExplain`: the senten
 | The session's sentence | `Sentence.sessionSummary` | "In this session Example Browser had 8 connections, sent 3.4 MB, received 61 MB, and ran 212 commands." |
 
 - **"Treats … as a browser", never "is a browser".** A person can add any app to the list, so all that Sight knows is what Sight does. That an app says it opens web links puts it on no list (`../decisions.md` #175), so there is no reason with those words.
-- **The reason names the first that holds:** the signature, then the default browser, then the person's list. An earlier default browser stays on that list though nobody added it (#185), so the last reason does not say "you added it". Only an agent that the person named can have the last two.
+- **The reason names the first that holds:** the signature on Sight's own list, then the default browser, then the person's list. An earlier default browser stays on that list though nobody added it (#185), so the last reason does not say "you added it". For an agent the registry named, all three go by the root program's own signature.
 - **Nothing says that recent connections are shown elsewhere.** The pipeline has where a browser's connection goes for ten minutes after it ends (`recentFarEnd(of:)`, store.md §15.9), and no page of 1.0 asks for it. The sentence comes with the page that shows them.
 - **What a session was connected to, never where it connected** (the lead's ruling, 24 December 2026): Sight does not see who opened a connection.
 - **They stand in place of the row above**, which says that Sight *couldn't* keep the places. Here it could, and does not.

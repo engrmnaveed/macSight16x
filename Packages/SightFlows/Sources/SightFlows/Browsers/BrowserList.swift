@@ -61,11 +61,11 @@ public struct BrowserList: Sendable, Hashable {
     let signatures: Set<BrowserSignature>
 
     /// By what the default browser's own program is known wherever it is, and the same of the other apps that are on
-    /// the list by the person's hand. They are kept from Sight's own: an agent of the registry is a browser by those
-    /// alone (`standing(of:)`).
+    /// the list by the person's hand. They stand apart from Sight's own so that a session's page can say which list
+    /// names its program (`standing(of:)`).
     let personsSignatures: PersonsSignatures
 
-    /// The signatures of the person's own browsers.
+    /// The signatures of the person's own browsers, compared with every session's root program.
     struct PersonsSignatures: Sendable, Hashable {
         var ofDefault: Set<BrowserSignature> = []
         var ofAdded: Set<BrowserSignature> = []

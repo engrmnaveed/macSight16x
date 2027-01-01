@@ -21,10 +21,10 @@ struct ListedLife {
     }
 
     /// The signature that comes to be listed, and the app. Both are invented.
-    private static let signature = ProgramSignature(
+    static let signature = ProgramSignature(
         storedTeam: "EXAMPLETM2", storedIdentifier: "com.example.web-agent"
     )!
-    private static let app = "/Applications/Example Web.app"
+    static let app = "/Applications/Example Web.app"
 
     /// The list before, which holds neither agent, and as it comes to be.
     static let list = Made.unrelated
@@ -62,7 +62,7 @@ struct ListedLife {
     }
 
     /// A registry with that one agent.
-    private static func registry() throws -> AgentMatcher {
+    static func registry() throws -> AgentMatcher {
         let bytes = Array("""
         {"schema":1,"kind":"agents","sequence":1,"updated":"2026-12-10","agents":[{"key":"example-web-agent",\
         "name":"Example Web Agent","vendor":"Example Vendor","kind":"agent","surface":"cli","sessionRoot":true,\
