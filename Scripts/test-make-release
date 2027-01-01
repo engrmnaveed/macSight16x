@@ -175,16 +175,14 @@ if plan["signal"] and plan["signal"][0] == number:
     else:
         # Open both pipes before interrupting the script. Only a survivor can answer after the script exits.
         signal.alarm({limit})
+        if plan.get("ignore_term"):
+            signal.signal(signal.SIGTERM, signal.SIG_IGN)
         if plan.get("watch"):
             answer = os.open(os.path.join(OWN, "answer"), os.O_WRONLY)
             question = os.open(os.path.join(OWN, "question"), os.O_RDONLY)
             os.write(answer, b"!")
         os.kill(os.getppid(), which)
-        # Wake a script entering its wait for output just as the signal arrives. It may already have exited.
-        try:
-            os.write(1, b".")
-        except BrokenPipeError:
-            pass
+        # Stay silent. The script must notice the signal even if the tool never writes again.
         # An intentionally broken script can leave Ctrl-C ignored, even for a run that signs.
         if which == signal.SIGINT and signal.getsignal(which) == signal.SIG_IGN:
             sys.exit(1)
@@ -291,7 +289,15 @@ if name == "xcodegen":
 if name == "sw_vers":
     if plan["macos"] is None:
         os.execv("/usr/bin/sw_vers", ["sw_vers"])
-    print(plan["macos"])
+    print(plan["macos"], flush=True)
+    if plan.get("slow_output"):
+        # Each part overfills a pipe. Split a euro sign at the first pause and an invalid sequence at the second.
+        for start, end in ((b"", b"\\xe2"), (b"\\x82\\xac", b"\\xf0\\x9f"), (b"\\xff", b"")):
+            for pipe, byte in ((sys.stdout.buffer, b"x"), (sys.stderr.buffer, b"y")):
+                pipe.write(start + byte * (1 << 18) + end)
+                pipe.flush()
+            if end:
+                time.sleep(1.1)
 if name == "xcodebuild" and args == ["-version"]:
     print(plan["xcode"])
 elif name == "xcodebuild":
@@ -753,13 +759,17 @@ class Sandbox:
         if not plan.get("signal") or plan.get("goes_on"):
             yield
             return
-        question, answer = (os.path.join(self.stand_ins, name) for name in ("question", "answer"))
-        os.mkfifo(question)
-        os.mkfifo(answer)
         self.went_on = False
-        # Keep a reader on the question too, so that asking after the tool has died cannot break the pipe.
-        with os.fdopen(os.open(question, os.O_RDWR | os.O_NONBLOCK), "wb", buffering=0) as ask, \
-                os.fdopen(os.open(answer, os.O_RDONLY | os.O_NONBLOCK), "rb", buffering=0) as reply:
+        with contextlib.ExitStack() as pipes:
+            def pipe(name, flags, mode):
+                path = os.path.join(self.stand_ins, name)
+                os.mkfifo(path)
+                pipes.callback(os.unlink, path)
+                return pipes.enter_context(os.fdopen(os.open(path, flags | os.O_NONBLOCK), mode, buffering=0))
+
+            # Keep a reader on the question too, so that asking after the tool has died cannot break the pipe.
+            ask = pipe("question", os.O_RDWR, "wb")
+            reply = pipe("answer", os.O_RDONLY, "rb")
             yield
             if reply.read(1) != b"!":
                 raise ValueError("the tool did not reach the interruption")
@@ -1433,7 +1443,22 @@ def script_cases():
 
 
 def good_cases():
+    macos = "ProductVersion: 26.4.1\nBuildVersion: 25E253"
+
+    def both_pipes(sandbox, _):
+        def expected(letter):
+            part = letter * (1 << 18)
+            return part + "€" + part + "\ufffd\ufffd" + part
+
+        log = read(os.path.join(sandbox.folders("work")[0], "log.txt"))
+        text = log.partition("/sw_vers\n")[2].partition("[exit ")[0]
+        if text != macos + "\n" + expected("x") + TOOLS_WORDS + "\n" + expected("y"):
+            return ["the log did not keep both pipes whole and in order"]
+        return []
+
     return [
+        Case("a tool that fills both pipes across several waits", UNSIGNED, 0, look=both_pipes,
+             plan={"slow_output": True, "macos": macos}),
         Case("a tag and its commit", UNSIGNED, 0,
              ["The tag is at the commit you gave: yes",
               "The version is above every other that counts, and the build number above that of every other tag: yes",
@@ -2022,6 +2047,8 @@ def interrupt_cases():
                           "interrupted. Nothing was finished", plan={"signal": [number, caught]}, look=ended))
     cases += [Case("killed at call {}, {}".format(number + 1, calls[number]), UNSIGNED, -signal.SIGKILL,
                    plan={"signal": [number, signal.SIGKILL]}) for number in (0, len(calls) - 2, len(calls) - 1)]
+    cases.append(Case("an interrupted tool that ignores SIGTERM", UNSIGNED, 1,
+                      "interrupted. Nothing was finished", plan={"signal": [0, signal.SIGINT], "ignore_term": True}, look=ended))
 
     # A run that signs. Ctrl-C at the calls that matter; every signal that can end the script while it waits for Apple, which is
     # most of the time; and the ones that a person or a closed window sends as the disk image is being closed, which must wait
