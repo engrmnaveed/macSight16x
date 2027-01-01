@@ -43,9 +43,8 @@ enum FlowBrowserActors {
     /// beside the path hides none.
     static func listed(by browsers: BrowserList, in connection: Database) throws -> [Listed] {
         try FlowRow.read(connection.cachedStatement(sql: StoreSQL.scrubActors), [:]) { row in
-            guard let key = try row.actorPlace(), browsers.holds(key) else { return nil }
-            let kind: ActorKey.Kind? = try row.codedIfKnown("actor_key_kind")
-            return try Listed(id: row.value("id"), key: key, isKindKnown: kind != nil)
+            guard let place = try row.actorPlace(), browsers.holds(place.key) else { return nil }
+            return try Listed(id: row.value("id"), key: place.key, isKindKnown: place.isKindKnown)
         }
     }
 

@@ -91,17 +91,11 @@ struct StoredProgram {
 
     init(_ row: FlowRow) throws {
         path = try row.optional("path")
-        guard try row.hasProgramMarks("") else {
-            // Keep the bytes to find the process, but let none of its program vouch for it.
-            found = FlowProgram(path: .unknown(.notReported), signing: .unknown(.notReported))
-            unread = found
-            isVouchedFor = false
-            return
-        }
         // A mark that is neither 0 nor 1 says that the path may have been cut.
-        let mark: Int64 = try row.value("path_truncated")
+        let mark: Int64? = try row.optional("path_truncated")
         let signing: SigningIdentity?
         do {
+            guard try row.hasProgramMarks("") else { throw FlowRowRefusal.malformed }
             signing = try row.signingIdentity()
             isVouchedFor = signing != nil
         } catch is FlowValueRefusal {
@@ -141,17 +135,18 @@ private extension FlowRow {
     func damagedSigning() throws -> SigningIdentity? {
         guard let identifier: String = try optional("signing_id") else { return nil }
         let team: String? = try optional("team_id")
+        let check: Int64? = try optional("validity")
         return try SigningIdentity(
             signingIdentifier: text(identifier, isCut: "signing_id_truncated"),
             teamIdentifier: team.map { try text($0, isCut: "team_id_truncated") },
-            isPlatformBinary: value("platform") != Int64(0),
-            isAdHoc: value("ad_hoc") == Int64(1),
-            validity: codedIfKnown("validity") ?? .notChecked
+            isPlatformBinary: optional("platform") != Int64(0),
+            isAdHoc: optional("ad_hoc") == Int64(1),
+            validity: check.flatMap { try? SignatureValidity(code: $0) } ?? .notChecked
         )
     }
 
     private func text(_ text: String, isCut mark: String) throws -> ObservedString {
-        try ObservedString.stored(text, truncated: value(mark) == Int64(1)) ?? ObservedString(text)
+        try ObservedString.stored(text, truncated: optional(mark) == Int64(1)) ?? ObservedString(text)
     }
 }
 
