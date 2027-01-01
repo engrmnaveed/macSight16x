@@ -49,10 +49,17 @@ struct UninstallShutdownTests {
         let stayed = UninstallNotice(.finished(
             app: .couldNotMove, record: .deletedButNotFolder, leftovers: Set(UninstallLeftover.allCases)
         ))
+        let display = CGRect(x: 0, y: 0, width: 800, height: 250)
+        let measured = parts.visibleFrame
+        parts.visibleFrame = { window in
+            #expect(measured(window) == (window.screen ?? .main)?.visibleFrame)
+            return display
+        }
         parts.prepareLastWindow(moved: moved, notMoved: stayed)
         let windows = try #require(parts.windows)
         for (window, notice) in [(windows.moved, moved), (windows.notMoved, stayed)] {
             #expect(!window.isVisible)
+            #expect(window.frame.height <= display.height)
             #expect(!window.isRestorable)
             #expect(window.frameAutosaveName.isEmpty)
             #expect(window.title == notice.title)
