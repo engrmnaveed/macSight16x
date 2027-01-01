@@ -25,6 +25,7 @@ public final class SparkleUpdater: UpdaterService {
 
     private var updater: SPUUpdater?
     private(set) var conversation: UpdateConversation?
+    private var unsigned = UnsignedLists()
     private var isStarted = false
 
     /// Whether a check was asked for that the library can't take yet.
@@ -81,14 +82,23 @@ public final class SparkleUpdater: UpdaterService {
 
     // MARK: - Starting and stopping
 
-    /// Starts the updater.
+    /// If the daily answer is still coming in, the same updater will report it. Otherwise a fresh start lets
+    /// Sparkle check whether another day has passed.
     public func start() {
+        if let conversation, conversation.isPaused {
+            if conversation.check == .updatesInBackground {
+                conversation.isPaused = false
+                report(.began)
+                return
+            }
+            disconnect()
+        }
         guard updater == nil else { return }
         UpdateRequest.keepNothing(from: address)
-        connect(unsigned: UnsignedLists())
+        connect()
     }
 
-    private func connect(unsigned: UnsignedLists) {
+    private func connect() {
         UpdatePreferences.clean(storage)
         let conversation = UpdateConversation(
             address: address, storage: storage,
@@ -124,10 +134,8 @@ public final class SparkleUpdater: UpdaterService {
         if word == .ended, let conversation, conversation.expired {
             // The library has finished cancelling. Its callbacks carry no check identifier, so give the next
             // check a different delegate and driver. A late word can reach only the closed conversation.
-            conversation.close()
-            readiness = nil
-            isStarted = false
-            connect(unsigned: conversation.unsigned)
+            disconnect()
+            connect()
             guard isStarted else { return } // A failed start already reported the end.
         }
         report(word)
@@ -143,9 +151,20 @@ public final class SparkleUpdater: UpdaterService {
         }
     }
 
-    /// Lets the updater go when Sight quits or is about to be removed. Sight hears nothing more and starts nothing
-    /// through it. The library can go on receiving an answer until the transfer ends or Sight quits.
+    /// Stop reporting and refuse new checks. Only Sparkle's daily check has no cancellation. Keep its updater
+    /// so that a failed uninstall cannot start a second transfer alongside it.
     public func stop() {
+        if let conversation, conversation.check == .updatesInBackground {
+            conversation.isPaused = true
+            return
+        }
+        disconnect()
+    }
+
+    private func disconnect() {
+        if let conversation {
+            unsigned = conversation.unsigned
+        }
         conversation?.close()
         readiness = nil
         isAsking = false
@@ -167,12 +186,13 @@ public final class SparkleUpdater: UpdaterService {
     /// Asks the list of versions. While the library looks after itself between two checks it takes no question, and
     /// would drop this one, so the question waits until it does.
     public func check(since press: ContinuousClock.Instant) {
+        guard conversation?.isPaused != true else { return }
         guard isStarted, let conversation else {
             report(.failed(.noAnswer))
             report(.ended)
             return
         }
-        guard !isAsking, !conversation.isInCheck else { return }
+        guard !isAsking, conversation.check == nil else { return }
         isAsking = true
         conversation.limit = CheckLimit(since: press, sleep: sleep) { [weak conversation] in
             _ = conversation?.isInTime()

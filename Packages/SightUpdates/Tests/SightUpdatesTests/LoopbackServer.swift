@@ -25,6 +25,8 @@ final class LoopbackServer: Sendable {
         var claims: Int?
         /// Keep the answer open by sending another byte at this interval.
         var trickle: DispatchTimeInterval?
+        /// Withhold the last byte of a real list until the test lets it through.
+        var waits = false
 
         /// No answer at all.
         static let never = Answer(status: "")
@@ -37,6 +39,15 @@ final class LoopbackServer: Sendable {
     private let open = Mutex<[NWConnection]>([])
     private let closed = Mutex(0)
     private let sent = Mutex(0)
+    private let last = Mutex<(NWConnection, Data)?>(nil)
+
+    func finishAnswer() {
+        last.withLock { waiting in
+            guard let (connection, byte) = waiting else { return }
+            waiting = nil
+            connection.send(content: byte, completion: .idempotent)
+        }
+    }
 
     /// How many connections came, including any that went away before asking.
     var connections: Int {
@@ -114,7 +125,12 @@ final class LoopbackServer: Sendable {
         let lines = head.components(separatedBy: "\r\n")
         let request = Request(line: lines[0], headers: Array(lines.dropFirst()))
         seen.withLock { $0.append(request) }
-        let answer = answer(request)
+        var answer = answer(request)
+        if answer.waits {
+            answer.claims = answer.body.count
+            let byte = Data([answer.body.removeLast()])
+            last.withLock { $0 = (connection, byte) }
+        }
         if answer.status.isEmpty || answer.claims != nil {
             connection.receive(minimumIncompleteLength: 1, maximumLength: 1) { [weak self] _, _, over, error in
                 if over || error != nil {
@@ -126,11 +142,12 @@ final class LoopbackServer: Sendable {
         let fixed = ["Content-Length: \(answer.claims ?? answer.body.count)", "Connection: close"]
         let start = (["HTTP/1.1 \(answer.status)"] + answer.headers + fixed).joined(separator: "\r\n")
         let isWhole = answer.claims == nil
+        let interval = answer.trickle
         connection.send(
             content: Data("\(start)\r\n\r\n".utf8) + answer.body, contentContext: .defaultMessage, isComplete: isWhole,
             completion: .contentProcessed { [weak self] error in
                 if !isWhole, error == nil {
-                    self?.sentPiece(on: connection, every: answer.trickle)
+                    self?.sentPiece(on: connection, every: interval)
                 }
             }
         )
