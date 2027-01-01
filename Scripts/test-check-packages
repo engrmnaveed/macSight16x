@@ -97,6 +97,7 @@ after() {
     return 1
 }
 if [ "$phase" = build ]; then
+    if [ "$build" = pause ]; then exec sleep 180; fi
     work
     echo "Build of $name"
     if [ "$build" = hang ]; then echo "$name build swift $$" >>"$STUB_PROCESSES"; hang; fi
@@ -527,6 +528,7 @@ stop_phase = values.pop("stop_phase", None)
 stop_during_start = values.pop("stop_during_start", [])
 stop_again = values.pop("stop_again", None)
 wait_for_parent = values.pop("wait_for_parent", False)
+log_error = values.pop("log_error", None)
 parent = os.getppid()
 for name, value in values.items():
     assert hasattr(module, name), name
@@ -560,10 +562,27 @@ class Library:
     def __getattr__(self, name):
         return Noted(name, refuse if refused else getattr(self.library, name))
 
+def wait_for_starts(count):
+    # B's build has already written its start. Wait for A and C too, and for B's tests if they were launched.
+    for _ in range(600):
+        with open(os.environ["STUB_LOG"], encoding="utf-8") as handle:
+            if sum(line.startswith("start ") for line in handle) == count:
+                return
+        time.sleep(0.1)
+    raise RuntimeError("missing stand-in")
+
 def start_and_know(package, phase):
+    testing_b = package.name == "B" and phase == "test"
+    if log_error == "open" and testing_b:
+        wait_for_starts(3)
+        os.remove(package.log)
+        os.mkdir(package.log)
     start(package, phase)
     if package.process is not None:
         its_own.add(package.process.pid)
+        if log_error == "close" and testing_b:
+            wait_for_starts(4)
+            raise OSError("could not close B's log after launch")
         if wait_for_parent:
             # Have the timer check for the shell's end before this launch can be registered.
             for _ in range(600):
@@ -593,6 +612,14 @@ def end_run_and_say(swift):
 
 module.Package.is_over_limit, module.end_run = is_marked_and_over_limit, end_run_and_say
 module.Package.start = start_and_know
+if log_error == "close":
+    def end_with_error(package):
+        if package.name == "A":
+            print("error ending A", flush=True)
+            raise OSError("could not end A")
+        end_package(package)
+    end_package = module.Package.end_run
+    module.Package.end_run = end_with_error
 module.ctypes = types.SimpleNamespace(**dict(vars(ctypes), CDLL=Library))
 module.os = types.SimpleNamespace(**dict(vars(os), cpu_count=lambda: 2, **{
     name: Noted(name, getattr(os, name)) for name in ("getpgid", "kill", "killpg")}))
@@ -1114,6 +1141,37 @@ def end_left(numbers):
             os.kill(number, signal.SIGKILL)
         except (ProcessLookupError, PermissionError):
             pass
+
+
+def case_start_error():
+    for failure in ("open", "close"):
+        with tempfile.TemporaryDirectory() as folder:
+            box = Sandbox(folder)
+            folders = [box.package("A", build="pause"), box.package("B", test="pause"), box.package("C", build="pause")]
+            command, env = box.command(folders, ["--jobs", "3"])
+            values = {"log_error": failure}
+            if failure == "close":
+                values.update(stop_again=signal.SIGTERM, GRACE_SECONDS=1)
+            code, out, err = run_to_end(driven(command, values), box, env)
+            started = {event[1]: int(event[5]) for event in box.events() if event[0] == "start" and
+                       event[1:3] != ["B", "build"]}
+            expected = "AC" if failure == "open" else "ABC"
+            expect("the other builds were running at the log error (" + failure + ")",
+                   set(started) == set(expected), str(started))
+            cause = "IsADirectoryError" if failure == "open" else "could not close B's log after launch"
+            expect("the original log error escapes with its traceback (" + failure + ")",
+                   code == 1 and "Traceback" in err and cause in err.splitlines()[-1], "exit {}: {}".format(code, err))
+            if failure == "close":
+                expect("a stop and a further error occurred during shutdown",
+                       "second stop returned" in out and "error ending A" in out, out)
+            others = "AC" if failure == "open" else "BC"
+            expect("the usual shutdown reached " + " and ".join(others),
+                   all(started.get(name) in held_numbers(out) for name in others), out)
+            gone = none_left(started.values())
+            expect("no stand-in survives the log error (" + failure + ")", gone,
+                   str([name for name, pid in started.items() if alive(pid)]))
+            if not gone:
+                end_left(started.values())
 
 
 def case_stopped_in_tests():
@@ -1663,6 +1721,7 @@ def main():
         case_stopped(signum, signum.name, during_start="build")
     case_stopped(signal.SIGTERM, "SIGTERM", second=signal.SIGINT)
     case_stopped(signal.SIGHUP, "SIGHUP", during_start="test", second=signal.SIGTERM)
+    case_start_error()
     case_stopped_in_tests()
     case_limits()
     case_limits_of_tests()
