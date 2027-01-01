@@ -33,7 +33,7 @@ extension HeavyHour {
         }
     }
 
-    enum Stage { case beforeChange, rebuilt, finished }
+    enum Stage { case beforeRestart, beforeChange, rebuilt, finished }
 
     /// Search the actual octets SQLite binds, including the local address and the payload of an address key.
     /// The paths of programs that connected as the person are allowed. Their working folders are not.
@@ -42,6 +42,10 @@ extension HeavyHour {
         var later = Set<Data>()
         for life in lives {
             guard let omission = life.program.omitted else { continue }
+            // The late copy's place was written before its signature arrived. The restart rebuilds those files.
+            if stage == .beforeRestart, omission == .signedAfterEnd {
+                continue
+            }
             var markers: [Data] = []
             for case let .known(end) in [life.first.local, life.first.remote] {
                 markers.append(Data(end.address.octets))
@@ -55,8 +59,9 @@ extension HeavyHour {
                 forbidden.formUnion(markers)
             }
         }
-        try #require(later.count == 6 && forbidden.union(later).count == 3 + 3 * Omission.allCases.count)
-        if stage == .beforeChange {
+        let cases = Omission.allCases.count - (stage == .beforeRestart ? 1 : 0)
+        try #require(later.count == 6 && forbidden.union(later).count == 3 + 3 * cases)
+        if stage == .beforeRestart || stage == .beforeChange {
             for marker in later {
                 #expect(try DatabaseFiles.copies(of: [marker], at: file) > 0)
             }

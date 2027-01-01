@@ -24,7 +24,7 @@ struct HeavyHour {
     /// The reason to expect no place at the end, independent of the browser rule. Two cases lose a place already
     /// stored when the app joins the list. The browser inside an ordinary agent's session keeps its places.
     enum Omission: Int, CaseIterable {
-        case place, signature, lateSignature, lostSession, addedApp, addedSession
+        case place, signature, lateSignature, lostSession, addedApp, addedSession, signedAfterEnd
 
         var joinsLater: Bool {
             self == .addedApp || self == .addedSession
@@ -49,8 +49,25 @@ struct HeavyHour {
     let index: [ConnectionID: Int]
     let events: [Int: [ConnectionEvent]]
 
+    private static let late = [
+        Program(made: PipelineProgram(pid: 300, path: "/opt/example/bin/late", signedAt: 50)),
+        Program(made: .renamed(301, signedAt: 50), omitted: .signedAfterEnd),
+    ]
+
+    var signedLate: ArraySlice<Life> {
+        lives.suffix(Self.late.count)
+    }
+
+    private static func starts(in looks: [Int]) -> [Int] {
+        looks.indices.filter { offset in
+            let second = looks[offset]
+            return second > 15 && second < 3580 && !(1450 ... 1485).contains(second)
+                && !(1780 ... 1830).contains(second) && !(2380 ... 2400).contains(second)
+        }
+    }
+
     init(count: Int) {
-        let programs = Self.programs()
+        var programs = Self.programs()
         let looks = (0 ... 3600).filter { second in
             (Self.watched.contains(second) || second.isMultiple(of: 5))
                 && !Self.breaks.contains { $0.span.lowerBound < second && second < $0.span.upperBound }
@@ -84,12 +101,8 @@ struct HeavyHour {
             add(5, end - 30, end, end, exact: true)
         }
         var random = SeededGenerator(state: 0x1607_2027)
-        let starts = looks.indices.filter { offset in
-            let second = looks[offset]
-            return second > 15 && second < 3580 && !(1450 ... 1485).contains(second)
-                && !(1780 ... 1830).contains(second) && !(2380 ... 2400).contains(second)
-        }
-        while lives.count < count {
+        let starts = Self.starts(in: looks)
+        while lives.count < count - Self.late.count {
             let start = starts.randomElement(using: &random)!
             let limit = [1470, 1800, 3600].first { $0 > looks[start] }!
             var end = min(looks.count - 1, start + Int.random(in: 1 ... 12, using: &random))
@@ -99,6 +112,11 @@ struct HeavyHour {
             let index = lives.count < 120 ? lives.count % programs.count
                 : programs.indices.randomElement(using: &random)!
             add(index, looks[start], looks[end - 1], looks[end], exact: random.next().isMultiple(of: 10))
+        }
+        // Add these last so neither process can make another connection that gives the store its signature.
+        for program in Self.late {
+            programs.append(program)
+            add(programs.count - 1, 5, 35, 35, exact: true)
         }
         (self.programs, self.looks) = (programs, looks)
         index = Dictionary(uniqueKeysWithValues: lives.indices.map { (lives[$0].first.id, $0) })
