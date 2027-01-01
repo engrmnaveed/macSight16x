@@ -57,7 +57,7 @@ struct PrivacyAndDataSourceTests {
         #expect(Self.deletion(line))
     }
 
-    @Test func `only the service asks to delete and nothing here removes the files`() throws {
+    @Test func `only the service asks to erase and only the uncalled uninstall parts remove the files`() throws {
         let live = "Live/LiveRecord.swift: "
         let settings = "PrivacyAndDataSettings.swift: "
         #expect(try SettingsWindowSourceTests.lines(where: Self.deletion) == [
@@ -74,6 +74,10 @@ struct PrivacyAndDataSourceTests {
             settings + "models.deleting.closed()",
             settings + "self.deleting = deleting",
             "RecordingPages.swift: clearing.deleting = true",
+            "Uninstall/UninstallRun.swift: let link = url.flatMap { StoreFiles(of: $0).linkForFinder() }",
+            "Uninstall/UninstallRun.swift: url.map { StoreFiles(of: $0).isWithinReach() } ?? false",
+            "Uninstall/UninstallRun.swift: func deleteRecord() async -> UninstallRecordDeletion {",
+            "Uninstall/UninstallRun.swift: switch await StoreFiles(of: url).delete() {",
         ])
     }
 
