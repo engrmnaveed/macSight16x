@@ -200,7 +200,7 @@ Not hidden, and said otherwise: a connection still waiting for its first bytes r
 - Day pages while the record opens or cannot open
   - “Sight is opening its record.”
   - “This copy of Sight isn't recording.” Follow with “Another copy was already open, so this one only shows live vitals.” or “Sight couldn't tell whether another copy was open, so this one only shows live vitals.”
-  - “Sight couldn't open its stored data.” Give the known cause, if any, then "Sight isn't adding to the record, but vitals are still live." The causes are “A newer version of Sight saved this record.” “The record may be damaged.” “The disk needs more free space.”
+  - “Sight couldn't open its stored data.” Give the known cause, if any, then "Sight isn't adding to the record, but vitals are still live." The causes are “A newer version of Sight saved this record.” “The record may be damaged.”
 - Day pages while writing is held
   - “Sight isn't recording new connections.” Follow with one of “It couldn't read the lists it needs to recognize agents and browsers.” “It can't use the new list of browsers yet.” “It still can't use the new list of browsers. Recording may not resume on its own.” “Sight keeps trying, but there may be gaps in the record.”
   - “Today's connections can't be shown yet.” “Sight is clearing stored data first.”
