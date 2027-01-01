@@ -158,17 +158,16 @@ struct SystemFeedStoreTests {
         #expect(world.overview?.cpu?.usage.history.points.first?.reading == .known(0.4))
     }
 
-    /// The hour's tail stops reaching the window's start, so the store is asked for the first time: until it answers,
-    /// nothing says the record begins where the readings now do.
+    /// A ten-minute rollback moves expired reads back inside the hour. Until the first store answer
+    /// the record has no known start. Afterwards the unverified join still breaks the line.
     @Test func `when the hour first needs the store, nothing says where its record begins before it answers`() async {
         let store = FixtureHistory.known(0.4, through: Self.base)
-        let world = await World.make(history: .open(store))
-        await world.record(from: -3599, through: -3595)
-        await world.record(from: -3400)
+        let world = await World.make(history: .open(store), keepsTimeOrder: true)
+        await world.record(from: -3899)
         await world.show()
         #expect(await store.reads.isEmpty)
         await store.hold()
-        for second in 1 ... 6 {
+        for second in -600 ... -595 {
             await world.wakeup(at: TimeInterval(second), awaitingHistory: false)
             #expect(Self.usage(world)?.note.recordedSince == nil, "\(second) s")
         }
@@ -176,6 +175,7 @@ struct SystemFeedStoreTests {
         await store.release()
         await world.feed.settle()
         #expect(Self.usage(world)?.history.points.first?.reading == .known(0.4))
+        #expect(Self.usage(world)?.note.breaks.count == 1)
     }
 
     /// A store still opening has not answered either: a chart says nothing of where its record begins until it opens.
