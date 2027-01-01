@@ -65,6 +65,22 @@ struct SystemCaptionTests {
     }
 
     @Test(.readsAccessibilityTree)
+    @MainActor func `a missing CPU peak names no line in the chart or its reading`() {
+        let day = CPUDetailSamples.detail(.last24Hours)
+        let missing = MissingHistory(reason: .notRead, shown: .nothing)
+        let usage = SystemMetricLine(now: day.usage.now, history: .empty, note: ChartNote(missingHistory: missing))
+        let detail = CPUDetail(
+            now: now, range: day.range, usage: usage, user: day.user, system: day.system, cores: day.cores,
+            loadAverages: day.loadAverages, coreCount: day.coreCount, bootTime: day.bootTime, topUsers: nil
+        )
+        let model = CPUDetailModel(detail, formatter: formatter)
+        #expect(model.history.peak == nil)
+        #expect(model.history.caption == nil)
+        let tree = AccessibilityTree(CPUDetailHistoryView(model: model))
+        #expect(!tree.elements.contains { $0.words.contains("Sight couldn't read its history.") })
+    }
+
+    @Test(.readsAccessibilityTree)
     @MainActor func `only the short line is named, at its first drawn reading, beside a separate CPU peak`() {
         let day = CPUDetailSamples.detail(.last24Hours)
         let since = now.addingTimeInterval(-180)
