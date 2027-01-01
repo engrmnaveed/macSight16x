@@ -184,6 +184,23 @@ struct SessionBrowserStandingTests {
         #expect(Self.list.standing(of: Self.program(test, .told, rule)) == test.told)
     }
 
+    @Test func `a listed signature comes before the default browser, which comes before an added app`() {
+        let identifier = "com.example.default"
+        let signature = Self.persons(identifier)
+        let test = Case("one program on several lists", Self.elsewhere, Self.moved(identifier), .listedBySignature)
+        let program = Self.program(test, .registry, .codeSignature)
+        func standing(own: Bool, byDefault: Bool, added: Bool) -> SessionBrowserStanding {
+            BrowserList(
+                bundlePaths: [], signatures: own ? [signature] : [],
+                personsSignatures: .init(ofDefault: byDefault ? [signature] : [], ofAdded: added ? [signature] : [])
+            ).standing(of: program)
+        }
+        #expect(standing(own: true, byDefault: true, added: true) == .listedBySignature)
+        #expect(standing(own: false, byDefault: true, added: true) == .inDefaultBrowser)
+        #expect(standing(own: false, byDefault: false, added: true) == .inAddedApp)
+        #expect(standing(own: false, byDefault: false, added: false) == .notABrowser)
+    }
+
     /// The program that connects is not asked about: a browser an agent starts is the agent's, and a tool a browser's
     /// session starts is the browser's. Where a row went is forgotten only where the list says that it is one's: the
     /// store may still have it where it only may be, and would then refuse its later records.
