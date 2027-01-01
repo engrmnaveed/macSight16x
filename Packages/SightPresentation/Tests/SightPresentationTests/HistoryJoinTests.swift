@@ -9,6 +9,18 @@ import Testing
 
 /// The sampler once held the two reads on either side of the join. Later it holds only the second.
 struct HistoryJoinTests {
+    @Test func `a known minute at the left edge predates the first raw reading in it`() {
+        let now = History.at(3341.5)
+        let tail = History.tail(History.readings(from: -249, to: 3341, every: 5, 0.3))
+        for known in [true, false] {
+            let first = known ? History.summary(0.3) : History.unknown
+            let buckets = History.buckets(from: -360, .minute, [History.summary(0.3), first])
+            let stored = History.stored(.minute, buckets, through: 3300)
+            let hour = HistorySeries(range: .lastHour, now: now, unit: .fraction, stored: stored, tail: tail)
+            #expect(hour.note.recordedSince == (known ? nil : History.at(-249)))
+        }
+    }
+
     enum Edge: CaseIterable {
         case continuous, missed, gap, restart, released
     }
