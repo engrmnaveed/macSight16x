@@ -68,10 +68,14 @@ struct StoredConnection {
         tool = ConnectionActivity.Tool(record.attribution)
     }
 
-    /// Whether what an earlier record told of it has to go: where a browser connected, or the name of one that is found
-    /// to be another account's.
+    /// Whether an earlier record must go. A burst and Network keep the weakest name they saw, so a revision
+    /// changing an app's registry name needs a fresh book too, even where the new name is stronger.
     func takesBack(_ told: StoredConnection) -> Bool {
-        facts.isFarEndNotKept && !told.facts.isFarEndNotKept
+        if subject.kind == .app, subject.id == told.subject.id, subject.name != told.subject.name,
+           subject.name.isRegistered || told.subject.name.isRegistered {
+            return true
+        }
+        return facts.isFarEndNotKept && !told.facts.isFarEndNotKept
             || subject.account == .another && told.subject.account == .person
     }
 

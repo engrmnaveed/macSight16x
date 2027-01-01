@@ -169,6 +169,30 @@ struct StoredAppTests {
         #expect(today.markedApps.isEmpty)
         #expect(today.appsRow.first?.subject.name == .registered(app))
     }
+}
+
+// MARK: - Revisions and changes of names
+
+extension StoredAppTests {
+    @Test func `a revision that supplies an app signature retells the burst and totals together`() async throws {
+        let store = try DayStore(day(signing(.unread)))
+        var page = DayPage(over: store, names: names)
+        try await page.read(at: 100)
+        try checkLists(page, named: "A program named Cursor", marked: false)
+        #expect(page.bursts.map(\.subject.name) == [.observed(ObservedString("Cursor"))])
+
+        let checked = MadeDay.Maker.app(
+            bundle: Self.bundle, path: Self.bundle + "/Contents/MacOS/Cursor", signing: .known(signed)
+        )
+        try await store.change { try $0.change(1, by: checked) }
+        try await page.read(at: 100)
+        #expect(page.books == 2)
+        try checkLists(page, named: "Cursor", marked: true)
+        #expect(page.bursts.map(\.subject.name) == [.registered(entry)])
+        try await store.change { try $0.change(1, by: checked) }
+        try await page.read(at: 100)
+        #expect(page.books == 2)
+    }
 
     @Test func `the same day is told again when the registry gains or loses only the app`() async throws {
         let entries = try #require(BundledRegistry.registry).entries
