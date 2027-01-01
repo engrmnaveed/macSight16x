@@ -453,12 +453,12 @@ After the four steps, on the very app that they looked at:
    > Download [image.dmg] and SHA256SUMS to the same folder. The image’s SHA-256 is `[digest]`.
    > Run `shasum -a 256 -c SHA256SUMS` there. If the check fails, don’t open the image. If it passes, open the image and drag the app to Applications.
    >
-   > We built tag [tag] at commit [40 characters] with Xcode [version and build] on macOS [version and build]. We signed the app and disk image and had Apple notarize both.
+   > Built from tag [tag] at commit [40 characters] with Xcode [version and build] on macOS [version and build]. Signed by Muhammad Naveed and notarized by Apple (both the app and the disk image).
    >
-   > We compared the app’s files before signing with GitHub’s unsigned build of this tag [run]. The attached unsigned-files.txt lists our files.
+   > The app’s files before signing were compared with GitHub’s unsigned build of this tag [run]. The attached unsigned-files.txt lists the files compared.
    > [Count] matched byte for byte. [Count] matched after allowing for [actual linker, catalog and macOS differences by file]. [Count] differed.
    >
-   > [For each difference give the file, both sizes, executable status, what we checked on one Mac and why it differs. For icons include pixel counts, maximum color change, visual comparison and which sizes we couldn’t inspect.]
+   > [For each difference give the file, both sizes, executable status, what was checked on one Mac and why it differs. For icons include pixel counts, maximum color change, visual comparison and which sizes couldn’t be inspected.]
    >
    > The comparison excludes release signatures, Apple’s tickets, the disk image, extended attributes, empty folders and permissions beyond the owner’s execute bit. See docs/engineering/releasing.md §2 at this commit to repeat it.
 
