@@ -20,6 +20,15 @@ import Foundation
 import SightNet
 import SightStore
 
+/// Kills this process, and never goes on. On a dispatch queue, where the database writes, `raise` returns: the signal
+/// goes to the process, and this thread runs on until another has taken it. On a busy Mac that is time to commit.
+func killItself() -> Never {
+    raise(SIGKILL)
+    while true {
+        pause()
+    }
+}
+
 let arguments = CommandLine.arguments
 if arguments.count == 4, arguments[2] == "erase" {
     let database = try await SightDatabase.open(at: URL(filePath: arguments[1]))
@@ -27,11 +36,10 @@ if arguments.count == 4, arguments[2] == "erase" {
     let before = arguments[3] == "before"
     try await flows.eraseEverything(with: MetricsStore(database: database)) {
         if before {
-            raise(SIGKILL)
+            killItself()
         }
     }
-    raise(SIGKILL)
-    exit(1)
+    killItself()
 }
 
 if arguments.count == 5, arguments[2] == "jobs", let first = Int64(arguments[3]), let last = Int64(arguments[4]) {
