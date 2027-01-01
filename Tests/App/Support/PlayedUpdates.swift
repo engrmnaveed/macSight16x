@@ -51,7 +51,11 @@ final class PlayedUpdater: UpdaterService {
         calls.append("setAutomatic")
     }
 
-    func check() {
+    var checkTime: ContinuousClock.Instant {
+        .now
+    }
+
+    func check(since _: ContinuousClock.Instant) {
         calls.append("check")
     }
 

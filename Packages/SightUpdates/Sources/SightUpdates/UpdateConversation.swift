@@ -37,15 +37,18 @@ final class UpdateConversation: NSObject {
     private var report: (UpdateModel.Report) -> Void
     /// Whether a check that the library begins by itself is wanted.
     private let isAutomatic: () -> Bool
-    /// Called when a check of the library's own begins.
-    private let beganByItself: () -> Void
-    /// The clock that the wait for a list that is not signed goes by.
+    /// The clock for a person's check and for the wait for a list that is not signed.
     private let now: () -> ContinuousClock.Instant
 
     private(set) var phase = UpdatePhase.checking
     private var isClosed = false
+    private(set) var isInCheck = false
+    private(set) var expired = false
+    var limit: CheckLimit?
     /// For how long no list has been signed.
-    private var unsigned = UnsignedLists()
+    private(set) var unsigned: UnsignedLists
+    /// Keep what the list would change until the answer itself is in time.
+    private var pending: (read: UpdateModel.Report, unsigned: UnsignedLists)?
     /// Whether the list that this check read is not signed and may not be read yet. The library goes on with it, and
     /// nothing of that is handed on.
     private var isListRefused = false
@@ -65,15 +68,15 @@ final class UpdateConversation: NSObject {
 
     init(
         address: URL, storage: any SettingsStorage, report: @escaping (UpdateModel.Report) -> Void,
-        isAutomatic: @escaping () -> Bool, beganByItself: @escaping () -> Void,
-        now: @escaping () -> ContinuousClock.Instant
+        isAutomatic: @escaping () -> Bool, now: @escaping () -> ContinuousClock.Instant,
+        unsigned: UnsignedLists = UnsignedLists()
     ) {
         self.address = address
         self.storage = storage
         self.report = report
         self.isAutomatic = isAutomatic
-        self.beganByItself = beganByItself
         self.now = now
+        self.unsigned = unsigned
     }
 
     /// Ends the conversation. The library can keep its updater for a moment after Sight let it go, and go on with what
@@ -81,12 +84,45 @@ final class UpdateConversation: NSObject {
     func close() {
         isClosed = true
         report = { _ in }
+        let cancelCheck = limit?.cancel
+        limit = nil
+        cancelCheck?()
         cancel()
         if readyReply != nil || found?.isReady == true {
             abandon()
         } else {
             putOff()
         }
+    }
+
+    // MARK: - A check the person asked for
+
+    /// An answer can be first on the main actor after a wake. Check the clock there too. At the limit the wait
+    /// wins, even if its task hasn't run. Take the cancellation away before calling back into the library.
+    func isInTime() -> Bool {
+        guard !isClosed, !expired else { return false }
+        guard let deadline = limit?.deadline, now() >= deadline else { return true }
+        let cancel = limit?.cancel
+        limit = nil
+        expired = isInCheck
+        report(.failed(.noAnswer))
+        if expired {
+            cancel?()
+        } else {
+            // Still waiting to ask. No request went out, so there will be no end from the library.
+            report(.ended)
+        }
+        return false
+    }
+
+    private func acceptAnswer() -> Bool {
+        guard !isListRefused, isInTime() else { return false }
+        limit = nil
+        if let list = take(&pending) {
+            unsigned = list.unsigned
+            report(list.read)
+        }
+        return !isClosed
     }
 
     // MARK: - What Sight answers
@@ -140,10 +176,10 @@ final class UpdateConversation: NSObject {
     /// The library found a release. One whose version can't be read is no answer to a question about updates. One that
     /// can only be read about is out, and there is nothing to install. Both are left alone.
     func take(_ found: Found) {
+        guard acceptAnswer() else { return found.reply(found.isReady ? .skip : .dismiss) }
         self.found = found
-        guard !isListRefused else { return answer(found.isReady ? .skip : .dismiss) }
         let release = UpdateRelease(version: found.version, build: found.build)
-        guard let release, !found.isOnlyNews, !isClosed else {
+        guard let release, !found.isOnlyNews else {
             report(release.map { .outOfReach($0, .notSaid, date: .now) } ?? .failed(.noAnswer))
             answer(found.isReady ? .skip : .dismiss)
             return
@@ -167,6 +203,11 @@ final class UpdateConversation: NSObject {
 
     /// The library is done with a check or an update, however it went.
     private func end() {
+        // A refused daily check cannot take away a question still waiting for the library.
+        guard !isRefused, !(isClosed && expired) else { return }
+        limit = nil
+        pending = nil
+        isInCheck = false
         UpdatePreferences.clean(storage)
         isListRefused = false
         listed = nil
@@ -174,7 +215,6 @@ final class UpdateConversation: NSObject {
         readyReply = nil
         cancellation = nil
         phase = .checking
-        guard !isRefused else { return }
         report(.ended)
     }
 }
@@ -211,10 +251,11 @@ extension UpdateConversation: SPUUpdaterDelegate {
     func updater(_: SPUUpdater, mayPerform check: SPUUpdateCheck) throws {
         phase = .checking
         let isThePersons = check == .updates
-        isRefused = isClosed || !(isThePersons || (check == .updatesInBackground && isAutomatic()))
+        isRefused = isClosed || expired || !(isThePersons || (check == .updatesInBackground && isAutomatic()))
         guard !isRefused else { throw Refusal() }
+        isInCheck = true
         guard !isThePersons else { return }
-        beganByItself()
+        limit = nil
         report(.began)
     }
 
@@ -228,27 +269,42 @@ extension UpdateConversation: SPUUpdaterDelegate {
     /// The library leaves some releases out before it looks for a newer one, and says nothing of them
     /// (docs/engineering/updates.md §4.4), so Sight looks for itself what the list has.
     func updater(_ updater: SPUUpdater, didFinishLoading appcast: SUAppcast) {
-        let isSigned = appcast.signingValidationStatus == .succeeded
+        loaded(isSigned: appcast.signingValidationStatus == .succeeded) {
+            let running = updater.hostBundle.object(forInfoDictionaryKey: "CFBundleVersion") as? String
+            listed = running.flatMap { ListedRelease.newest(in: appcast, above: $0) }
+            return ListedRelease.newestNamed(in: appcast)
+        }
+    }
+
+    func loaded(isSigned: Bool, newest: () -> UpdateRelease?) {
+        guard isInTime() else { return }
+        var history = unsigned
         if isSigned {
-            unsigned.sawSigned()
-        } else if !unsigned.sawUnsigned(at: now()) {
+            history.sawSigned()
+        } else if !history.sawUnsigned(at: now()) {
+            guard acceptAnswer() else { return }
+            unsigned = history
             isListRefused = true
             report(.failed(.listNotSigned))
             return
         }
-        let running = updater.hostBundle.object(forInfoDictionaryKey: "CFBundleVersion") as? String
-        listed = running.flatMap { ListedRelease.newest(in: appcast, above: $0) }
-        report(.read(newest: ListedRelease.newestNamed(in: appcast), isSigned: isSigned))
+        let read = UpdateModel.Report.read(newest: newest(), isSigned: isSigned)
+        if limit != nil {
+            pending = (read, history)
+        } else {
+            unsigned = history
+            report(read)
+        }
     }
 
     /// The library has nothing to offer. That is not always because nothing newer is out.
     func updaterDidNotFindUpdate(_: SPUUpdater, error: any Error) {
-        guard !isListRefused else { return }
+        guard acceptAnswer() else { return }
         report(UpdateModel.Report(nothingOffered: error, listed: listed, date: .now))
     }
 
     func updater(_: SPUUpdater, didAbortWithError error: any Error) {
-        guard !isRefused, !isListRefused, let fault = UpdateFault(error, during: phase) else { return }
+        guard !isRefused, let fault = UpdateFault(error, during: phase), acceptAnswer() else { return }
         if fault == .listNotSigned {
             // The library refused it by itself. The wait begins with the first of them.
             unsigned.sawUnsigned(at: now())
@@ -269,7 +325,10 @@ extension UpdateConversation: SPUUserDriver {
         reply(SUUpdatePermissionResponse(automaticUpdateChecks: isAutomatic(), sendSystemProfile: false))
     }
 
-    func showUserInitiatedUpdateCheck(cancellation _: @escaping () -> Void) {}
+    func showUserInitiatedUpdateCheck(cancellation: @escaping () -> Void) {
+        guard !isClosed, !expired else { return cancellation() }
+        limit?.cancel = cancellation
+    }
 
     func showUpdateFound(
         with item: SUAppcastItem, state: SPUUserUpdateState, reply: @escaping (SPUUserUpdateChoice) -> Void
@@ -294,7 +353,7 @@ extension UpdateConversation: SPUUserDriver {
     }
 
     func showDownloadInitiated(cancellation: @escaping () -> Void) {
-        guard !isCancelled, !isClosed else { return cancellation() }
+        guard !isCancelled, !isClosed, !expired else { return cancellation() }
         phase = .downloading
         (received, expected, reportedShare) = (0, nil, -1)
         self.cancellation = cancellation
@@ -318,7 +377,7 @@ extension UpdateConversation: SPUUserDriver {
     func showExtractionReceivedProgress(_: Double) {}
 
     func showReady(toInstallAndRelaunch reply: @escaping (SPUUserUpdateChoice) -> Void) {
-        guard !isClosed else { return reply(.skip) }
+        guard !isClosed, !expired else { return reply(.skip) }
         readyReply = reply
         report(.ready)
     }

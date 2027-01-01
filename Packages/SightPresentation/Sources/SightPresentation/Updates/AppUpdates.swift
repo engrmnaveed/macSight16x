@@ -45,8 +45,10 @@ public final class AppUpdates {
 
     /// Events that came while an earlier one was being dealt with. The updater can say something from inside a call,
     /// and closing the window says that it was closed.
-    @ObservationIgnored private var events: [UpdateModel.Event] = []
+    @ObservationIgnored private var events: [(UpdateModel.Event, ContinuousClock.Instant)] = []
     @ObservationIgnored private var isAtWork = false
+    /// A press that must wait for the last check's end keeps its time until the model asks or takes it back.
+    @ObservationIgnored private var waitingSince: ContinuousClock.Instant?
 
     /// Ends the wait of `stopUpdates(within:)`.
     @ObservationIgnored private var atRest: AsyncStream<Void>.Continuation?
@@ -79,12 +81,16 @@ public final class AppUpdates {
 
     /// Takes one thing that happened, and carries out what follows from it.
     public func handle(_ event: UpdateModel.Event) {
-        events.append(event)
+        events.append((event, service?.checkTime ?? .now))
         guard !isAtWork else { return }
         isAtWork = true
         while !events.isEmpty {
-            for step in model.handle(events.removeFirst()) {
-                carryOut(step)
+            let (next, arrived) = events.removeFirst()
+            let press = waitingSince ?? arrived
+            let steps = model.handle(next)
+            waitingSince = model.isWaiting ? press : nil
+            for step in steps {
+                carryOut(step, since: press)
             }
         }
         isAtWork = false
@@ -125,12 +131,12 @@ public final class AppUpdates {
         handle(.agreed(mayReplace: service?.mayReplaceApp() ?? false, date: date))
     }
 
-    private func carryOut(_ step: UpdateModel.Step) {
+    private func carryOut(_ step: UpdateModel.Step, since press: ContinuousClock.Instant) {
         switch step {
         case .start: service?.start()
         case .stop: service?.stop()
         case let .setAutomatic(isAutomatic): service?.setAutomatic(isAutomatic)
-        case .check: service?.check()
+        case .check: service?.check(since: press)
         case .putOff, .download, .cancel, .installAndReopen, .abandon: carryOutUpdate(step)
         case let .keep(answer): answers.keep(answer)
         case .showWindow, .closeWindow, .openDownloadPage, .sayAnswer: act(step)

@@ -131,6 +131,23 @@ struct AppUpdatesTests {
 
     // MARK: - The order of things
 
+    /// A press while the library is finishing the last check must not get two fresh minutes when it can ask.
+    @Test func `a check waits from its first press even across the end of the last one`() async throws {
+        try await UpdateCopy.with { copy in
+            copy.updates.press(.checkNow)
+            copy.mac.report(.failed(.noAnswer))
+            copy.mac.checkTime += .seconds(10)
+            let press = copy.mac.checkTime
+            copy.updates.press(.update)
+            copy.mac.checkTime += .seconds(60)
+            copy.updates.press(.checkNow)
+            copy.mac.checkTime += .seconds(30)
+            copy.mac.report(.ended)
+            #expect(copy.mac.askedAt == press)
+            #expect(copy.mac.calls.filter { $0 == .check }.count == 2)
+        }
+    }
+
     @Test func `steps are carried out in the order the model gives them`() async throws {
         try await UpdateCopy.with { copy in
             copy.updates.handle(.launched)

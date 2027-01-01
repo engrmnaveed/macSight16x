@@ -21,9 +21,10 @@ public final class SparkleUpdater: UpdaterService {
     private let version: UpdateVersion
     private let storage: any SettingsStorage
     private let now: () -> ContinuousClock.Instant
+    private let sleep: @MainActor (ContinuousClock.Instant) async -> Void
 
     private var updater: SPUUpdater?
-    private var conversation: UpdateConversation?
+    private(set) var conversation: UpdateConversation?
     private var isStarted = false
 
     /// Whether a check was asked for that the library can't take yet.
@@ -38,17 +39,20 @@ public final class SparkleUpdater: UpdaterService {
         self.init(bundle: .main, address: source.address, version: running.version, storage: storage)
     }
 
-    /// Makes the updater of an app at another place, for the tests, with that app's preferences. `now` is the clock
-    /// that the wait for a list that is not signed goes by (`UnsignedLists`).
+    /// Makes the updater of an app at another place, for the tests, with that app's preferences and clock.
     init(
         bundle: Bundle, address: URL, version: UpdateVersion, storage: any SettingsStorage,
-        now: @escaping () -> ContinuousClock.Instant = { ContinuousClock.now }
+        now: @escaping () -> ContinuousClock.Instant = { ContinuousClock.now },
+        sleep: @escaping @MainActor (ContinuousClock.Instant) async -> Void = {
+            try? await Task.sleep(until: $0, clock: .continuous)
+        }
     ) {
         self.bundle = bundle
         self.address = address
         self.version = version
         self.storage = storage
         self.now = now
+        self.sleep = sleep
         // Before the library reads them.
         UpdatePreferences.clean(storage)
     }
@@ -81,14 +85,16 @@ public final class SparkleUpdater: UpdaterService {
     public func start() {
         guard updater == nil else { return }
         UpdateRequest.keepNothing(from: address)
+        connect(unsigned: UnsignedLists())
+    }
+
+    private func connect(unsigned: UnsignedLists) {
         UpdatePreferences.clean(storage)
         let conversation = UpdateConversation(
             address: address, storage: storage,
-            report: { [weak self] in self?.report($0) },
+            report: { [weak self] in self?.receive($0) },
             isAutomatic: { [weak self] in self?.isAutomatic ?? false },
-            // Its answer will do for the question that waits.
-            beganByItself: { [weak self] in self?.isAsking = false },
-            now: now
+            now: now, unsigned: unsigned
         )
         let updater = SPUUpdater(
             hostBundle: bundle, applicationBundle: bundle, userDriver: conversation, delegate: conversation
@@ -108,6 +114,23 @@ public final class SparkleUpdater: UpdaterService {
             // The library says that it can a moment before it does, so the question goes out in the next turn.
             Task { @MainActor in self?.askIfPossible() }
         }
+    }
+
+    private func receive(_ word: UpdateModel.Report) {
+        // A daily check that goes first answers a question still waiting for the library.
+        if word == .began || word == .ended {
+            isAsking = false
+        }
+        if word == .ended, let conversation, conversation.expired {
+            // The library has finished cancelling. Its callbacks carry no check identifier, so give the next
+            // check a different delegate and driver. A late word can reach only the closed conversation.
+            conversation.close()
+            readiness = nil
+            isStarted = false
+            connect(unsigned: conversation.unsigned)
+            guard isStarted else { return } // A failed start already reported the end.
+        }
+        report(word)
     }
 
     /// The library refuses to work, for example with a key that is none. It would say nothing, so this counts as a
@@ -133,15 +156,27 @@ public final class SparkleUpdater: UpdaterService {
 
     // MARK: - Asking
 
+    public var checkTime: ContinuousClock.Instant {
+        now()
+    }
+
+    public func check() {
+        check(since: now())
+    }
+
     /// Asks the list of versions. While the library looks after itself between two checks it takes no question, and
     /// would drop this one, so the question waits until it does.
-    public func check() {
-        guard isStarted else {
+    public func check(since press: ContinuousClock.Instant) {
+        guard isStarted, let conversation else {
             report(.failed(.noAnswer))
             report(.ended)
             return
         }
+        guard !isAsking, !conversation.isInCheck else { return }
         isAsking = true
+        conversation.limit = CheckLimit(since: press, sleep: sleep) { [weak conversation] in
+            _ = conversation?.isInTime()
+        }
         askIfPossible()
     }
 
@@ -151,7 +186,8 @@ public final class SparkleUpdater: UpdaterService {
     }
 
     private func askIfPossible() {
-        guard isAsking, !isBusy, let updater, updater.canCheckForUpdates else { return }
+        guard isAsking, !isBusy, let updater, updater.canCheckForUpdates,
+              conversation?.isInTime() == true else { return }
         isAsking = false
         updater.checkForUpdates()
     }

@@ -20,10 +20,20 @@ final class MadeUpApp {
     /// Everything the updater said since it was last asked for, in order.
     private(set) var reports: [UpdateModel.Report] = []
 
-    /// The clock that the updater counts the days of a run by, which a test can move on.
+    /// A check and the days without a signed list go by this clock. Only the test moves it.
     @MainActor
     private final class Clock {
-        var ahead = Duration.zero
+        var now = ContinuousClock.now
+        var wake: AsyncStream<Void>.Continuation?
+
+        func sleep(until limit: ContinuousClock.Instant) async {
+            guard now < limit, !Task.isCancelled else { return }
+            let (ticks, continuation) = AsyncStream<Void>.makeStream()
+            wake = continuation
+            for await _ in ticks where now >= limit {
+                return
+            }
+        }
     }
 
     private let clock = Clock()
@@ -72,7 +82,7 @@ final class MadeUpApp {
         }
         updater = SparkleUpdater(
             bundle: bundle, address: address, version: version, storage: defaults,
-            now: { [clock] in ContinuousClock.now + clock.ahead }
+            now: { [clock] in clock.now }, sleep: { [clock] in await clock.sleep(until: $0) }
         )
         updater.report = { [weak self] in self?.reports.append($0) }
         noteWrongSignature(.now)
@@ -116,7 +126,12 @@ final class MadeUpApp {
 
     /// Has the app run for some days more, by the updater's own clock. The library's days stay as they are.
     func run(forDays days: Int) {
-        clock.ahead += .seconds(days * 86400)
+        advance(by: .seconds(days * 86400))
+    }
+
+    func advance(by time: Duration) {
+        clock.now += time
+        clock.wake?.yield()
     }
 
     /// Makes the last check of the library's own more than a day old.
