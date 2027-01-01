@@ -16,6 +16,27 @@ struct SystemFeedAskingTests {
     typealias World = SystemWorld
     static let base = History.base
 
+    @Test func `a battery first available after an answer has no start date until asked`() async throws {
+        var table = SystemTable.laptop
+        let battery = BatteryMetric.source
+        let available = try #require(table[battery])
+        table[battery] = .unavailable(.hardwareAbsent)
+        let store = FixtureHistory.known(0.4, through: Self.base)
+        let world = await World.make(table: table, history: .open(store), range: .day)
+        await world.show()
+        await store.hold()
+        await world.feed.take(world.provider.set(available, of: battery))
+        await world.feed.settle(awaitingHistory: false)
+        await world.wakeup(at: 5, awaitingHistory: false)
+        #expect(world.overview?.battery?.charge.note.recordedSince == nil)
+        #expect(world.feed.storeReads == 2)
+        await store.release()
+        await world.feed.settle()
+        await world.wakeup(at: 6)
+        #expect(world.overview?.battery?.charge.history.points.first?.reading == .known(0.4))
+        #expect(world.feed.storeReads == 2)
+    }
+
     /// The memory source first answers while the store is reading the other lines. The store has said nothing
     /// about memory yet. Draw the answer once, and ask about memory at the next wakeup.
     @Test func `a line missing from the answer gets its history at the next wakeup`() async throws {

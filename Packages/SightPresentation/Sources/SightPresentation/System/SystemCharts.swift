@@ -101,6 +101,10 @@ struct SystemCharts: Sendable {
     /// launch, the charts are worked out again.
     func stitch(_ readings: SystemReadings, tails: SystemTails) -> Bool {
         charts.allSatisfy { line, chart in
+            // A source may first become available after the store answered about the other lines.
+            if stored[line] == nil, readings.capabilities[line.source]?.isAvailable == true {
+                return false
+            }
             let (start, tolerance) = readings.tailStart(of: line, tails: tails)
             return chart.stitches(start, startTolerance: tolerance, at: readings.now)
         }
