@@ -127,7 +127,7 @@ Sight keeps its record in your Library folder, under `Application Support/com.16
 | 31 days | Connection counts by minute, program and address, and the location of each agent's program. |
 | A year | Hourly counts without addresses, which agents ran and when, who signed their programs and when Sight was looking. |
 | From two days to a year | Vitals by minute for two days, by quarter hour for 31 days and by hour for a year. |
-| Until you remove the app from the browser list | The name and location of each app you add and each app Sight has seen as your default browser, even after you change the default. |
+| Until you remove the app from the browser list | The name and location of each app you add and each app outside Sight's own list that Sight has seen as your default browser, even after you change the default. |
 
 Sight clears old records once a day while it runs. It waits at least 15 minutes after startup. Records can stay longer if you run Sight infrequently or for only a few minutes at a time.
 
