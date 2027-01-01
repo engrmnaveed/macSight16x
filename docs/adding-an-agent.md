@@ -46,7 +46,7 @@ In the pull request, give the maker's link, installation method, product and mac
 
 A maintainer checks each point before accepting the entry.
 
-- [ ] The evidence is safe to publish, repeatable and supports every pair exactly. Each pair identifies the intended program alone.
+- [ ] The evidence is safe to publish, repeatable and supports every pair exactly. Each pair identifies the intended program alone. No signing identifier belongs to an interpreter: the reader refuses only the names it knows, and one such as `com.example.python3.11` gets past it.
 - [ ] The name and vendor read clearly. No payment, sponsorship or vendor request changes a label.
 - [ ] The program's role supports its kind, surface, session behavior and scope. It cannot claim a browser or unrelated scripts.
 - [ ] The sequence, date, digest, tests and documentation agree. CI passes. Missing evidence keeps an entry out.

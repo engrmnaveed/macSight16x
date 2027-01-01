@@ -235,7 +235,7 @@ Candidate list for launch, to confirm each is current and to fingerprint: Claude
 |---|---|---|---|---|
 | Claude Code | agent | yes | Coding agent | Claude Code 2.1.335, as the Claude app ships it |
 | Codex | agent | yes | Coding agent | The Codex command-line program in ChatGPT 26.1201.41126 |
-| GitHub Copilot CLI | agent | yes | Coding agent | The probe read GitHub Copilot CLI 1.0.129 on macOS 27.2.1 on 29 December 2026 after installation with the maker's script |
+| GitHub Copilot CLI | agent | yes | Coding agent | The probe read GitHub Copilot CLI 1.0.129 on macOS 27.2.1 on 29 December 2026 after installation with the maker's script, without an account or a task |
 | Claude | app | no | Model only | Claude 18.35363.2 |
 | ChatGPT | app | no | Model only | ChatGPT 26.1201.41126 |
 | Cursor | app | no | Model only | Cursor 3.31.15 |

@@ -141,7 +141,7 @@ struct ShippedRegistryTests {
         {
           "key": "lm-studio",
           "name": "LM Studio",
-          "vendor": "LM Studio",
+          "vendor": "Element Labs",
           "kind": "app",
           "surface": "desktop",
           "sessionRoot": false,
