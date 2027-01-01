@@ -38,12 +38,30 @@ extension LoopbackTests {
                 updates.pressSettingsRow()
                 updates.pressSettingsRow()
                 updates.press(.update)
+                let page = updates.model.windowContent(now: .now, formatter: Self.formatter)
+                #expect(page?.headline == "Checking for a newer version…")
+                if daily {
+                    updates.press(.cancel)
+                    updates.handle(.turned(isAutomatic: false))
+                    app.advance(by: .seconds(3600))
+                }
                 try await Task.sleep(for: LoopbackTests.quiet)
                 #expect(updates.model.session == .checking)
                 #expect(updates.model.settingsRow(now: .now, formatter: Self.formatter) == row)
-                let page = updates.model.windowContent(now: .now, formatter: Self.formatter)
-                #expect(page?.headline == "Checking for a newer version…")
                 #expect(server.connections == 1 && server.requests.count == 1 && server.hangups == 0)
+            }
+        }
+
+        @Test func `a press already two minutes old makes no request`() async throws {
+            try await withMadeUpApp(.same) { app, server in
+                app.updater.start()
+                app.updater.check(since: app.updater.checkTime - .seconds(120))
+                let first = try await app.end()
+                #expect(first == [.failed(.noAnswer), .ended])
+                #expect(server.connections == 0)
+                let next = try await app.check()
+                #expect(next.contains(where: \.isNothingNewer))
+                #expect(server.connections == 1)
             }
         }
 
@@ -61,6 +79,15 @@ extension LoopbackTests {
             }
             try await withMadeUpApp(answers) { app, server in
                 let updates = try Start.updates(of: app, isTold: true)
+                let receive = app.updater.report
+                var failed: UpdateModel?
+                app.updater.report = { [weak updates] word in
+                    receive(word)
+                    if word == .failed(.noAnswer), failed == nil {
+                        failed = updates?.model
+                        updates?.pressSettingsRow()
+                    }
+                }
                 updates.press(reply == .trickle ? .update : .checkNow)
                 let pieces = switch reply {
                 case .silence: 0
@@ -72,15 +99,14 @@ extension LoopbackTests {
                 updates.pressSettingsRow()
                 #expect(updates.model.session == .checking && server.hangups == 0)
                 app.advance(by: .seconds(1))
-                try await Self.wait { updates.model.fault != nil }
-                #expect(updates.model.settingsRow(now: .now, formatter: Self.formatter).text == "Couldn't check.")
+                try await Self.wait { updates.model.session == .none && server.hangups > 0 }
+                let fault = try #require(failed)
+                #expect(fault.settingsRow(now: .now, formatter: Self.formatter).text == "Couldn't check.")
                 if reply == .trickle {
-                    let page = updates.model.windowContent(now: .now, formatter: Self.formatter)
+                    let page = fault.windowContent(now: .now, formatter: Self.formatter)
                     #expect(page?.headline == "Couldn't check.")
                 }
-                #expect(updates.model.answer == nil)
-                updates.pressSettingsRow()
-                try await Self.wait { updates.model.session == .none && server.hangups > 0 }
+                #expect(fault.answer == nil)
                 #expect(updates.model.answer?.newest.build == 3)
                 #expect(updates.model.fault == nil)
                 #expect(server.connections == 2 && server.hangups == 1)
