@@ -5,6 +5,7 @@ import SightCore
 import SightExplain
 import SightPresentation
 @testable import SightUpdates
+import Sparkle
 import Testing
 
 extension LoopbackTests {
@@ -58,6 +59,58 @@ extension LoopbackTests {
             }
         }
 
+        /// Call off the uninstall synchronously, inside Sparkle's call between the list and its answer.
+        @Test(arguments: PausedList.allCases)
+        func `a daily answer after a call-off still answers for the list read while stopped`(
+            list: PausedList
+        ) async throws {
+            let answers = MadeUpAnswers { .init(body: list.body($0), waits: true) }
+            try await withMadeUpApp(answers, isAutomatic: true) { app, server in
+                app.noteWrongSignature(.distantPast) // Sparkle reads even the unsigned list. Sight must refuse it.
+                let store = UpdateAnswerStore(storage: app.defaults)
+                if list == .old {
+                    let later = try #require(UpdateRelease(version: "1.0.2", build: "5"))
+                    store.keep(UpdateAnswer(date: .distantPast, newest: later, listed: later))
+                }
+                let known = store.read()
+                let record = app.updater.report
+                let updates = try Start.updates(of: app, isTold: true)
+                let receive = app.updater.report
+                app.updater.report = {
+                    record($0)
+                    receive($0)
+                }
+                updates.handle(.launched)
+                try await Time.wait { server.pieces == 1 }
+                try #require(await updates.stopUpdates(within: .zero))
+                let driver = try #require(app.updater.conversation)
+                app.defaults.removeObject(forKey: "SUScheduledCheckInterval")
+                let observer = NotificationCenter.default.addObserver(
+                    forName: .SUUpdaterDidFinishLoadingAppCast, object: nil, queue: nil
+                ) { _ in
+                    MainActor.assumeIsolated {
+                        #expect(driver.isPaused && app.reports == [.began])
+                        #expect(updates.model.answer == known && store.read() == known)
+                        #expect(app.defaults.object(forKey: "SUScheduledCheckInterval") == nil)
+                        var history = driver.unsigned
+                        let early = history.sawUnsigned(at: app.updater.checkTime + UnsignedLists.wait)
+                        #expect(!early)
+                        updates.resumeUpdates()
+                        updates.press(.update)
+                    }
+                }
+                defer { NotificationCenter.default.removeObserver(observer) }
+                server.finishAnswer()
+                try await Time.wait { driver.check == nil || app.reports.contains(where: \.isFind) }
+                try #require(app.reports.prefix(2) == [.began, .began])
+                try await list.verify(updates, app: app, server: server, known: known)
+                var history = driver.unsigned
+                let waited = history.sawUnsigned(at: app.updater.checkTime + UnsignedLists.wait)
+                #expect(waited == (list == .unsigned))
+                #expect(server.requests.count == 1)
+            }
+        }
+
         /// The daily answer comes before the uninstall is called off. It cannot write back the deleted settings.
         @Test func `an answer while stopped is left alone and the next press asks afresh`() async throws {
             let answers = MadeUpAnswers { .init(body: $0.newer, waits: true) }
@@ -87,6 +140,48 @@ extension LoopbackTests {
                 #expect(server.connections == 2)
             }
         }
+    }
+}
+
+enum PausedList: CaseIterable {
+    case unsigned, leftOut, old, signed
+
+    func body(_ lists: MadeUpLists) -> Data {
+        switch self {
+        case .unsigned: MadeUpLists.list(version: "1.0.1", build: "4")
+        case .leftOut: lists.newer(with: "<sparkle:minimumUpdateVersion>99</sparkle:minimumUpdateVersion>")
+        case .old, .signed: lists.newer
+        }
+    }
+
+    @MainActor
+    func verify(_ updates: AppUpdates, app: MadeUpApp, server: LoopbackServer, known: UpdateAnswer?) async throws {
+        switch self {
+        case .unsigned:
+            #expect(app.reports == [.began, .began, .failed(.listNotSigned), .ended])
+            #expect(updates.model.fault == .listNotSigned && updates.model.answer == nil)
+            if case .offered = updates.model.session {
+                updates.handle(.showedOffer(date: .distantPast))
+                updates.press(.updateAndReopen)
+                try await LoopbackTests.Time.wait { server.requests.count > 1 }
+                updates.press(.cancel)
+            }
+        case .leftOut:
+            let nothingNewer = app.reports.contains(where: \.isNothingNewer)
+            #expect(!nothingNewer)
+            #expect(updates.model.answer?.beyond?.release.build == 4)
+        case .old:
+            #expect(updates.model.fault == .noAnswer && updates.model.answer == known)
+            #expect(UpdateAnswerStore(storage: app.defaults).read() == known)
+        case .signed:
+            if case let .offered(offer) = updates.model.session {
+                #expect(offer.release.build == 4 && updates.model.answer?.listed == offer.release)
+            } else {
+                Issue.record("No offer")
+            }
+        }
+        updates.press(.notNow)
+        try await LoopbackTests.Time.wait { app.reports.contains(.ended) }
     }
 }
 
