@@ -128,6 +128,28 @@ struct SystemFeedMergeTests {
 
     // MARK: - A pass that should not wait
 
+    @Test(arguments: [SystemRoute.overview, .cpu])
+    func `an urgent pass survives a range change while points are held`(page: SystemRoute) async {
+        let (world, store) = await SystemFeedStoreTests.world(range: .day, from: -60)
+        await world.show(page)
+        world.feed.take(Self.pass(at: 0, cores: 1))
+        await world.feed.settle()
+        await store.hold()
+        await world.provider.hold(.points)
+        for second in [2.0, 4] {
+            world.clock.set(World.start.addingTimeInterval(second))
+            world.feed.take(Self.pass(at: second, cores: second))
+        }
+        await world.provider.waitUntilHeld()
+        world.feed.setRange(.week)
+        await world.provider.release()
+        await world.feed.settle(awaitingHistory: false)
+        #expect(world.feed.isReadingStore)
+        #expect(Self.coresShown(world) == 4)
+        await store.release()
+        await world.feed.settle()
+    }
+
     /// A refresh ranked the first waiting pass, but put off publishing it until the store answers. With no
     /// wakeup in between, the next pass must publish even though the lists the refresh made are recent.
     @Test func `a pass ranked but unseen still counts as waiting`() async {

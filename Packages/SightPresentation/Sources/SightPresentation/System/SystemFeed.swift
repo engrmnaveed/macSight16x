@@ -303,7 +303,8 @@ extension SystemFeed {
     /// Take the pass with "now". Keep the inputs, never the feed, across a provider call.
     private func nextRound(_ page: SystemRoute) -> (@MainActor () async -> Void)? {
         let work = pending
-        pending = []
+        // A change of range can drop the model. Keep an urgent pass due until a model reaches the page.
+        pending.formIntersection(.lists)
         guard !work.isEmpty, work != .history || charts.hasAnswer else { return nil }
         let time = now()
         let begun = epoch
@@ -384,6 +385,9 @@ extension SystemFeed {
     private func shows(_ readings: SystemReadings, epoch begun: Int) -> Bool {
         guard begun == epoch, ChartRange(range) == readings.range else { return false }
         shownPass = readings.lists?.time
+        if !passIsWaiting {
+            pending.remove(.lists)
+        }
         isFromBeforeErase = false
         return true
     }
