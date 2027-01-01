@@ -102,7 +102,8 @@ def committed_pins(root):
             raise CouldNotRun(shown + " does not have the shape SwiftPM gives it")
         with open(os.path.join(packages, name, "Package.swift"), "rb") as manifest:
             if document.get("originHash") != hashlib.sha256(manifest.read()).hexdigest():
-                raise CouldNotRun(shown + " has an originHash that does not match Package.swift")
+                raise CouldNotRun(shown + " has a missing or stale originHash. Run "
+                                  "swift package --package-path Packages/{} resolve".format(name))
     return pins
 
 
