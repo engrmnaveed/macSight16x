@@ -95,6 +95,7 @@ class Releases(unittest.TestCase):
         self.changes, self.project = NOTES, "    CURRENT_PROJECT_VERSION: 887766\n"
         self.releases, self.overrides, self.files = [], {}, {}
         self.stop, self.failure, self.hook = None, None, lambda *args: None
+        self.fault = None
         self.wrong_proof, self.no_read = None, False
         stack = contextlib.ExitStack()
         self.addCleanup(stack.close)
@@ -106,7 +107,8 @@ class Releases(unittest.TestCase):
                                            on_the_disk=lambda _: self.event("sync")))
         stack.enter_context(patch.multiple(r.Checkout, clone=lambda _: self.event("clone"),
                                            check_out=lambda checkout, _: self.checkout(Path(checkout.folder)),
-                                           is_exact=lambda _: True, commit_of=lambda *_: COMMIT, is_ancestor=lambda *_: True))
+                                           is_exact=lambda _: self.fault != "checkout", commit_of=lambda *_: COMMIT,
+                                           is_ancestor=lambda *_: True))
         stack.enter_context(patch.object(r.Tools, "run", lambda tools, *a, **kw: self.call(tools, *a, **kw)))
         stack.enter_context(patch.object(os, "geteuid", return_value=501))
         stack.enter_context(patch.object(sys.stdin, "isatty", return_value=True))
@@ -117,6 +119,8 @@ class Releases(unittest.TestCase):
     def checkout(self, folder):
         self.event("checkout")
         shutil.copytree(self.root / "Scripts", folder / "Scripts")
+        if self.fault in (r.OWN_PLACE, writer["PLACE"]):
+            (folder / self.fault).write_bytes(b"another script")
         (folder / "project.yml").write_text(self.project + "    SIGHT_PRODUCT_NAME: Made Up\n"
                                            "    SIGHT_BUNDLE_ID_PREFIX: invalid.made-up\n")
         (folder / "CHANGELOG.md").write_text(f"## {self.version}\n{self.changes}\n## Older\nOther\n")
@@ -181,15 +185,23 @@ class Releases(unittest.TestCase):
                 self.assertEqual(Path(args[-1]).read_bytes(), IMAGE)
                 volume = Path(args[-2])
                 (volume / "Applications").symlink_to("/Applications")
+                if self.fault == "volume":
+                    (volume / "extra").touch()
                 contents = volume / "Made Up.app/Contents"
                 contents.mkdir(parents=True)
                 info = dict(CFBundleName="Made Up", CFBundleIdentifier="invalid.made-up", SightBuildModified="",
                             SightBuildCommit=COMMIT[:7], CFBundleShortVersionString=self.version, CFBundleVersion=self.build,
                             LSMinimumSystemVersion="26.0", SUPublicEDKey=self.public.decode())
+                if self.fault in ("CFBundleName", "CFBundleIdentifier"):
+                    info[self.fault] = "other"
                 (contents / "Info.plist").write_bytes(plistlib.dumps({**info, **self.overrides}))
             self.event(args[0])
         elif program in (r.CODESIGN, r.XCRUN):
             self.event(Path(program).name)
+            if "--strict" in args:
+                self.assertIn(r.DEVELOPER_ID.format(TEAM), args)
+            if self.fault == (Path(args[-1]).suffix, args[1]):
+                return 1, "", TOOL_TEXT
             if "--verbose=4" in args:
                 out = "Timestamp=made up\nCodeDirectory flags=0x10000(runtime)"
         elif program == r.SWIFT:
@@ -354,6 +366,12 @@ class Releases(unittest.TestCase):
         self.releases.append(dict(tag_name="v1.5.0", draft=False, prerelease=False))
         self.attempt()
 
+    def test_one_byte_more(self):
+        body = self.second().split(MARK)[0]
+        self.previous.write_bytes(self.sealed(body + b" "))
+        self.attempt()
+        self.assertIn("verify", self.events)
+
     def test_forbidden(self):
         body = self.second().split(MARK)[0]
         for field in ["minimumUpdateVersion", "phasedRolloutInterval", "channel", "informationalUpdate"]:
@@ -406,8 +424,24 @@ class Releases(unittest.TestCase):
             path.write_bytes(b"wrong")
             self.attempt()
             path.write_bytes(self.files[self.url + name])
-        self.releases.insert(0, dict(tag_name="v10.0.0", draft=False, prerelease=False))
+
+    def test_newest_final_only(self):
+        self.releases.insert(0, dict(tag_name="v1.0.1", draft=False, prerelease=False))
         self.attempt()
+        self.assertNotIn("attach", self.events)
+
+    def test_numeric_tag_order(self):
+        self.second()
+        self.previous.write_bytes(self.attempt(True))
+        self.publish("10.0.0", "13")
+        self.assertEqual(self.attempt(True).count(b"<item>"), 3)
+
+    def test_release_checks(self):
+        for self.fault in [(".dmg", "--strict"), (".dmg", "--check-notarization"), (".dmg", "validate"),
+                           (".app", "--strict"), (".app", "--check-notarization"), "volume", "CFBundleName",
+                           "CFBundleIdentifier", writer["PLACE"], r.OWN_PLACE, "checkout"]:
+            with self.subTest(fault=self.fault):
+                self.attempt()
 
     def test_account_and_final_only(self):
         for tag in ["v1.0.0-rc.1", "v1.0.0+999", "--trial", "v01.0.0"]:
