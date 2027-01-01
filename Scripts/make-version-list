@@ -63,9 +63,9 @@ def fields(item):
             f'sparkle:edSignature="{item.signature}"/></item>\n')
 
 
-def render(items):
+def render(product, items):
     return ('<?xml version="1.0" encoding="utf-8"?>\n'
-            f'<rss version="2.0" xmlns:sparkle="{SPACE}">\n<channel><title>16x Sight</title>\n'
+            f'<rss version="2.0" xmlns:sparkle="{SPACE}">\n<channel><title>{escape(product)}</title>\n'
             + "".join(map(fields, items)) + "</channel></rss>\n").encode()
 
 
@@ -223,7 +223,7 @@ class Writer(r.Tools):
             require(re.fullmatch("[1-9][0-9]*", item.length))
             require(item.url == address(tag, r.image_name(r.Request("release", tag, None), self)))
         # No other markup, spelling, extra attribute, duplicate or ignored field may disappear.
-        require(render(items) == body)
+        require(render(self.product, items) == body)
         return items
 
     def order(self, build, minimum, last):
@@ -265,7 +265,7 @@ class Writer(r.Tools):
         new = Item(self.version, self.build, self.minimum, notes, address(self.tag, self.image.name),
                    str(self.length), signed)
         items = old + [new]
-        body = render(items)
+        body = render(self.product, items)
         require(body.startswith(prefix) and self.parse(body) == old + [new])
         self.step = "Couldn’t verify the signed list."
         self.body.write_bytes(body)
