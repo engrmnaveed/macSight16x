@@ -27,12 +27,19 @@ extension HeavyHour {
         let sessions = try await store.sessions(during: Self.span, limit: 100)
         try #require(sessions.unreadable == 0 && !sessions.isCut && sessions.sessions.count == 60)
         let roots = Dictionary(uniqueKeysWithValues: sessions.sessions.map { ($0.id, $0.session.root) })
+        var ids: [ActorKey: ActorID] = [:]
         for life in lives {
             let stored = rows.removeValue(forKey: life.first.id)
             let row = try #require(stored)
             try #require(life.matches(row), "connection \(life.first.id)")
+            let key = row.attribution.actor.key
+            try #require(life.hasIdentity(key))
+            if let earlier = ids.updateValue(row.actorID, forKey: key) {
+                try #require(earlier == row.actorID)
+            }
             try #require(row.sessionID.flatMap { roots[$0] } == life.program.made.session)
         }
+        #expect(ids.count == actors.count)
         #expect(rows.isEmpty)
         try await Self.coverage(store.observation(over: Self.span))
         try await Self.sums(page.records, store)
@@ -162,6 +169,19 @@ extension HeavyHour {
 }
 
 extension HeavyHour.Life {
+    /// Work straight from the script. A bug in the writer's actor key must not change the expected bytes too.
+    func hasIdentity(_ key: ActorKey) -> Bool {
+        guard !key.isTruncated else { return false }
+        let made = program.made
+        if let session = made.session {
+            return key.kind == .registryAgent && key.payload.elementsEqual(session.agent.rawValue.utf8)
+        }
+        if let bundle = made.bundle {
+            return key.kind == .appBundle && key.payload.elementsEqual(bundle.utf8)
+        }
+        return key.kind == .programPath && key.payload.elementsEqual(made.path.utf8)
+    }
+
     func matchesPlace(_ facts: FlowFacts, _ destination: FlowFact<DestinationKey>, afterChange: Bool) -> Bool {
         let omit = program.omitted.map { afterChange || !$0.joinsLater } ?? false
         guard case let .known(remote) = first.remote else { return false }
@@ -185,7 +205,6 @@ extension HeavyHour.Life {
             && facts.end?.isExact == final.end?.isExact && facts.end?.isInsideGap == insideGap
             && matchesPlace(facts, row.destination, afterChange: true)
             && row.firstContact.forActor == contact && row.firstContact.forMac == contact
-            && row.attribution.actor.key == ActorKey(of: program.made.actor)
             && row.attribution.joinFlags.contains(.mayHaveLostSession) == (program.omitted == .lostSession)
     }
 }
