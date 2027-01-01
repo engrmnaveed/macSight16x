@@ -8,6 +8,64 @@ import Synchronization
 import Testing
 
 extension UninstallRunTests {
+    @Test func `a reachable record without a lock cannot be deleted`() async throws {
+        let rig = try RecordingRig()
+        let first = try await rig.running()
+        try await rig.record(1, by: first, count: 1)
+        _ = await first.stop(.quit)
+
+        // Prevent taking the place, then leave the record and its folder entirely removable.
+        let files = FileManager.default
+        let lock = OpenCopy.file(beside: rig.file)
+        try files.removeItem(at: lock)
+        try files.createDirectory(at: lock, withIntermediateDirectories: false)
+        let owner = rig.make()
+        await owner.start()
+        try #require(await owner.started.place == nil)
+        try files.removeItem(at: lock)
+        let example = Example()
+        let parts = try await example.make(owner)
+        #expect(parts.recordLink() == nil)
+        #expect(parts.isRecordWithinReach())
+        let model = Uninstaller(parts: parts)
+        model.ask()
+        while model.state == .idle {
+            try Task.checkCancellation()
+            await Task.yield()
+        }
+        model.answer(.deleteData)
+        #expect(try await end(model) == .anotherCopyOpen)
+        #expect(await example.login.isOn)
+        #expect(example.trash.calls.withLock { $0.isEmpty })
+        #expect(await parts.stopEverything(keepsRecord: false, within: .seconds(10)) == .stopped)
+        #expect(await parts.deleteRecord() == .failed)
+        #expect(try rig.count("SELECT count(*) FROM flow") == 1)
+    }
+
+    @Test func `a live link cannot stand in for a missing lock at the end of Keep`() async throws {
+        let rig = try RecordingRig()
+        let database = try await SightDatabase.open(at: rig.file)
+        try #require(database.close())
+        let link = rig.folder.appending(path: "linked.sqlite")
+        try FileManager.default.createSymbolicLink(at: link, withDestinationURL: rig.file)
+        let owner = rig.make { $0.location = { link } }
+        let example = Example()
+        // These parts predate the place. They can find the link but cannot see the other copy through a lock.
+        let parts = try await example.make(owner)
+        let start = Task { await owner.start() }
+        try await rig.finishStarting(owner, start)
+        let second = try OpenCopy(beside: link)
+        defer { withExtendedLifetime(second) {} }
+        #expect(!second.mayRecord)
+        #expect(parts.recordLink() == .file)
+        let model = try await answer(parts, keep: true)
+        #expect(try await end(model) == .anotherCopyOpened(loginItemLeftOff: false))
+        #expect(await example.login.isOn)
+        #expect(example.trash.calls.withLock { $0.isEmpty })
+        #expect(FileManager.default.fileExists(atPath: example.cache.path))
+        #expect(FileManager.default.fileExists(atPath: rig.file.path))
+    }
+
     @Test(arguments: [true, false], [true, false])
     func `the disk away at startup gets its own notice for either answer`(folder: Bool, keep: Bool) async throws {
         let rig = try RecordingRig()
