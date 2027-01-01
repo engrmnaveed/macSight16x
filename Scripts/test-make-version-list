@@ -1,11 +1,8 @@
 #!/usr/bin/python3 -I
 # SPDX-License-Identifier: Apache-2.0
 """Test the writer with private files and stand-ins at every call out. No signer or keychain is needed."""
-import base64, hashlib, json, plistlib
-import contextlib, io, runpy
-import errno, os, shutil, tempfile
-import select, signal, subprocess, sys
-import unittest
+import base64, contextlib, errno, hashlib, io, json, os, plistlib
+import runpy, select, shutil, signal, subprocess, sys, tempfile, unittest
 from pathlib import Path
 from unittest.mock import patch
 
@@ -39,7 +36,6 @@ while let line = readLine() {
     fflush(stdout)
 }
 """
-
 
 class Releases(unittest.TestCase):
     @classmethod
@@ -347,6 +343,10 @@ class Releases(unittest.TestCase):
         self.previous.write_bytes(kept)
         for tag in ["v1.0.0", "v2.0.9999", "v10.0.0"]:
             self.attempt(never=[tag])
+            remaining = [row for row in self.releases if row["tag_name"] != tag]
+            with self.subTest(deleted=tag), patch.object(self, "releases", remaining):
+                self.assertIn("previous list doesn’t match", self.attempt())
+                self.assertIn("previous list doesn’t match", self.attempt(never=[tag]))
         self.publish("12.0.0", "15")
         self.assertIn(b"Never listed: v2.0.9999 v11.0.0</description>", self.attempt(True, never=["v11.0.0"]))
 
