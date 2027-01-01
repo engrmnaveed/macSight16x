@@ -110,6 +110,8 @@ public struct DestinationRow: Sendable, Equatable {
         case let .thisMac(name, _):
             let service = name.flatMap { SentenceName(service: $0).placed(.destination, bracketed: false) }
             return (Line(RowKey.thisMac.text()), Line(service ?? LedgerKey.thisMacOnly.text()))
+        case .notKept where destination == .ofWebView:
+            return (Line(RowKey.notKept.text()), Line(LedgerKey.webPage.text()))
         case .notKept:
             let why = destination.isOfBrowser ? AgentsListKey.browsersNotKept.text() : LedgerKey.placeNotKept.text()
             return (Line(RowKey.notKept.text()), Line(why))

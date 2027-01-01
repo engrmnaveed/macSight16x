@@ -24,6 +24,7 @@ struct LedgerRestTests {
         case let .thisMac(port): "port \(port)"
         case .thisMacPortNotKnown: "this Mac"
         case .browsers: "browsers"
+        case .webView: "web page"
         case .notKept: "not kept"
         }
     }

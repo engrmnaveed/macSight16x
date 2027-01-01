@@ -186,7 +186,7 @@ struct StoredConnectionTests {
             .address(.ipv4(198, 51, 100, 1), nameUnknown: .notCovered),
             .address(.ipv4(198, 51, 100, 2), nameUnknown: .notCovered), .notKept,
         ])
-        #expect(latest.last??.destination == .notKept)
+        #expect(latest.last??.destination == .ofWebView)
         #expect(Set(latest.map { $0?.subject.id }).count == 1)
         let ledger = page.ledger(at: 100)
         #expect(ledger.entries.map(\.destination.isOfBrowser) == [false, false, false])
@@ -194,11 +194,34 @@ struct StoredConnectionTests {
         #expect(ledger.entries.map(\.connections.number) == [1, 1, 1])
         let programs = LedgerByProgram(ledger).programs
         #expect(programs.map(\.placeCount) == [2])
-        #expect(programs.map(\.notKept) == [1] && programs.map(\.ofBrowser) == [0])
+        #expect(programs.map(\.ofBrowser) == [0])
+        let program = try #require(programs.first)
+        let row = ProgramRow(program, of: ledger, context: LedgerWords.context)
+        #expect(row.notes.map(\.text) == [Self.webPage])
     }
 
-    // MARK: - Who made it
+    private static let webPage = "This may be a web page, so Sight doesn't keep what it was connected to."
 
+    @Test(arguments: [MadeFacts.notKept, .address(1)])
+    func `only the web helper's connections give the web page explanation`(facts: MadeFacts) async throws {
+        let mail = MadeDay.Maker.mail(webView: true)
+        let page = try await Self.page(mail, to: facts) { day, run in
+            try day.add(2, by: .program(1), to: .notKept, in: run, at: 20)
+        }
+        let ledger = page.ledger(at: 100)
+        let rows = ledger.entries.map { DestinationRow($0, context: LedgerWords.context) }
+        let other = "Sight couldn't keep what this was connected to."
+        #expect(rows.map(\.group) == [.notKept, .notKept])
+        #expect(rows.map { $0.detail?.sentence.text } == [Self.webPage, other])
+        let programs = LedgerByProgram(ledger).programs.map { ProgramRow($0, of: ledger, context: LedgerWords.context) }
+        #expect(programs.map { $0.title?.text } == ["Not kept", "Not kept"])
+        #expect(programs.map { $0.notes.map(\.text) } == [[Self.webPage], [other]])
+    }
+}
+
+// MARK: - Who made it
+
+extension StoredConnectionTests {
     @Test func `a program has the name that was stored with it`() async throws {
         let subject = try await Self.told().subject
         #expect(subject.name == .observed(ObservedString("tool-1")))

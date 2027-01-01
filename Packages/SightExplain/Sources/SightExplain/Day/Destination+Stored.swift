@@ -36,13 +36,16 @@ extension Destination {
         )
     }
 
-    /// Why a far end is not there: Sight keeps none of a browser, or of a session that it treats as one, and of any
-    /// other program it could not tell in time.
+    /// Sight keeps no place of a browser, a session it treats as one or the system's web helper. Other programs
+    /// could not be told from a browser in time.
     private static func notKept(of attribution: FlowAttribution, _ browsers: BrowserList) -> Destination {
         if let program = attribution.rootProgram {
             return browsers.standing(of: program).isBrowser ? .ofBrowsersSession : .notKept
         }
-        return browsers.isKnownBrowser(attribution) ? .ofBrowser : .notKept
+        if browsers.isKnownBrowser(attribution) {
+            return .ofBrowser
+        }
+        return browsers.isWebView(attribution) ? .ofWebView : .notKept
     }
 
     private static func elsewhere(

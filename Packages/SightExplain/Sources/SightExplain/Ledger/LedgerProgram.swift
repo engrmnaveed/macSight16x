@@ -43,9 +43,14 @@ public struct LedgerProgram: Sendable, Equatable {
     /// lists no more than so many places.
     let mayHaveMorePlaces: Bool
 
-    /// How many of its connections went to places that are not kept: as those of a browser or of a session Sight treats
-    /// as one, and otherwise.
+    /// How many of its connections had no place kept, by reason.
+    /// A browser or a session Sight treats as one.
     let ofBrowser: Int
+
+    /// The system program that connects for web pages.
+    let ofWebView: Int
+
+    /// A program Sight could not tell from a browser in time.
     let notKept: Int
 
     /// Why it has the mark "Agent inside", or `nil` where it has none.

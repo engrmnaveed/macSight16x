@@ -66,6 +66,9 @@ struct OwnListTests {
             let attribution = try Self.attribution(actor, at: service, Self.signature(name, team: nil))
             #expect(list.clearsFarEnd(of: attribution))
             #expect(!list.isKnownBrowser(attribution))
+            #expect(list.isWebView(attribution))
+            let unread = try Self.attribution(actor, at: service, .unknown(.notReported))
+            #expect(!list.isWebView(unread))
         }
     }
 
@@ -78,6 +81,7 @@ struct OwnListTests {
                 let signing = Self.signature(program.signingIdentifier.untrusted, team: program.team?.untrusted)
                 let attribution = try Self.attribution(.program(path: ObservedString(path)), at: path, signing)
                 #expect(list.isKnownBrowser(attribution) == (entry.kind == .browser), "\(entry.name.untrusted)")
+                #expect(list.isWebView(attribution) == (entry.kind == .webViews))
             }
         }
     }

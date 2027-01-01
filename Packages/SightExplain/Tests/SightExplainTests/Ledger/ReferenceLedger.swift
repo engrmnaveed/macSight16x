@@ -92,13 +92,13 @@ struct ReferenceLedger {
     }
 
     private func isNotKept(_ place: LedgerPlace) -> Bool {
-        place.site == .notKept || place.site == .browsers
+        place.site == .notKept || place.site == .browsers || place.site == .webView
     }
 
     private func isThisMac(_ place: LedgerPlace) -> Bool {
         switch place.site {
         case .thisMac, .thisMacPortNotKnown: true
-        case .browsers, .notKept, .service, .host, .address: false
+        case .browsers, .webView, .notKept, .service, .host, .address: false
         }
     }
 
@@ -111,7 +111,7 @@ struct ReferenceLedger {
         else { throw Refused.empty }
         return try LedgerEntry(
             destination: isNotKept(place)
-                ? (place.site == .browsers ? .ofBrowser : .notKept)
+                ? (place.site == .browsers ? .ofBrowser : first.last.destination)
                 : destination(first.last.destination, members),
             account: place.account,
             users: users(place, members),

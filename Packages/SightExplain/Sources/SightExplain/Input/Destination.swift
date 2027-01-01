@@ -38,24 +38,42 @@ public struct Destination: Sendable, Equatable {
     /// (`ofBrowser`), or treats the session that did as one (`ofBrowsersSession`). It is `false` for one that is kept,
     /// and for one that is not kept because its program could not be told from a browser in time, an agent's included:
     /// that program is not known to be one, so nothing said of the connection may name a browser.
-    public let isOfBrowser: Bool
+    public var isOfBrowser: Bool {
+        omission == .browser || omission == .session
+    }
 
     /// Whether it is that of an agent's or a bot's session, which Sight treats as a browser and never calls one.
-    let isOfSession: Bool
+    var isOfSession: Bool {
+        omission == .session
+    }
+
+    /// Whether the record tells us why the place is missing. Never said of another account.
+    var hasOmissionReason: Bool {
+        omission != nil
+    }
+
+    private enum Omission: Sendable {
+        case browser, session, webView
+    }
+
+    private let omission: Omission?
 
     /// The destination that stands for every one that is not kept: no name, claim, category or owner. A connection is
-    /// refused with any other whose naming says it is not kept (`ConnectionActivity`), but for the two below.
+    /// refused with any other whose naming says it is not kept (`ConnectionActivity`), but for the three below.
     public static let notKept = Destination(naming: .notKept, claim: nil, category: nil, ownerKnown: false)
 
+    /// The listed program for web pages connected. The app it connects for can have places of its own.
+    static let ofWebView = Destination(omission: .webView)
+
     /// The same, where Sight knows that a browser made the connection. Whoever makes the inputs says so, and only of a
-    /// program on the list of browsers, outside an agent's or a bot's session; `notKept` is for every other. Of a
+    /// program on the list of browsers, outside an agent's or a bot's session. Of a
     /// subject with a session, or of another account's, a connection does not take it (`ConnectionActivity`).
-    public static let ofBrowser = Destination(notKeptOfSession: false)
+    public static let ofBrowser = Destination(omission: .browser)
 
     /// The same, where the program that an agent's or a bot's session was recognized by is on the list of browsers, so
     /// that Sight keeps no place of the session. It is not for a browser that such a session runs: what that does is
     /// the agent's. Only a connection of a session of the person's takes it (`ConnectionActivity`).
-    public static let ofBrowsersSession = Destination(notKeptOfSession: true)
+    public static let ofBrowsersSession = Destination(omission: .session)
 
     /// Makes a destination, without who its owner is.
     public init(naming: Naming, claim: ClaimedName?, category: CategoryKey?, ownerKnown: Bool) {
@@ -72,10 +90,9 @@ public struct Destination: Sendable, Equatable {
         self.init(naming: naming, claim: claim, category: category, ownerKnown: own != nil, owner: own)
     }
 
-    /// One that is not kept because Sight keeps no place of a browser, or of a session it treats as one.
-    private init(notKeptOfSession isOfSession: Bool) {
-        isOfBrowser = true
-        self.isOfSession = isOfSession
+    /// One left out by a known rule.
+    private init(omission: Omission) {
+        self.omission = omission
         naming = .notKept
         claim = nil
         category = nil
@@ -90,8 +107,7 @@ public struct Destination: Sendable, Equatable {
         ownerKnown: Bool,
         owner: ServiceOwner?
     ) {
-        isOfBrowser = false
-        isOfSession = false
+        omission = nil
         self.naming = naming
         self.claim = claim
         self.category = category

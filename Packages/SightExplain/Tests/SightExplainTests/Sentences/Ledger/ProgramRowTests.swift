@@ -40,6 +40,14 @@ struct ProgramRowTests {
 
     // MARK: The addresses
 
+    @Test func `an app can have a web view and a connection Sight could not identify in time`() throws {
+        let app = try Actors.app("Example Mail")
+        let row = try Self.only([Record(app, .ofWebView), Record(app, .notKept)])
+        #expect(row.notes.map(\.text) == [
+            "This may be a web page, so Sight doesn't keep what it was connected to.", Self.notTold,
+        ])
+    }
+
     struct Count: Sendable, CustomTestStringConvertible {
         let addresses: Int
         let title: String?

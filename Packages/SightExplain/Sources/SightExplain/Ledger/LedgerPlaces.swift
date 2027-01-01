@@ -49,7 +49,7 @@ extension LedgerPlaces: PlaceholderPrinting {
 /// Places that share one limit, apart from the others, so that a flood of one kind takes no place from another: a scan
 /// of addresses leaves this Mac's ports, what is not kept and every other account's places listed.
 enum LedgerPlaceKind: Hashable {
-    /// What is not kept: the browsers' place and the one for the rest, both always listed.
+    /// What is not kept, always listed separately by reason.
     case notKept
     /// The person's places on the network.
     case network
@@ -60,7 +60,7 @@ enum LedgerPlaceKind: Hashable {
 
     init(_ place: LedgerPlace) {
         self = switch (place.site, place.account) {
-        case (.browsers, _), (.notKept, _): .notKept
+        case (.browsers, _), (.webView, _), (.notKept, _): .notKept
         case (_, .another): .anotherAccounts
         case (.thisMac, .person), (.thisMacPortNotKnown, .person): .thisMac
         case (.service, .person), (.host, .person), (.address, .person): .network

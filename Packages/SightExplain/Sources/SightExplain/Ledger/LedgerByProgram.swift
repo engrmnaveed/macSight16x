@@ -123,6 +123,7 @@ private extension LedgerProgram {
             inOrder.reduce(0) { $0 + ($1.entry.place.site == site ? $1.user.connections : 0) }
         }
         ofBrowser = connections(.browsers)
+        ofWebView = connections(.webView)
         notKept = connections(.notKept)
         let isBrowser = ofBrowser > 0 && user.subject.session == nil
         let kept = isBrowser ? [] : inOrder.filter { !$0.entry.place.isNotKept }

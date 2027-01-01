@@ -118,7 +118,7 @@ struct DestinationRowTests {
         #expect(row.users.text.text == "Not known")
         let entry = try LedgerWords.entry([Record(Actors.otherAccount(), LedgerWords.address(77))])
         #expect(DestinationRow.lines(entry, context: Self.context).map(\.host) == [nil])
-        for destination in [Destination.notKept, .ofBrowser] {
+        for destination in [Destination.notKept, .ofBrowser, .ofWebView] {
             let notKept = try LedgerWords.row([Record(Actors.otherAccount(), destination)])
             #expect(notKept.group == .unrecognized)
             #expect(notKept.service() == "Another account on this Mac / Not kept")

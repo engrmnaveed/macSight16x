@@ -29,14 +29,14 @@ extension LedgerEntry {
         if case .service(_, _, .known) = destination.naming {
             throw .hostGivenWithService
         }
-        // Neither of the two that are not kept has a category or an owner: either would say what kind of place it was.
-        let isNotKept = destination == .notKept || destination == .ofBrowser
+        // A place that is not kept has no category or owner.
+        let isNotKept = destination == .notKept || destination == .ofBrowser || destination == .ofWebView
         guard kept == nil ? isNotKept : destination.naming != .notKept else {
             throw .keptDisagreesWithDestination
         }
         // `namesNoSite` is the rule a connection of another account's is held to when it is made. That a browser made
         // it is not said of another account's either.
-        guard account == .person || destination.namesNoSite && !destination.isOfBrowser else {
+        guard account == .person || destination.namesNoSite && !destination.hasOmissionReason else {
             throw .namedForAnotherAccount
         }
     }
