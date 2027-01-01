@@ -28,6 +28,7 @@ final class UpdateConversation: NSObject {
 
     private(set) var phase = UpdatePhase.checking
     private(set) var check: SPUUpdateCheck?
+    var afterCancellation: (() -> Void)?
     /// An uninstall can be called off while the daily answer is still coming in.
     var isPaused = false
     private var isClosed: Bool {
@@ -316,13 +317,13 @@ extension UpdateConversation: SPUUpdaterDelegate {
 
     func updater(_: SPUUpdater, didFinishUpdateCycleFor _: SPUUpdateCheck, error _: (any Error)?) {
         end()
+        take(&afterCancellation)?()
     }
 }
 
 // MARK: - What the library would show
 
 extension UpdateConversation: SPUUserDriver {
-    /// Never asked, since the delegate says so. Should it be, the setting stays what it is.
     func show(_: SPUUpdatePermissionRequest, reply: @escaping (SUUpdatePermissionResponse) -> Void) {
         reply(SUUpdatePermissionResponse(automaticUpdateChecks: isAutomatic(), sendSystemProfile: false))
     }
