@@ -170,19 +170,6 @@ extension MainWindowStateTests {
         #expect(state.backTitle == nil)
     }
 
-    /// Nothing about a session's page is kept between runs: the app keeps the section's name alone, and Agents comes
-    /// back from it on its list; the state has no way to be made on a session's page.
-    @Test func `a section kept as Agents opens on the list, and a damaged one on the opening section`() {
-        for stored in ["agents/12345", "agents.session", "Agents", "", "9"] {
-            let section = MainSection.restored(stored)
-            #expect(section == MainSection.opening, "\(stored)")
-            #expect(MainWindowState(section: section).agentsRoute == .list, "\(stored)")
-        }
-        let state = MainWindowState(section: MainSection.restored("agents"))
-        #expect(state.section == .agents)
-        #expect(state.agentsRoute == .list)
-    }
-
     // MARK: Depth
 
     /// Agents offers 1× alone until a session's page is built at 4×, so the View menu's two items do nothing there, on

@@ -55,20 +55,16 @@ public final class MainWindowState {
     /// How the day that the window shows was seen: a day of looks offers fewer depths (`MainSection.depths(on:)`).
     private let day: WindowDay
 
-    /// Makes a state on `section` if it is built, otherwise on the section the window opens on
-    /// (`MainSection.opening`); at 1× and an hour. Whoever makes it says which day the window shows: there is no
-    /// default, so that a live window cannot offer what only a day seen in full has.
+    /// Starts at 1× and an hour. The app chooses Activity for live mode and System for demo mode.
     public convenience init(section: MainSection? = nil, day: WindowDay) {
         self.init(section: section, sections: MainSection.built, day: day)
     }
 
-    /// Makes a state that may select `sections`, on `section` if it is one of them, otherwise on the section the
-    /// window opens on if it is one of them (System while Now, Activity, Agents and Network have no live source: the
-    /// lead's ruling on M2-11's review), otherwise on the first of them.
+    /// An unavailable section falls back to System or the first available section.
     init(section: MainSection?, sections: [MainSection], day: WindowDay) {
         self.sections = sections
         self.day = day
-        let opening = sections.contains(MainSection.opening) ? MainSection.opening : nil
+        let opening = sections.contains(.system) ? MainSection.system : nil
         self.section = section.flatMap { sections.contains($0) ? $0 : nil } ?? opening ?? sections.first ?? .system
     }
 

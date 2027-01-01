@@ -45,19 +45,6 @@ public enum MainSection: String, CaseIterable, Sendable, Codable, Hashable, Iden
         allCases.filter(\.isBuilt)
     }
 
-    /// The section the window opens on when none was kept: System while Now, Activity, Agents and Network have no live
-    /// source (the lead's ruling on M2-11's review: live mode would otherwise open on "Connections aren't visible
-    /// yet."), otherwise the first built one.
-    public static var opening: MainSection {
-        built.contains(.system) ? .system : (built.first ?? .system)
-    }
-
-    /// The section kept from an earlier run if it is built in this version, otherwise the one the window opens on.
-    public static func restored(_ stored: String?) -> MainSection {
-        guard let stored, let section = MainSection(rawValue: stored), section.isBuilt else { return opening }
-        return section
-    }
-
     /// Its name, as the sidebar lists it and the toolbar's title reads.
     public var title: String {
         switch self {
