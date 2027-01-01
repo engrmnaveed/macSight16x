@@ -11,8 +11,9 @@ public extension ObservedString {
     ///    characters, soft hyphens, and the characters that set or override the direction of text (U+061C, U+200E,
     ///    U+200F, U+202A to U+202E, U+2066 to U+2069). The zero-width joiner and non-joiner and the variation
     ///    selectors, which scripts and emoji need, are judged by their neighbours next.
-    /// 2. Each letter keeps its first four nonspacing or enclosing marks. A spacing mark, a joiner or a variation
-    ///    selector between them starts no new letter. A longer stack can cover the lines above and below.
+    /// 2. Keep the first four nonspacing or enclosing marks per letter, counting Arabic signs encoded as letters.
+    ///    A spacing mark, U+00A8, a joiner or a variation selector between them starts no new letter. Some Tibetan
+    ///    and Hebrew spellings use more than four and lose the extra marks here only.
     /// 3. A variation selector is kept only after a scalar it can vary: one that is not white space, a joiner or
     ///    another selector.
     /// 4. A zero-width joiner or non-joiner (U+200D, U+200C) is kept only between two scalars it can join: each
@@ -36,6 +37,15 @@ public extension ObservedString {
     /// end a name before an overfull letter and show the cut. Use `displayText` for display.
     var untrustedForSentence: String? {
         cleaned(limitingMarks: false)
+    }
+
+    /// Arabic vowel signs encoded as letters can draw on one spot. These include the small waw and yeh.
+    /// `displayText` counts them with the other marks and `SentenceName` cuts before the first one.
+    static func isMarkAsLetter(_ scalar: Unicode.Scalar) -> Bool {
+        switch scalar.value {
+        case 0x6E5, 0x6E6, 0xFC5E ... 0xFC63, 0xFE70 ... 0xFE7F: true
+        default: false
+        }
     }
 }
 
@@ -72,13 +82,11 @@ extension ObservedString {
 
     /// Count marks on one letter, even across a joiner or a spacing mark. A variation selector was handled above.
     private static func fits(_ scalar: Unicode.Scalar, marks: inout Int) -> Bool {
-        switch scalar.properties.generalCategory {
-        case .nonspacingMark, .enclosingMark:
+        let category = scalar.properties.generalCategory
+        if category == .nonspacingMark || category == .enclosingMark || isMarkAsLetter(scalar) {
             guard marks < 4 else { return false }
             marks += 1
-        case .spacingMark, .format:
-            break
-        default:
+        } else if category != .spacingMark, category != .format, scalar.value != 0xA8 {
             marks = 0
         }
         return true

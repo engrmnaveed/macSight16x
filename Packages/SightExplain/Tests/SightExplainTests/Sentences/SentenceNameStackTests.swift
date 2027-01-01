@@ -44,6 +44,7 @@ struct SentenceNameStackTests {
     @Test(arguments: words)
     func `a word of a real script is whole, composed or with its marks apart`(_ word: Word) {
         for text in [word.text, word.text.decomposedStringWithCanonicalMapping] {
+            #expect(ObservedString(text).displayText == text)
             #expect(Names.observed(text).shown == "\u{2068}" + text + "\u{2069}")
         }
     }

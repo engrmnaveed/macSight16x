@@ -24,10 +24,9 @@ import SightNet
 /// own marks
 ///    cannot imitate the quotation marks a sentence puts around a name (the lead's rulings N3 and G6 on M2-10). Then it
 ///    is cut to `maximumCharacters` characters, its ellipsis included, never inside a character as a person sees it.
-///    A letter with more marks than one of any script needs, which would draw over the lines above and below, ends the
-///    name where it stands (`isStack`, `SentenceName+Stacks.swift`). Any cut leaves no white space, joiner or
-///    quotation mark before the ellipsis, which a name changed for any reason shows, so a name is never changed
-///    without it. A name of quotation marks alone has no text, as in step 3. A host is cut differently: from the left,
+///    The name ends before a letter over the limit for stacked marks (`isStack`, `SentenceName+Stacks.swift`).
+///    Any cut leaves no white space, joiner or quotation mark before the ellipsis. A name changed for any reason
+///    shows the ellipsis. A name of quotation marks alone has no text, as in step 3. A host is cut from the left,
 ///    at a dot, never inside its registrable domain. `SentenceName+Marks.swift` states the classes of characters this
 ///    step and step 7 read.
 /// 5. A name with any character beyond ASCII is wrapped in a first-strong isolate and a pop directional isolate, so

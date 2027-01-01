@@ -1,10 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
 
+import SightCore
+
 /// How many marks a letter of a name may carry.
 ///
 /// Marks do not make a line higher: a stack of them draws over the lines above and below it, and a program could lay
-/// its own name over a host or a reason that way. So a letter that carries more marks than one of any script needs ends
-/// the name, as a character of more than `maximumScalarsPerCharacter` scalars does.
+/// its own name over a host or a reason that way. A letter beyond these limits ends the name, even in Tibetan
+/// and Hebrew spellings that use five marks or more.
 ///
 /// The numbers are the least that keep the words of `SentenceNameStackTests` whole. The first two rules are those
 /// Unicode's security report gives for unlikely sequences of marks (UTS #39, §5.4). They alone still let four marks
@@ -27,32 +29,21 @@ extension SentenceName {
         var over = 0
         /// Those of a class that stands under it.
         var under = 0
-        /// Whether one mark comes twice in a row, which no script writes.
+        /// Whether one mark comes twice in a row.
         var repeats = false
 
-        /// Whether no letter of any script needs so many.
+        /// Whether the marks exceed a display limit.
         var isStack: Bool {
             count > maximumMarksInARow || over > maximumMarksOver || under > maximumMarksUnder || repeats
         }
     }
 
-    /// Whether a character is a stack of marks no script needs.
+    /// Whether the name must end before this character.
     static func isStack(_ character: Character) -> Bool {
         let scalars = character.unicodeScalars
-        guard !scalars.contains(where: isMarkAsLetter) else { return true }
+        guard !scalars.contains(where: ObservedString.isMarkAsLetter) else { return true }
         guard scalars.count > 1 else { return false }
         return scalars.count > maximumScalarsPerCharacter || rows(of: character).contains { $0.isStack }
-    }
-
-    /// Whether a scalar is an Arabic vowel sign that Unicode has as a letter: the forms of U+FC5E to U+FC63 and U+FE70
-    /// to U+FE7F, kept only for text of older encodings, and the small waw and yeh of the Quran's spelling. They have
-    /// no width, so any number of them stands on one spot, and each is a character of its own, which no count of a
-    /// letter's marks reaches. A name is written with the marks themselves (U+064B to U+0652), which are counted.
-    static func isMarkAsLetter(_ scalar: Unicode.Scalar) -> Bool {
-        switch scalar.value {
-        case 0x6E5, 0x6E6, 0xFC5E ... 0xFC63, 0xFE70 ... 0xFE7F: true
-        default: false
-        }
     }
 
     /// The marks of each letter of a character, which in some scripts is several letters joined. A joiner and a spacing
