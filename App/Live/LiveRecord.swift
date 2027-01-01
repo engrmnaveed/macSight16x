@@ -101,6 +101,7 @@ extension LiveWiring where Parts == RealParts {
             await jobs?.value
             let failure = await deleteRecord(in: store, using: wiring)
             deletion = nil
+            openingAfterDeletion = standing == .starting || standing == .opening
             if standing != .over {
                 if changes.isOwed, !changes.defaultUnknown {
                     _ = takeTurn()

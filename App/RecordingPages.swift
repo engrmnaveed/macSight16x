@@ -64,6 +64,7 @@ final class RecordingPages {
         record.willBegin = { [weak self] in
             guard let self else { return }
             var clearing = report
+            clearing.clearing = nil
             clearing.deleting = true
             clearing.standing = .opening
             clearing.days = nil

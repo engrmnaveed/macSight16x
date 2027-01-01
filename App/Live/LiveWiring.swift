@@ -17,7 +17,7 @@ actor LiveWiring<Parts: LiveParts> {
     nonisolated let browserSessions = BrowserSessions()
     var deletion: Task<EraseFailure?, Never>?
     private var deletions = 0
-    private var deletionsAtStart = 0
+    var openingAfterDeletion = false
     var assembling = false
     var applying = false
     var recordChanged: (@Sendable () -> Void)?
@@ -97,6 +97,9 @@ actor LiveWiring<Parts: LiveParts> {
     private func stand(_ next: LiveStanding) {
         guard standing != .over else { return }
         standing = next
+        if next != .opening {
+            openingAfterDeletion = false
+        }
         changed()
     }
 
@@ -130,7 +133,6 @@ actor LiveWiring<Parts: LiveParts> {
 
     /// No sampler starts until the list identifies the browsers whose destinations must stay out of the record.
     private func look(in store: Parts.Store, listsWithin limit: Duration?) async -> LiveStanding {
-        deletionsAtStart = deletions
         defer { assembling = false }
         guard let newest = await lists(in: store, within: limit) else { return .noLists }
         let lists = newest.lists
@@ -257,7 +259,6 @@ extension LiveWiring {
     /// Each pull flushes pending writes and tells the pages before maintenance and list retries.
     func pullEnded() async {
         guard standing != .over, deletion == nil else { return }
-        let before = deletions
         if started.pipeline != nil {
             await checkDefaultBrowser()
         }
@@ -271,10 +272,7 @@ extension LiveWiring {
         await doJobs()
         await lookAgain()
         await makeOwedChanges()
-        // A deletion that joined this minute looks after its own replacement runs.
-        if before == deletions {
-            await openRuns()
-        }
+        await openRuns()
         firstMinuteEnded = true
     }
 
@@ -385,7 +383,7 @@ extension LiveWiring {
                     report.days = nil
                 }
                 report.standing = standing
-                report.deleting = deletions > deletionsAtStart && (standing == .starting || standing == .opening)
+                report.deleting = openingAfterDeletion
                 report.failure = failure
                 report.hasStore = started.store != nil
                 report.hasPlace = started.place != nil
