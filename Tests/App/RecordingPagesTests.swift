@@ -200,6 +200,9 @@ extension RecordingPagesTests {
             await run.owner.glanceOpens()
             return try rig.count("SELECT count(*) FROM session") >= 2
         }
+        // The two rows can commit before the engine settles its first pass. Only then may the meter count them.
+        let service = try #require(run.pages.report.service)
+        try await rig.advance { await service.snapshot().firstPassEnded }
         for source in all {
             #expect(await source.retainedBytes == 0)
         }
@@ -240,10 +243,12 @@ extension RecordingPagesTests {
         let before = set.edition
         run.now.setShown(false)
         try await rig.record(2, by: run.owner, count: 5)
+        let shown = run.now.vitalsBuilt
         run.now.setShown(true)
         #expect(set.include([session], of: before.day))
         #expect(!before.isCurrent && set.ids.contains(session))
         #expect(run.agentCounts.isEmpty && run.places.isEmpty && run.lines.isEmpty)
+        try await rig.wait { run.now.vitalsBuilt > shown }
         try await run.settle()
         #expect(run.agentCounts == [2, 2, 2])
         let left = hidden.filter { place in run.places.contains { $0.contains(place) } }
