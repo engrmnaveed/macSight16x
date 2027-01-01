@@ -88,6 +88,7 @@ struct LiveWiringSourceTests {
         "private let owner: LiveWiring<RealParts>",
         "init(_ owner: LiveWiring<RealParts>, actions: UninstallActions) async {",
         "private static func current(_ live: isolated LiveWiring<RealParts>) -> Bool {",
+        "private static func settled(_ live: isolated LiveWiring<RealParts>, by end: Duration? = nil) async -> Bool {",
         "private static func owed(_ live: isolated LiveWiring<RealParts>, finish: Bool) async -> Observed<Bool> {",
         "private static func end(_ live: isolated LiveWiring<RealParts>, keeping: Bool, by end: Duration) async",
         "let why: LiveStop = keeping ? .uninstallKeepingRecord : .uninstallDeletingRecord",

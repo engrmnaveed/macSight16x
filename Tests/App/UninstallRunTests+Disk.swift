@@ -4,6 +4,7 @@ import Foundation
 import SightExplain
 import SightPresentation
 import SightStore
+import Synchronization
 import Testing
 
 extension UninstallRunTests {
