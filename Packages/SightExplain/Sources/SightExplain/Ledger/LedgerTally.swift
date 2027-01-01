@@ -64,13 +64,13 @@ struct LedgerTally: Sendable {
 
     /// The entry, or `nil` when nothing was counted. With `allLeast`, connections may have been made in the time the
     /// ledger covers that it does not count, so neither the connections nor an amount is exact.
-    func entry(account: Subject.Account, allLeast: Bool) -> LedgerEntry? {
+    func entry(account: Subject.Account, allLeast: Bool, lastUser: LedgerOrder?) -> LedgerEntry? {
         guard let first, let firstSeen, let lastActivity else { return nil }
         let allLeast = allLeast || !isToldOfAll
         return LedgerEntry(
             unchecked: destination(first.destination),
             account: account,
-            users: LedgerUsers(named: users.asSeen.map(\.value), leftOut: users.leftOut),
+            users: listedUsers(through: lastUser),
             connections: LedgerCounted(connections, isExact: !allLeast),
             openConnections: openConnections,
             bytes: LedgerBytes(sent: sent.value(allLeast: allLeast), received: received.value(allLeast: allLeast)),
@@ -80,6 +80,19 @@ struct LedgerTally: Sendable {
             decisions: LedgerDecisions(decisions),
             kept: kept?.value
         )
+    }
+
+    /// Every connection beyond the shared selection still counts against its own row.
+    private func listedUsers(through last: LedgerOrder?) -> LedgerUsers {
+        var leftOut = users.leftOut
+        let named = users.asSeen.compactMap { user -> LedgerUser? in
+            if let last, user.key > last {
+                leftOut += user.count
+                return nil
+            }
+            return user.value
+        }
+        return LedgerUsers(named: named, leftOut: leftOut)
     }
 
     private func destination(_ first: Destination) -> Destination {

@@ -138,7 +138,7 @@ struct LedgerRestTally: Sendable {
         noted += tally.kept?.noted ?? 0
     }
 
-    /// The rest, with `allLeast` as `LedgerTally.entry(account:allLeast:)` takes it.
+    /// The rest, with `allLeast` as `LedgerTally.entry(account:allLeast:lastUser:)` takes it.
     func value(account: Subject.Account, allLeast: Bool) -> LedgerRest {
         let allLeast = allLeast || !isToldOfAll
         return LedgerRest(

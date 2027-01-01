@@ -18,6 +18,18 @@ struct LedgerPlaces: Sendable {
         lists.values.flatMap { list in list.tallies.map { (place: $0.key, tally: $0.value) } }
     }
 
+    /// The two "Not kept" rows share the users one row used to list. A user outside either row's first
+    /// `limits.users` cannot be among the first that many of both together. Merge the bounded lists once,
+    /// including any open connections, to find the last key to name in each row.
+    var lastUserOfOmissions: LedgerOrder? {
+        guard let omitted = lists[.notKept]?.tallies,
+              var users = omitted[LedgerPlace(.ofWebView, account: .person)]?.users,
+              let others = omitted[LedgerPlace(.notKept, account: .person)]?.users
+        else { return nil }
+        users.merge(others)
+        return users.items.last?.key
+    }
+
     /// Counts a connection that carried `bytes` in a day that began at `start`. One that has ended is not open now.
     mutating func count(
         _ connection: LedgerConnection, carried bytes: LedgerBytes, start: Date, isOpenNow: Bool = false
