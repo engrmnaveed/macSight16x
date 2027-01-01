@@ -207,15 +207,39 @@ extension StoredAppTests {
         }
     }
 
-    @Test func `a replacement reserves both sets of names but only its own signatures can grant them`() async throws {
-        let bundled = try #require(BundledRegistry.registry)
+    private static func editor(named name: String, sequence: Int) throws -> AgentRegistry {
         let file = """
-        {"schema":1,"kind":"agents","sequence":2,"updated":"2026-12-31","agents":[
-        {"key":"example-editor","name":"ExampleEditor","vendor":"Example Vendor","kind":"app","surface":"ide",
+        {"schema":1,"kind":"agents","sequence":\(sequence),"updated":"2026-12-31","agents":[
+        {"key":"example-editor","name":"\(name)","vendor":"Example Vendor","kind":"app","surface":"ide",
         "sessionRoot":false,"match":[{"kind":"codeSignature","teamId":"EXAMPLETM1","signingId":"com.example.editor"}],
         "modelHosts":[],"defaultScope":"coding-agent"}]}
         """
-        let current = try AgentRegistry(decoding: Array(file.utf8))
+        return try AgentRegistry(decoding: Array(file.utf8))
+    }
+
+    @Test func `a rename under the same key keeps the old name reserved for an unsigned program`() async throws {
+        let bundled = try Self.editor(named: "ExampleEditor", sequence: 1)
+        let current = try Self.editor(named: "ExampleStudio", sequence: 2)
+        let updated = DayNames.made(agents: current.entries)
+        let words = SentenceContext(
+            reserved: updated.reservedNames(bundled: bundled), suffixes: context.suffixes, formatter: context.formatter
+        )
+        let bundle = "/Applications/ExampleEditor.app"
+        let path = bundle + "/Contents/MacOS/ExampleEditor"
+        let made = try day(.known(.ofNobody), bundle: bundle, program: path)
+        var page = DayPage(over: DayStore(made), names: updated)
+        try await page.read(at: 100)
+        let app = try #require(page.actors(at: 100).apps.first)
+        for kind in SentenceReading.Kind.allCases {
+            let name = Sentence.appName(app, context: words).reading(kind)
+            #expect(name.text == "A program named ExampleEditor")
+            #expect(name.names.first?.origin == .observed)
+        }
+    }
+
+    @Test func `a replacement reserves both sets of names but only its own signatures can grant them`() async throws {
+        let bundled = try #require(BundledRegistry.registry)
+        let current = try Self.editor(named: "ExampleEditor", sequence: 2)
         let editor = try #require(current.entries.first)
         let updated = DayNames.made(agents: current.entries)
         let words = SentenceContext(
