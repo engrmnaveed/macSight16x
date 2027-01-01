@@ -353,8 +353,10 @@ extension SystemFeed {
         at time: Date,
         range: ChartRange,
         capabilities: [MetricSourceID: SourceCapabilities]
-    ) -> SystemReadings {
-        SystemReadings(
+    ) -> SystemReadings? {
+        // A range selected during the sampler calls has its own round waiting. Ask only for that range.
+        guard ChartRange(self.range) == range else { return nil }
+        return SystemReadings(
             provider: provider,
             now: time,
             range: range,
