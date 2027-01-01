@@ -11,9 +11,67 @@ import Testing
 /// the app comes past these lists, and shows with that change what each line on them is for.
 @Suite(.hangCeiling)
 struct LiveWiringSourceTests {
-    /// Every line of the app outside `App/Live` that names something declared there. There is none: nothing in the app
-    /// can start a live run yet.
-    private static let naming: [String] = []
+    /// Only the join to the pages can construct a run, its two services or receive its reports.
+    private static let naming = ["App/AppDelegate.swift: guard let parts = RealParts.live(wiring) else {"] + [
+        "var receive: ((LiveReport) -> Void)?",
+        "let owner: LiveWiring<RealParts>",
+        "private(set) var report = LiveReport()",
+        "_ wiring: VitalsWiring, _ board: AttentionBoard, _ parts: RealParts,",
+        "list: (LiveWiring<RealParts>) -> LiveBrowsers",
+        "let pages = LivePages(dayHasNewData: { _ in }, status: { delivery.receive?($0) })",
+        "owner = LiveWiring(parts: parts, pages: pages)",
+        "let record = LiveRecord(owner, wiring: wiring)",
+        "report = LiveReport(standing: .over)",
+        "private func accept(_ next: LiveReport) {",
+        "private func install(_ days: LiveDays?) {",
+    ].map { "App/RecordingPages.swift: " + $0 }
+
+    @Test func `demo mode gets no opening, lock, sampler, updater check or deletion service`() throws {
+        typealias App = SettingsWindowSourceTests
+        #expect(try App.lines { $0.contains("var pages: RecordingPages") || $0.contains("self.pages =") } == [
+            "AppDelegate.swift: private var pages: RecordingPages?",
+            "AppDelegate.swift: self.pages = pages",
+            "Live/LiveTelling.swift: self.pages = pages",
+            "Live/LiveWiring.swift: self.pages = LiveTelling(pages)",
+        ])
+        #expect(try App.holds([
+            "let wiring = VitalsWiring(demo: demo.map(Self.vitals))",
+            "let board = AttentionBoard(provider: wiring.provider, processes: wiring.processes, now: wiring.now)",
+            "let pages = wiring.isDemo ? nil : RecordingPages.live(wiring, board)",
+            "self.pages = pages",
+        ], in: "AppDelegate.swift"))
+        #expect(try App.holds([
+            "guard !wiring.isDemo else { return nil }",
+            "guard let parts = RealParts.live(wiring) else {",
+        ], in: "AppDelegate.swift"))
+        #expect(try App.holds([
+            "feed.start(following: shared.settings)", "if let pages {", "Task { await pages.owner.start() }", "}",
+        ], in: "AppDelegate.swift"))
+        #expect(try App.lines { line in
+            [
+                "RecordingPages.live", "RecordingPages(", "owner.start", "OpenCopy(", "SightDatabase.open", "MacApps(",
+                "SamplingProvider(", "AppUpdates.ofTheApp", ".sampleDay",
+            ].contains { line.contains($0) }
+        } == [
+            "AppDelegate.swift: let pages = wiring.isDemo ? nil : RecordingPages.live(wiring, board)",
+            "AppDelegate.swift: Task { await pages.owner.start() }",
+            "AppDelegate.swift: let updates = AppUpdates.ofTheApp(isDemo: wiring.isDemo, now: wiring.now, acts: "
+                + "AppUpdates.Acts(",
+            "AppDelegate.swift: return RecordingPages(wiring, board, parts, list: { .init($0) })",
+            "DemoAgentsFeeds.swift: return AgentsSource(browsers: .sampleDay) { agents.reading(at: $0) }",
+            "Live/RealParts+Mac.swift: makeSampler: { .live() }, apps: MacApps(), files: { "
+                + "(bytes(\"agents\"), bytes(\"browsers\")) },",
+            "Live/RealParts.swift: return try await SightDatabase.open(at: url, onCloseFailure: "
+                + "{ failed.withLock { $0 = true } })",
+            "Live/RealParts.swift: return try Place(url: url, copy: OpenCopy(beside: url))",
+        ])
+    }
+
+    @Test func `the app never reads whether an agent replaced another or how many joined`() throws {
+        #expect(try SettingsWindowSourceTests.lines {
+            $0.contains(".replaced") || $0.contains(".joined") && !$0.contains(".joined(")
+        } == [])
+    }
 
     /// The parts used by the owner, including the readers that the tests leave out.
     private static let imports = [

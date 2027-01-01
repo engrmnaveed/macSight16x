@@ -43,6 +43,7 @@ final class GlanceController {
     /// What Command-comma does once Glance has closed: the Settings window hooks in here (`SettingsWindowController`),
     /// before Glance first opens.
     var onOpenSettings: (() -> Void)?
+    var onOpening: (() -> Void)?
 
     /// The updates of this run, whose line stands at Glance's foot while a newer version is known (M6-02). Set before
     /// Glance first opens.
@@ -70,12 +71,13 @@ final class GlanceController {
         presenter: MeterPresenter<some MeterDisplay>,
         board: AttentionBoard,
         agents: DemoAgentsFeeds?,
+        live: GlanceActorsFeed? = nil,
         statusItem: any MenuBarItem
     ) {
         let feed = wiring.makeGlanceFeed(
             board: board,
             meter: { [weak presenter] in presenter?.picture },
-            agents: agents?.makeGlanceFeed() ?? .unavailable()
+            agents: agents?.makeGlanceFeed() ?? live ?? .unavailable()
         )
         self.init(feed: feed, statusItem: statusItem)
     }
@@ -125,6 +127,7 @@ final class GlanceController {
         // Read now, while the click that opened Glance is the current event.
         let click = Self.clickLocation(of: NSApplication.shared.currentEvent)
         latest = Task {
+            onOpening?()
             guard await feed.open(while: { toggle.isOpen }) else { return }
             show(click: click)
         }

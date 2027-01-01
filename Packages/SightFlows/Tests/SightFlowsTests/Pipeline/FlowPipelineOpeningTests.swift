@@ -123,7 +123,7 @@ struct FlowPipelineOpeningTests {
         await rig.sink.fail([nil, nil, .refused])
         await rig.pipeline.start()
         try await rig.eventually("Its run is refused") { await rig.pipeline.core.isGivenUp(.sampling) }
-        #expect(await rig.pipeline.waitUntilOpen(atMost: .seconds(600)))
+        #expect(await !rig.pipeline.waitUntilOpen(atMost: .seconds(600)))
         await rig.stop()
     }
 }

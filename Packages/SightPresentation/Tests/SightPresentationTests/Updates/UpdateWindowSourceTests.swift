@@ -45,7 +45,9 @@ struct UpdateWindowSourceTests {
         ], in: "AppUpdates+App.swift"))
         // Last, once everything that shows them is in place.
         #expect(try App.holds([
-            "wiring.start()", "feed.start(following: shared.settings)", "firstRunWindow?.begin()", "}",
+            "wiring.start()", "feed.start(following: shared.settings)",
+            "if let pages {", "Task { await pages.owner.start() }", "}",
+            "firstRunWindow?.begin()", "}",
         ], in: "AppDelegate.swift"))
     }
 
@@ -210,14 +212,18 @@ struct UpdateWindowSourceTests {
     /// not longer than for the end of everything else.
     @Test func `a quit ends what is under way about updates, and waits for it`() throws {
         #expect(try App.holds([
-            "Task {",
+            "return termination.request { [self] in",
+            "feed?.stop()",
+            "async let recordingEnd: Void? = pages?.stop()",
             "async let updatesEnd = updatesHandle.updates?.stopUpdates(within: Self.stopLimit)",
             "await wiring.stop(within: Self.stopLimit)",
-            "_ = await updatesEnd",
+            "_ = await (updatesEnd, recordingEnd)",
             "NSApplication.shared.reply(toApplicationShouldTerminate: true)",
             "}",
-            "return .terminateLater",
         ], in: "AppDelegate.swift"))
+        #expect(try App.holds([
+            "if ending == nil {", "ending = Task { await end() }", "}", "return .terminateLater",
+        ], in: "WorkspaceWatch.swift"))
         #expect(try App.holds(["private static let stopLimit: Duration = .seconds(2)"], in: "AppDelegate.swift"))
     }
 }

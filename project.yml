@@ -184,7 +184,6 @@ targets:
           - SightApp.swift
           - AppDelegate.swift
           - AppUpdates+App.swift
-          - HistoryStore.swift
           - MacApps.swift
           - Live/RealParts+Mac.swift
           - Info.plist

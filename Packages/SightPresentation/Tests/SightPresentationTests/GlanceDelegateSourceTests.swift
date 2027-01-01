@@ -14,7 +14,7 @@ struct GlanceDelegateSourceTests {
     /// Demo mode's day and what makes its agents' feeds are each made once, so that Glance, the Agents section and the
     /// Now section (`MainWindowSourceTests`) cannot tell two days. Both are made of the demo session and of nothing
     /// else, so live mode gives Glance none.
-    @Test func `one source of agents is for Glance and the Agents section, in demo mode alone`() throws {
+    @Test func `each mode gives Glance and the Agents section one source of agents`() throws {
         #expect(try App.lines { $0.contains("DemoDay(") }.count == 1)
         #expect(try App.lines { $0.contains("DemoAgentsFeeds(") }.count == 1)
         for lines in [
@@ -22,9 +22,10 @@ struct GlanceDelegateSourceTests {
             ["let agents = day.map { DemoAgentsFeeds(day: $0, vitals: wiring.provider) }"],
             [
                 "let glance = GlanceController(",
-                "wiring: wiring, presenter: presenter, board: board, agents: agents, statusItem: controller", ")",
+                "wiring: wiring, presenter: presenter, board: board, agents: agents,",
+                "live: pages?.makeGlance(), statusItem: controller", ")",
             ],
-            ["feeds: Self.sectionFeeds(day, agents, wiring, board)"],
+            ["board: board, feeds: pages?.sections ?? Self.sectionFeeds(day, agents, wiring, board)"],
             ["agents: { agents?.makeFeed() ?? .unavailable() },"],
         ] {
             #expect(try App.holds(lines, in: "AppDelegate.swift"), "\(lines[0])")
@@ -47,7 +48,8 @@ struct GlanceDelegateSourceTests {
                 "self?.holdPrompt?.visibilityChanged($0)",
                 "self?.firstRunWindow?.visibilityChanged($0)",
                 "},",
-                "increasedContrastChanged: { [weak self] in self?.presenter?.setIncreasedContrast($0) }",
+                "increasedContrastChanged: { [weak self] in self?.presenter?.setIncreasedContrast($0) },",
+                "clockChanged: { [weak self] in self?.pages?.clockChanged(woke: $0) }",
                 ")",
                 "}",
             ],

@@ -11,7 +11,12 @@ import Synchronization
 public struct DaySource: Sendable {
     /// What the sources of this build can know of a connection, for a page to lay itself out before its first read.
     public let coverage: DayCoverage
-    public private(set) var stored: StoredDays?
+    public var stored: StoredDays? {
+        current?()?.store ?? store
+    }
+
+    private let store: StoredDays?
+    private var current: (@Sendable () -> DaySource?)?
     public let browsers: BrowserSessions
     private final class Cursor: Sendable {
         let request = Mutex(0)
@@ -22,6 +27,10 @@ public struct DaySource: Sendable {
     /// Separate cursors over the same day use the same browser classifications.
     public func sharing(_ browsers: BrowserSessions) -> Self {
         precondition(stored == nil || browsers === self.browsers)
+        if let current {
+            precondition(browsers === self.browsers)
+            return Self(browsers: browsers, coverage: coverage, current: current, state: observer)
+        }
         return Self(browsers: browsers, coverage: coverage, tell: telling, state: observer, stored: stored)
     }
 
@@ -59,9 +68,21 @@ public struct DaySource: Sendable {
         precondition(stored == nil || !browsers.isSample)
         self.browsers = browsers
         self.coverage = coverage
-        self.stored = stored
+        store = stored
         telling = tell
         observer = state
+    }
+
+    /// A window can outlive a change of lists or open before there is a store. Each ask uses one installed reader.
+    public init(
+        browsers: BrowserSessions, coverage: DayCoverage, current: @escaping @Sendable () -> DaySource?,
+        state: @escaping @Sendable () async -> ObserverState
+    ) {
+        self.init(browsers: browsers, coverage: coverage, tell: { position, moment in
+            guard let source = current(), source.browsers === browsers else { throw CancellationError() }
+            return try await source.telling(position, moment)
+        }, state: state)
+        self.current = current
     }
 
     /// What the day has gained since a position, as it stood at a moment. While the answer's inputs have more

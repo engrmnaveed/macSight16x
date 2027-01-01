@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 
+import Foundation
 import SightActorsCore
 import SightExplain
 import SightStore
@@ -15,6 +16,7 @@ actor LiveWiring<Parts: LiveParts> {
     let pages: LiveTelling
     nonisolated let browserSessions = BrowserSessions()
     var deletion: Task<EraseFailure?, Never>?
+    private var deletions = 0
     var assembling = false
     var applying = false
     var recordChanged: (@Sendable () -> Void)?
@@ -41,6 +43,7 @@ actor LiveWiring<Parts: LiveParts> {
     var retryWhenFree = false
     var edit: Task<Bool, Never>?
     private var failure: StoreError?
+    private var noRoom = false
     private var failedToClose = false
 
     /// The loop of the minutes, once it was begun.
@@ -120,13 +123,13 @@ actor LiveWiring<Parts: LiveParts> {
         } catch {
             parts.unavailable()
             failedToClose = error is LiveCloseFailure
+            noRoom = (error as? CocoaError)?.code == .fileWriteOutOfSpace
             failure = failedToClose ? .writeFailed : error as? StoreError ?? .cannotOpen
             return .storeNotOpen
         }
     }
 
-    /// The steps from the lists on. Without a list nobody can tell a browser, and where a browser connects is never
-    /// stored, so nothing looks before they are there.
+    /// No sampler starts until the list identifies the browsers whose destinations must stay out of the record.
     private func look(in store: Parts.Store, listsWithin limit: Duration?) async -> LiveStanding {
         defer { assembling = false }
         guard let newest = await lists(in: store, within: limit) else { return .noLists }
@@ -199,13 +202,27 @@ actor LiveWiring<Parts: LiveParts> {
         await again.value
     }
 
-    /// Waits for the pipeline to open its runs, where a start has come that far, and tells the pages.
+    func willDelete() {
+        deletions += 1
+        if standing == .recording || standing == .pipelineNotOpen {
+            standing = .opening
+        }
+        pages.discardPending()
+    }
+
+    /// A deletion can replace the runs even within one suspension. Wait for the new runs in that case.
     func openRuns() async {
         guard standing == .opening, !isOpeningRuns, let pipeline = started.pipeline else { return }
         isOpeningRuns = true
-        let isOpen = await parts.waitUntilOpen(pipeline, atMost: Self.openingLimit)
+        while standing == .opening {
+            await waitForDeletion()
+            guard standing == .opening else { break }
+            let before = deletions
+            let isOpen = await parts.waitUntilOpen(pipeline, atMost: Self.openingLimit)
+            guard deletions == before else { continue }
+            stand(isOpen ? .recording : .pipelineNotOpen)
+        }
         isOpeningRuns = false
-        stand(isOpen ? .recording : .pipelineNotOpen)
         await noteOwnList()
         // What the last start left is closed now, and a page may have been open all the while.
         await tellPages()
@@ -237,11 +254,10 @@ extension LiveWiring {
         }
     }
 
-    /// What is done each minute once the pull is over, whatever came of it: what waits is written, so that the pages
-    /// read it; they are told; and the jobs run, which nobody waits for. A start that waits for the lists comes last,
-    /// and so does a change of them that is not in force: either can take minutes.
+    /// Each pull flushes pending writes and tells the pages before maintenance and list retries.
     func pullEnded() async {
         guard standing != .over, deletion == nil else { return }
+        let before = deletions
         if started.pipeline != nil {
             await checkDefaultBrowser()
         }
@@ -255,35 +271,20 @@ extension LiveWiring {
         await doJobs()
         await lookAgain()
         await makeOwedChanges()
-        await openRuns()
+        // A deletion that joined this minute looks after its own replacement runs.
+        if before == deletions {
+            await openRuns()
+        }
         firstMinuteEnded = true
     }
 
     /// A pipeline that was not open in time goes on trying, and may be by now.
     private func noticeLateOpening() async {
         guard standing == .pipelineNotOpen, let pipeline = started.pipeline else { return }
-        if await parts.waitUntilOpen(pipeline, atMost: Self.writingLimit) {
+        if await parts.waitUntilOpen(pipeline, atMost: Self.writingLimit), standing == .pipelineNotOpen {
             stand(.recording)
             await noteOwnList()
         }
-    }
-
-    /// Does the jobs that are due, unless they are under way already. While the store's time is not known none is
-    /// begun: what is stored may still move, and must not have been deleted by its age before.
-    private func doJobs() async {
-        guard standing != .over, deletion == nil, jobs == nil, let store = started.store else { return }
-        let work = Task {
-            if let time = parts.storeTime(of: store) {
-                await parts.runJobs(in: store, at: time)
-            }
-            if !Task.isCancelled {
-                await parts.retryCleanup(in: store)
-            }
-            recordChanged?()
-        }
-        jobs = work
-        await work.value
-        jobs = nil
     }
 }
 
@@ -385,6 +386,8 @@ extension LiveWiring {
                 }
                 report.standing = standing
                 report.failure = failure
+                report.noRoom = noRoom
+                report.hasPlace = started.place != nil
                 report.hold = changes.hold
                 await pages.tell(report, generation: generation)
             }

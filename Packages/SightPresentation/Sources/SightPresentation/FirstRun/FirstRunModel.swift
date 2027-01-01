@@ -101,12 +101,13 @@ public final class FirstRunModel {
         guard !began, !closed else { return }
         began = true
         let isLive = mode == .live
-        if isLive {
-            guard await ready(), !closed, !Task.isCancelled else { return }
-        }
         let start = await start(isTrueOfLiveMode: isLive)
         guard !closed, !Task.isCancelled else { return }
         let flow = FirstRunFlow(start)
+        // Only the window needs an open record. Updates must hear of an earlier Done even if it never opens.
+        if isLive, flow.page != nil {
+            guard await ready(), !closed, !Task.isCancelled else { return }
+        }
         self.flow = flow
         page = flow.page
         flow.actionsAtStart.forEach(carryOut)

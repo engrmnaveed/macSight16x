@@ -3,6 +3,19 @@
 import AppKit
 import SightPresentation
 
+/// AppKit asks the same question at logout and at Quit, sometimes again during the wait.
+@MainActor
+final class Termination {
+    private(set) var ending: Task<Void, Never>?
+
+    func request(_ end: @escaping @MainActor () async -> Void) -> NSApplication.TerminateReply {
+        if ending == nil {
+            ending = Task { await end() }
+        }
+        return .terminateLater
+    }
+}
+
 /// Follows what the system tells the app about the meter: whether the displays sleep, whether the person's session is
 /// switched out, and whether Increase Contrast is on. Documented workspace notifications only.
 ///
@@ -17,7 +30,8 @@ final class WorkspaceWatch {
     /// Starts watching. The meter is taken to be seen when the app starts, as an app is started in an active session.
     init(
         visibilityChanged: @escaping @MainActor (MeterVisibility) -> Void,
-        increasedContrastChanged: @escaping @MainActor (Bool) -> Void
+        increasedContrastChanged: @escaping @MainActor (Bool) -> Void,
+        clockChanged: @escaping @MainActor @Sendable (Bool) -> Void
     ) {
         self.visibilityChanged = visibilityChanged
         observe(NSWorkspace.screensDidSleepNotification) { $0.screensAreAwake = false }
@@ -25,6 +39,16 @@ final class WorkspaceWatch {
         observe(NSWorkspace.sessionDidResignActiveNotification) { $0.sessionIsActive = false }
         observe(NSWorkspace.sessionDidBecomeActiveNotification) { $0.sessionIsActive = true }
         let center = NSWorkspace.shared.notificationCenter
+        for name in [NSWorkspace.willSleepNotification, NSWorkspace.didWakeNotification] {
+            observers.append(center.addObserver(forName: name, object: nil, queue: .main) { _ in
+                MainActor.assumeIsolated { clockChanged(name == NSWorkspace.didWakeNotification) }
+            })
+        }
+        for name: Notification.Name in [.NSCalendarDayChanged, .NSSystemClockDidChange, .NSSystemTimeZoneDidChange] {
+            observers.append(NotificationCenter.default.addObserver(forName: name, object: nil, queue: .main) { _ in
+                MainActor.assumeIsolated { clockChanged(false) }
+            })
+        }
         observers.append(center.addObserver(
             forName: NSWorkspace.accessibilityDisplayOptionsDidChangeNotification,
             object: nil,

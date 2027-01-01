@@ -102,6 +102,7 @@ final class RecordingApps: InstalledApps {
 
 final class RecordingTime: SamplingClock, StoreClock {
     let clock = ScriptedClock()
+    let pageOffset = Mutex<TimeInterval>(0)
     let nextLook = Mutex(Duration.zero)
 
     func now() -> ClockReading {
@@ -126,6 +127,14 @@ final class RecordingTime: SamplingClock, StoreClock {
 
 /// Each number is a new connection of the same program, to its own address. Zero means no socket.
 final class RecordingReads: ProcessReader, SocketReader, SigningPlanner, SamplingReadQueue {
+    struct Extra: Sendable {
+        let key: ProcessKey
+        let path: ObservedString
+        let identity: SigningIdentity
+    }
+
+    let others = Mutex<[Extra]>([])
+    let signingPaused = Mutex(false)
     let key = ProcessKey(pid: 100, startMicroseconds: 10)
     let program = RecordingApps.app().program
     let identity = Mutex(SigningIdentity.ofNobody)
@@ -145,16 +154,18 @@ final class RecordingReads: ProcessReader, SocketReader, SigningPlanner, Samplin
     }
 
     func readProcess(_ pid: Int32) -> ProcessReading {
+        let extra = others.withLock { $0.first { $0.key.pid == pid } }
         let facts = ProcessFacts(
-            key: key, parent: .known(ProcessKey(pid: 1, startMicroseconds: 1)),
-            ownerUserID: .known(501), executablePath: .known(program),
+            key: extra?.key ?? key, parent: .known(ProcessKey(pid: 1, startMicroseconds: 1)),
+            ownerUserID: .known(501), executablePath: .known(extra?.path ?? program),
             name: .known(ObservedString("Reader")), workingDirectory: .unknown(.notReported)
         )
         return ProcessReading(pid: pid, facts: .success(facts))
     }
 
     func readProcessList() -> Result<ProcessList, ReadFailure> {
-        .success(ProcessList(processes: [readProcess(key.pid)], isComplete: true))
+        let pids = [key.pid] + others.withLock { $0.map(\.key.pid) }
+        return .success(ProcessList(processes: pids.map(readProcess), isComplete: true))
     }
 
     func scanProcesses(comparedWith _: ProcessBaseline?) -> Result<ProcessScan, ReadFailure> {
@@ -165,8 +176,9 @@ final class RecordingReads: ProcessReader, SocketReader, SigningPlanner, Samplin
         .success([])
     }
 
-    func readSockets(of _: ProcessKey, limit _: Int) -> SocketsRead {
-        let last = number.withLock { $0 }
+    func readSockets(of process: ProcessKey, limit _: Int) -> SocketsRead {
+        let number = number.withLock { $0 }
+        let last = number == 0 || process == key ? number : UInt8(clamping: process.pid)
         guard last > 0 else { return SocketsRead(reading: .complete([]), socketsRead: 0) }
         let socket = SocketReading(
             handle: SocketHandle(UInt64(last)), transport: .tcp,
@@ -181,7 +193,14 @@ final class RecordingReads: ProcessReader, SocketReader, SigningPlanner, Samplin
     }
 
     func results() -> SigningResults {
-        SigningResults(signatures: [key: SignatureReading(identity: identity.withLock { $0 }, path: program)])
+        var results = SigningResults(signatures: [
+            key: SignatureReading(identity: identity.withLock { $0 }, path: program),
+        ])
+        for extra in others.withLock({ $0 }) {
+            results.signatures[extra.key] = SignatureReading(identity: extra.identity, path: extra.path)
+        }
+        results.isPaused = signingPaused.withLock { $0 }
+        return results
     }
 
     func forget(_: [ProcessKey]) {}

@@ -5,6 +5,24 @@ import SightActorsCore
 // MARK: - Changes of the lists
 
 extension LiveWiring {
+    /// Does the jobs that are due, unless they are under way already. While the store's time is not known none is
+    /// begun: what is stored may still move, and must not have been deleted by its age before.
+    func doJobs() async {
+        guard standing != .over, deletion == nil, jobs == nil, let store = started.store else { return }
+        let work = Task {
+            if let time = parts.storeTime(of: store) {
+                await parts.runJobs(in: store, at: time)
+            }
+            if !Task.isCancelled {
+                await parts.retryCleanup(in: store)
+            }
+            recordChanged?()
+        }
+        jobs = work
+        await work.value
+        jobs = nil
+    }
+
     func waitForDeletion() async {
         while let deletion {
             _ = await deletion.value

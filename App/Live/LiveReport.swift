@@ -14,6 +14,10 @@ import Synchronization
 struct LiveReport: Sendable {
     var standing = LiveStanding.notStarted
     var failure: StoreError?
+    var hasPlace = false
+    var noRoom = false
+    var service: SessionService<ToldRecognizer>?
+    var provider: SamplingProvider?
     var hold: LiveHold?
     var attempts: Int?
     var clearing: FlowClearing?
@@ -24,6 +28,58 @@ struct LiveReport: Sendable {
     var firstPassEnded = false
     var answersKnown = false
     var days: LiveDays?
+
+    var notice: RecordingNotice? {
+        if hold == .defaultBrowserUnknown {
+            return .writeFailed
+        }
+        if noRoom {
+            return .diskFull
+        }
+        if case .failed(.noRoom) = clearing {
+            return .diskFull
+        }
+        switch standing {
+        case .notStarted, .starting, .opening: return .opening
+        case .secondCopy: return .anotherCopy
+        case .storeNotOpen:
+            if failure == .newerSchema {
+                return .newer
+            }
+            if failure == .failedIntegrityCheck {
+                return .damage
+            }
+            return hasPlace ? .notOpened : .copyUnknown
+        case .noLists: return .lists
+        case .pipelineNotOpen, .over: return .notOpened
+        case .recording:
+            if hold == .forListsSinceLong {
+                return .heldLong
+            }
+            if hold == .forLists {
+                return .held
+            }
+            if consecutiveFailures > 0 {
+                return .writeFailed
+            }
+            return days == nil ? .clearing : nil
+        }
+    }
+
+    func observer(at now: Date) -> ObserverState {
+        guard let sampler else { return ObserverState(.off, since: nil, processesNotRead: .unknown(.notReported)) }
+        let activity: ObserverState.Activity = switch sampler.reading {
+        case .off: .off
+        case .stuck: .stuck
+        case .behind: .behind
+        case .notObserving: .notObserving
+        case .behindCap: .behindCap
+        case .starting: .starting
+        case .quiet: .observing
+        }
+        let since = sampler.latestCompletedLook.map { now.addingTimeInterval($0.timeIntervalSince(sampler.moment)) }
+        return ObserverState(activity, since: since, processesNotRead: sampler.unreadableProcesses)
+    }
 }
 
 struct LiveDays: Sendable {
@@ -52,6 +108,8 @@ extension RealParts {
 
     func report(_ started: LiveStarted<RealParts>) async -> LiveReport {
         var report = LiveReport()
+        report.provider = started.sampler
+        report.service = started.sessions?.service
         report.sampler = await started.sampler?.status
         if let sessions = started.sessions {
             report.firstPassEnded = await sessions.service.snapshot().firstPassEnded

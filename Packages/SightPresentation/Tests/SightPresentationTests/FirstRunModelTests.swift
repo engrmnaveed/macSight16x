@@ -30,7 +30,9 @@ struct FirstRunModelTests {
     ) async throws {
         let (asked, asking) = AsyncStream<Void>.makeStream()
         let (answers, answer) = AsyncStream<Bool>.makeStream()
+        var asks = 0
         let stage = Stage {
+            asks += 1
             asking.finish()
             for await value in answers {
                 return value
@@ -40,7 +42,7 @@ struct FirstRunModelTests {
         let model = try #require(stage.model)
         let start = Task { await model.begin() }
         for await _ in asked {}
-        #expect(stage.did.isEmpty && stage.mac.reads == 0)
+        #expect(stage.did.isEmpty && stage.mac.reads == 1)
         if closed {
             model.windowClosed()
         }
@@ -51,7 +53,7 @@ struct FirstRunModelTests {
         await start.value
         await model.begin()
         #expect(stage.did == (ready && !closed ? [.keep(0), .showWindow] : []))
-        #expect(stage.mac.reads == (ready && !closed ? 1 : 0))
+        #expect(stage.mac.reads == 1 && asks == 1)
         #expect(stage.updater.calls.isEmpty)
     }
 
@@ -86,15 +88,16 @@ struct FirstRunModelTests {
         #expect(try await Self.begun(Stage(on: Mac(login: status))).0.did == did)
     }
 
-    /// The gate on live mode: neither the settings nor macOS is asked, and the updates stay with nobody told.
-    @Test func `where it is not true of live mode yet nothing is read, shown, kept or told`() async throws {
-        let mac = Mac(kept: .number(1), login: .opensAtLogin)
-        let (stage, model) = try await Self.begun(Stage(on: mac, isTrue: false))
-        #expect(model.page == nil && stage.did.isEmpty)
-        #expect(mac.reads == 0 && mac.login.calls.isEmpty && !stage.updates.model.isTold)
+    @Test func `after Done automatic checks start without even asking whether the record opened`() async throws {
+        let mac = Mac(kept: .number(1), isAutomatic: true)
+        let (stage, model) = try await Self.begun(Stage(on: mac) {
+            Issue.record("The window alone may wait for the record")
+            return false
+        })
+        #expect(model.page == nil && stage.updater.calls == [.start])
+        #expect(mac.reads == 1 && mac.login.calls.isEmpty && stage.updates.model.isTold)
     }
 
-    /// Whoever adds the tab to live mode opens the first run there. `FirstRunKeySourceTests` fails on that day.
     @Test func `the app's own answer is whether live mode has the tab that the first screen names`() {
         #expect(FirstRunModel.isTrueOfLiveMode == SettingsTab.shown(isDemo: false).contains(.privacyAndData))
     }

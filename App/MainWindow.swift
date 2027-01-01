@@ -31,7 +31,7 @@ struct MainWindowContent: View {
             case .system: SystemSection(feed: feeds.system, state: state)
             case .now: NowSection(feed: feeds.now, state: state)
             case .activity: ActivitySection(feed: feeds.activity, state: state)
-            case .agents: AgentsSection(feed: feeds.agents)
+            case .agents: feeds.agents.section(in: state)
             case .network: NetworkSection(feed: feeds.network)
             default: SectionPlaceholder()
             }

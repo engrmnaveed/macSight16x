@@ -26,9 +26,8 @@ public extension FlowPipeline {
     /// start left, and says whether it came to that. Before it the store follows no correction of the Mac's clock
     /// (docs/engineering/store.md §7), so the app's first pull comes after.
     ///
-    /// Three things of the last start can still be open when it says yes: all of it where the store did not take the
-    /// ends, which are tried again after fifteen seconds; the rows of a provider whose run was refused, which get no
-    /// end in this start; and sessions, which end at the session feed's first marker.
+    /// A refusal ends the wait but cannot count as an open run. Even on success the store may have refused the ends
+    /// (tried again after fifteen seconds), and sessions end at the session feed's first marker.
     ///
     /// The runs are opened after the clearing at a start, which can take minutes, and does not end while the disk is
     /// full. So the wait ends at a limit too. It also ends when the pipeline is stopped, or the caller cancelled.
@@ -42,7 +41,8 @@ public extension FlowPipeline {
                 return false
             }
         }
-        return await writeWhatWaits(atMost: end - clock.elapsed())
+        let written = await writeWhatWaits(atMost: end - clock.elapsed())
+        return written && isRunning && core.isOpen && !core.lanes.values.contains { $0.phase == .givenUp }
     }
 
     /// Writes what waits now, and not at the next regular commit, and comes back when the store has it or did not take

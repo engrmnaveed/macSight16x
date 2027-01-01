@@ -16,7 +16,7 @@ extension LiveBrowsers {
 }
 
 extension RealParts {
-    /// The only assembly that can look at this Mac. Nothing at launch calls it yet.
+    /// The only assembly that can look at this Mac.
     @MainActor static func live(_ wiring: VitalsWiring) -> RealParts? {
         forLive(wiring) {
             let folder = FileManager.default.homeDirectoryForCurrentUser

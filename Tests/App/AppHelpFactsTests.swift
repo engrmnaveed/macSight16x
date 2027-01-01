@@ -45,11 +45,11 @@ struct AppHelpFactsTests {
         }
     }
 
-    @Test func `the app offers no uninstall, Privacy and data or looks at connections yet`() throws {
+    @Test func `the app has Privacy and data and looks at connections but cannot uninstall yet`() throws {
         let facts = HelpFacts.ofTheApp(updateHost: nil, updateLimit: .builtFromSource)
         #expect(!facts.canUninstall)
-        #expect(!facts.hasPrivacyAndData)
-        #expect(facts.looks == nil)
+        #expect(facts.hasPrivacyAndData)
+        #expect(facts.looks?.interval == .seconds(5))
         let page = try #require(HelpPages(facts, formatter: formatter).page(.removing))
         #expect(page.sections.map(\.heading) == ["If you only move the app to the Trash"])
     }

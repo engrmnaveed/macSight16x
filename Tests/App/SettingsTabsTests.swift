@@ -10,11 +10,11 @@ import Testing
 @MainActor
 struct SettingsTabsTests {
     @Test(arguments: [true, false])
-    func `demo mode has Privacy and data beside live mode's tabs`(isDemo: Bool) throws {
+    func `both modes have Privacy and data`(isDemo: Bool) throws {
         let window = SettingsMadeForTests.controller(withDemoTabs: isDemo).makeWindow()
         let tabs = try SettingsMadeForTests.tabs(of: window)
         let shown = SettingsTab.shown(isDemo: isDemo)
-        #expect(shown.count == (isDemo ? 3 : 2))
+        #expect(shown.count == 3)
         #expect(tabs.tabViewItems.map(\.label) == shown.map(\.title))
         // A name that macOS does not have as a symbol would leave the tab with none.
         #expect(tabs.tabViewItems.allSatisfy { $0.image != nil })

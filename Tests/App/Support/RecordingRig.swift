@@ -50,8 +50,17 @@ final class RecordingRig: Sendable {
         provider: (any VitalsProvider)? = nil, history: VitalsHistoryHandle = VitalsHistoryHandle(),
         _ configure: (inout RealParts) -> Void = { _ in }
     ) -> LiveWiring<RealParts> {
+        var parts = parts(provider: provider, history: history)
+        configure(&parts)
+        let pages = LivePages(dayHasNewData: { _ in }, status: { [weak self] report in
+            self?.report.withLock { $0 = report }
+        })
+        return LiveWiring(parts: parts, pages: pages)
+    }
+
+    func parts(provider: (any VitalsProvider)?, history: VitalsHistoryHandle) -> RealParts {
         let vitals = VitalsSampler(sources: [], clock: ContinuousClock())
-        var parts = RealParts(
+        return RealParts(
             location: { [file] in file }, build: "1", home: home, person: 501,
             makeSampler: { [reads, time] in reads.make(at: time) },
             apps: apps, files: { [apps, registry, catalog] in
@@ -65,11 +74,6 @@ final class RecordingRig: Sendable {
             vitals: provider ?? vitals, history: history,
             clock: time, storeClock: time
         )
-        configure(&parts)
-        let pages = LivePages(dayHasNewData: { _ in }, status: { [weak self] report in
-            self?.report.withLock { $0 = report }
-        })
-        return LiveWiring(parts: parts, pages: pages)
     }
 
     var last: LiveReport? {
@@ -111,7 +115,7 @@ final class RecordingRig: Sendable {
         try await wait { self.last?.standing == .recording && self.last?.days != nil }
     }
 
-    func wait(_ reached: () async throws -> Bool) async throws {
+    func wait(isolation _: isolated (any Actor)? = #isolation, _ reached: () async throws -> Bool) async throws {
         while try await !reached() {
             try Task.checkCancellation()
             await Task.yield()
@@ -120,7 +124,9 @@ final class RecordingRig: Sendable {
 
     /// The sampler can finish a look before the pipeline has read it. The first question about a process
     /// is due 400 ms after that reading, and the time allowed for an answer also runs on this clock.
-    func advance(until reached: () async throws -> Bool) async throws {
+    func advance(
+        isolation _: isolated (any Actor)? = #isolation, until reached: () async throws -> Bool
+    ) async throws {
         while try await !reached() {
             time.clock.pass(.seconds(1))
             try await Task.sleep(for: .milliseconds(10))
@@ -179,11 +185,15 @@ final class RecordingRig: Sendable {
         try #require(result == SQLITE_DONE)
     }
 
-    func whileWriterIsBusy(_ work: () async throws -> Void) async throws {
-        try await alongside("BEGIN IMMEDIATE", work)
+    func whileWriterIsBusy(
+        isolation: isolated (any Actor)? = #isolation, _ work: () async throws -> Void
+    ) async throws {
+        try await alongside("BEGIN IMMEDIATE", isolation: isolation, work)
     }
 
-    func alongside(_ start: String, _ work: () async throws -> Void) async throws {
+    func alongside(
+        _ start: String, isolation _: isolated (any Actor)? = #isolation, _ work: () async throws -> Void
+    ) async throws {
         let other = try openDatabase()
         defer { sqlite3_close(other) }
         try #require(sqlite3_exec(other, start, nil, nil, nil) == SQLITE_OK)

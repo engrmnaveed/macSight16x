@@ -15,18 +15,29 @@ final class LiveRecord: RecordEraser {
     private(set) var standing = RecordStanding.opening
     @ObservationIgnored private var reading = 0
     @ObservationIgnored private var deleting = false
+    @ObservationIgnored private var visible = false
+    @ObservationIgnored var willBegin: (() -> Void)?
 
     init(_ owner: LiveWiring<RealParts>, wiring: VitalsWiring) {
         self.owner = owner
         self.wiring = wiring
     }
 
+    func hide() {
+        visible = false
+        reading += 1
+    }
+
     func refresh() async {
+        visible = true
         guard !deleting else { return }
         reading += 1
         let number = reading
         let answer = await owner.record { [weak self] in
-            Task { @MainActor in await self?.refresh() }
+            Task { @MainActor in
+                guard let self, self.visible else { return }
+                await self.refresh()
+            }
         }
         if reading == number {
             standing = answer
@@ -36,6 +47,7 @@ final class LiveRecord: RecordEraser {
     func erase() async -> EraseFailure? {
         guard !deleting, wiring.history === owner.parts.history, !wiring.isDemo else { return .other }
         deleting = true
+        willBegin?()
         reading += 1
         let failure = await owner.deleteRecord(using: wiring)
         standing = await owner.record()
@@ -45,6 +57,10 @@ final class LiveRecord: RecordEraser {
 }
 
 extension LiveWiring where Parts == RealParts {
+    @MainActor func beginDay() {
+        browserSessions.beginAgain()
+    }
+
     func record(onChange: (@Sendable () -> Void)? = nil) async -> RecordStanding {
         if let onChange {
             recordChanged = onChange
@@ -67,10 +83,9 @@ extension LiveWiring where Parts == RealParts {
     /// Join only admitted work. An unanswered question about installed apps can outlive the whole act.
     func deleteRecord(using wiring: VitalsWiring) async -> EraseFailure? {
         guard standing != .over, deletion == nil, let store = started.store else { return .other }
-        pages.discardPending()
+        willDelete()
         let start = assembling ? steps : nil
         let install = applying ? latestTurn : nil
-        let known = changes.known
         let task = Task {
             await start?.value
             await install?.value
@@ -80,11 +95,11 @@ extension LiveWiring where Parts == RealParts {
             let failure = await deleteRecord(in: store, using: wiring)
             deletion = nil
             if standing != .over {
-                if changes.known != known, changes.isOwed, !changes.defaultUnknown {
+                if changes.isOwed, !changes.defaultUnknown {
                     _ = takeTurn()
                 }
-                recordChanged?()
-                browsersChanged?()
+                changed()
+                Task { await openRuns() }
             }
             return failure
         }
@@ -99,7 +114,7 @@ extension LiveWiring where Parts == RealParts {
             }
         }
         let finish: @Sendable () async -> Bool = {
-            await self.browserSessions.beginAgain()
+            await self.beginDay()
             await store.flows.finishErasing(with: store.metrics)
             return await self.standing != .over
         }

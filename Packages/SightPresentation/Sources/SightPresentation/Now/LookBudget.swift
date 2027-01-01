@@ -248,7 +248,7 @@ extension DaySource {
                     }
                 }
             }
-            guard await budget.take(inputs: count, source: stored?.retainedBytes ?? 0, for: parts) else {
+            guard await budget.take(inputs: count, source: cursor.stored?.retainedBytes ?? 0, for: parts) else {
                 throw CancellationError()
             }
             return told

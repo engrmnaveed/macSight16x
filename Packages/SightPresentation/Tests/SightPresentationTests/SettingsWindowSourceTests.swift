@@ -185,8 +185,8 @@ struct SettingsWindowSourceTests {
             "return settingsWindow",
         ], in: "AppDelegate.swift"))
         #expect(try Self.holds([
-            "settingsWindow = "
-                + "joined(SettingsWindowController(shared, updates, day, now: wiring.now), to: controller, glance)",
+            "let settings = SettingsWindowController(shared, updates, day, live: pages?.privacy, now: wiring.now)",
+            "settingsWindow = joined(settings, to: controller, glance)",
         ], in: "AppDelegate.swift"))
     }
 

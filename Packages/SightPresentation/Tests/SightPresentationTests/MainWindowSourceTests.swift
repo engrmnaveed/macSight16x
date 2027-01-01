@@ -22,7 +22,7 @@ struct MainWindowSourceTests {
     @Test func `the app makes the window's state in one place, and says there which day it shows`() throws {
         #expect(try App.lines { $0.contains("MainWindowState(") } == [
             "MainWindowController.swift: "
-                + "let state = MainWindowState(section: MainSection.restored(kept), day: day)",
+                + "let state = MainWindowState(section: isDemo ? .system : .activity, day: day)",
         ])
     }
 
@@ -58,7 +58,7 @@ struct MainWindowSourceTests {
         (.system, "SystemSection(feed: feeds.system, state: state)"),
         (.now, "NowSection(feed: feeds.now, state: state)"),
         (.activity, "ActivitySection(feed: feeds.activity, state: state)"),
-        (.agents, "AgentsSection(feed: feeds.agents)"),
+        (.agents, "feeds.agents.section(in: state)"),
         (.network, "NetworkSection(feed: feeds.network)"),
     ]
 
@@ -95,7 +95,8 @@ struct MainWindowSourceTests {
             ["let presenceObservers: [@MainActor (SystemPresence) -> Void] = ["]
                 + Self.names.dropFirst().map { "{ [weak \($0)] in \($0)?.presenceChanged($0) }," }
                 + [
-                    "]", "system.onPresenceChange = { presence in", "for observer in presenceObservers {",
+                    "]", "system.onPresenceChange = { presence in",
+                    "board.claim(presence.connectionsClaim, for: .connections)", "for observer in presenceObservers {",
                     "observer(presence)", "}", "}", "super.init()", "}",
                 ],
             in: Self.controller
@@ -105,6 +106,7 @@ struct MainWindowSourceTests {
             "MainWindowController.swift: system.onPresenceChange = { presence in",
             "SystemSection.swift: var onPresenceChange: (@MainActor (SystemPresence) -> Void)?",
             "SystemSection.swift: onPresenceChange?(presence)",
+            "SystemSection.swift: onPresenceChange?(presence)",
         ])
     }
 
@@ -112,8 +114,7 @@ struct MainWindowSourceTests {
     @Test func `each section is closed as the window closes`() throws {
         #expect(try App.holds(
             [
-                "func windowWillClose(_: Notification) {", "if !isDemo {",
-                "defaults.set(state.section.rawValue, forKey: Self.sectionKey)", "}",
+                "func windowWillClose(_: Notification) {",
             ] + Self.names.map { "\($0).windowClosing()" } + ["let closing = window"],
             in: Self.controller
         ))
@@ -132,7 +133,10 @@ struct MainWindowSourceTests {
         }
         // One maker for the run, which keeps when the person last looked, and with the agents that Glance has. Nothing
         // stands between what the delegate gives and the maker: an `agents` made anew there would be another day's.
-        #expect(try App.lines { $0.contains("NowFeeds(") }.count == 1)
+        #expect(try App.lines { $0.contains("NowFeeds(") } == [
+            "AppDelegate.swift: let now = NowFeeds(wiring: wiring, board: board, agents: agents)",
+            "RecordingPages.swift: recent = NowFeeds(wiring: wiring, board: board, agents: nil)",
+        ])
         #expect(try App.holds([
             ") -> SectionFeedMakers {",
             "let now = NowFeeds(wiring: wiring, board: board, agents: agents)",
@@ -148,11 +152,14 @@ struct MainWindowSourceTests {
     /// A source reaches the page in one call, `makeNowFeed`, and only `NowFeeds` makes it. What it can give is a
     /// `NowFeed.Source`, which only the sample day's agents make, or those agents. So each of the three is held
     /// wherever the app names it: a function, a value or an extension that makes one has to say so.
-    @Test func `only the sample day feeds the Now page`() throws {
+    @Test func `the two ways of feeding Now each use their own day`() throws {
         #expect(try App.files(with: "makeNowFeed") == ["NowFeeds.swift"])
         #expect(try App.lines { $0.contains("NowFeed.Source") } == [
             "DemoAgentsFeeds.swift: func nowSource(beside activity: ActivityFeed) -> NowFeed.Source? {",
             "DemoAgentsFeeds.swift: return NowFeed.Source(",
+            "NowFeeds.swift: func makeFeed(beside activity: ActivityFeed, live: (@MainActor () -> NowFeed.Source?)? "
+                + "= nil) -> NowFeed {",
+            "RecordingPages.swift: NowFeed.Source(who, activity: activity, sinceLook: since, context: context)",
         ])
         #expect(try App.holds([
             "func nowSource(beside activity: ActivityFeed) -> NowFeed.Source? {",
@@ -196,7 +203,7 @@ struct MainWindowSourceTests {
         NowFeeds wiring VitalsWiring board AttentionBoard agents DemoAgentsFeeds
         lastLook NowLastLook map staysAt day session scenario
         makeFeed beside activity ActivityFeed NowFeed makeNowFeed source nowSource
-        isOfLooks refresh whenTold everyMinute
+        isOfLooks refresh whenTold everyMinute live Source stop forget
         """),
         ("NowSection.swift", """
         MainActor SightPresentation SightUI SwiftUI escaping set
@@ -250,13 +257,7 @@ struct MainWindowSourceTests {
     /// When the person last looked is never stored. The window's controller has the person's defaults, which
     /// `Scripts/check-imports.swift` lets few files name, and it closes the page: so here is every line of it that has
     /// them. What it writes is which section was shown.
-    @Test func `the window's controller keeps the section shown, and nothing else`() throws {
-        #expect(try HoldWindowSourceTests.code(Self.controller).filter { $0.contains("efaults") } == [
-            "private let defaults: UserDefaults",
-            "defaults: UserDefaults = .standard,",
-            "self.defaults = defaults",
-            "let kept = isDemo ? nil : defaults.string(forKey: Self.sectionKey)",
-            "defaults.set(state.section.rawValue, forKey: Self.sectionKey)",
-        ])
+    @Test func `the window's controller keeps no selection across starts`() throws {
+        #expect(try HoldWindowSourceTests.code(Self.controller).filter { $0.contains("efaults") } == [])
     }
 }
