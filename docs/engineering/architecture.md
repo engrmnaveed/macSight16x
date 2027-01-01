@@ -1298,12 +1298,14 @@ None of these is begun a second time while it is still under way, so calls that 
 
 Through `LivePages` the pages hear that the day may have new data. `LiveReport` carries the standing of the start, any store error, the hold and its attempts, clearing and any failure including lack of space, consecutive write failures and recoveries, the sampling status including `signingPaused`, and whether answers are known and the first pass has ended. The first failed write and the first success after failures ask for a telling. A change invalidates queued reports. When the store can give far ends, four independent `StoredDays` readers have the current names.
 
-The pages read by themselves, and only what can be seen. Beside each minute they are told
+The pages read only what can be seen. The owner tells them each minute and at these times.
 
-- once the start is over, or has gone on with the lists that it waited for;
-- as Glance opens, after what waits was written, for one second at the most. Where nothing waits they are told at once. This has its own second, also beside a minute that is writing;
-- when the pipeline has other lists of agents and browsers: at once, and again when the store has cleared where a new browser connected;
-- when a change of the lists did not go through at its first try, and when many tries have come to nothing.
+- At the end of startup, including when startup resumes with the lists it waited for.
+- As Glance opens, once pending writes finish or after one second, whichever comes first. With nothing to write the owner tells the pages at once.
+- When the pipeline gets new lists of agents and browsers, and again when the store has cleared where a new browser connected.
+- When the first attempt to change the lists fails, and again after repeated failures.
+
+**Glance takes no look of its own.** It opens on what the last look saw. On schedule that look is at most one interval old, five seconds at rest (`LookScheduler.backgroundInterval`). Writing what waits can add up to a second before the owner calls, even when the minute is writing too. The next scheduled look brings the record up to date. Glance shows the result on its next read ([views.md](views.md) §16.3).
 
 **One telling at a time.** Whoever asks while the pages are being told does not wait: they are told once more after that, however many have asked. So pages that hang have one call and not one more each minute, and what was written meanwhile is not missed. Only a start waits for them before its minutes begin: pages that hang there hang the main actor, and with it all of Sight's interface.
 
@@ -1394,5 +1396,5 @@ The app's tests use the same `RealParts.startPipeline` with scripted sampling in
 - The two services stand behind Settings before the owner starts. Only the first run's window waits for a readable day. Updates hear at once of a first run already completed ([views.md](views.md) §18.4).
 - The delegate retains the owner even after a stop (§17.4). Quit and logout share one pending reply. The owner, vitals and updates stop concurrently with two seconds each.
 - The owner hands its reports to the main actor. A page can receive a stored day only with open runs and cleared lists. Each reader gets the current names before the owner resets the shared day (§17.5 and [views.md](views.md) §13.14). The agents' keeper watches that reset even when none of its pages is visible.
-- All five feeds get the recording notice, including windows opened during a hold. A failed clearing uses the store's reason even if connection writes continue. A refused run says “Sight isn't recording new connections.” History can still be open. When the default browser is unknown the notice adds “Sight keeps trying, but there may be gaps in the record.” During deletion the pages say that Sight is clearing stored data. Both the meter and the reader of running sessions ask the provider whether signing is paused before reporting a count.
+- All five feeds get the recording notice, including windows opened during a hold. A failed clearing uses the store's reason even if connection writes continue. A refused run says “Sight isn't recording new connections.” History can still be open. When the default browser is unknown the notice adds “Sight keeps trying, but there may be gaps in the record.” During deletion the pages say that Sight is clearing stored data. That notice stays while the replacement runs open, even after Settings reports that deletion finished. Both the meter and the reader of running sessions ask the provider whether signing is paused before reporting a count.
 - The workspace tells the owner of wake. Sleep, wake, a calendar day change, a change of clock or time zone and the minute's report all compare the start of the local day. Crossing a date in either direction begins the day again once. Only a visible page reads it.

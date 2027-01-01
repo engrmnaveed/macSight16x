@@ -4197,7 +4197,9 @@ Whoever makes the feed has to say whether the day is one of looks. Every read sa
 - **`everyMinute`:** the feed's own minute, by the source's clock. Demo mode's, where nothing says when there is new data. The demo's clock stands still (at 10:02, or with `--demo-hold` at 09:40:13), so no minute passes there: Glance reads the sample day once at each opening, and once more for a row that is opened.
 - **`whenTold`** uses `dayHasNewData()` in live mode. A call reads at once while the strip shows. Behind a dropdown it reads nothing and the strip reads as it comes back. While Glance is closed it does nothing. A call during a read lets that read finish and requests one more.
 
-**The first read of an opening** is of what was just brought. The side that brings the data does so at each opening too, and calls once what waited to be stored is there. A read before that call would show the day as it was up to a minute ago, and a second one would follow in a moment. So a feed that is told lets its first read wait for the call (`GlanceFirstRead`), **for one second at most** (the lead's ruling), and the skeletons stand until then:
+**As Glance opens** it shows what the last look saw. Opening Glance takes no look of its own. On schedule that look is at most one interval old, five seconds at rest (`LookScheduler.backgroundInterval`). The next scheduled look brings the record up to date. Glance shows those changes the next time it reads the day.
+
+**The first read** gives the owner time to write what is waiting from the last look. The owner calls when the write finishes or one second has passed, whichever comes first. Glance waits for that call for **one second at most** (`GlanceFirstRead`). The two waits overlap. The skeletons stand until the read answers.
 
 - *The call comes first:* one read, of what was brought. That is every ordinary opening.
 - *The second passes first,* as while the store is busy: what is there is read, and the call when it comes.
@@ -4211,7 +4213,7 @@ Whoever makes a feed that is told has to call it at each opening, or each openin
 | Part | While Glance stays open | As it opens |
 |---|---|---|
 | From one call to the next: a minute, and the five seconds of leeway of the timer that brings the data (`store.md` §5) | 65 s | none |
-| The last look before the call: five seconds, and the two allowed over it | 7 s | 7 s |
+| A look at rest every five seconds, plus the two seconds a row can still count a connection as open | 7 s | 7 s |
 | Writing what waits, and the read | about 1 s | about 1 s |
 | **What a row says was so** | **about 1 min 13 s ago** | **about 8 s ago** |
 
