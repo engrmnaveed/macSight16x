@@ -631,7 +631,7 @@ Release: 1.0 for (a), (b), (g), (i) and (j). 1.1 for (d) to (f) and (h).
 - (g) A second copy of the app can start. The recording parts take the single writer lock before opening the store (store.md §17, M6-14). Nothing at launch calls them yet.
 - (h) Child processes in tests are waited for by their termination handler, as `CrashTests` does. Suites in several packages still use `waitUntilExit()`, which under load at times never came back though the child was gone.
 - (i) Outside a session keep a far end only when the process's row covers the program the connection names.
-- (j) One more piece before the live wiring.
+- (j) One more piece remains.
 State (30 Dec 2026). **Done** for (a), (b) and (i) (#231, #232). The scripts allow 10,240 open files for the store's tests. Part (g) goes with M6-14. Runs and minutes left out for another damaged code still count as observed, so a damaged file can say "new" too early.
 Refs: M2-07, M2-28, NFR-5, store.md §15, §16. Review: full for (a), (b), (d) and (e). Done when: each point has a test that fails without it, or a measured figure in store.md.
 
@@ -878,10 +878,9 @@ The pipeline and store now hold writes and far ends until the current nonempty l
 State (1 Jan 2027, pull request #337, architecture §17.6). The real parts are joined behind `LiveWiring` on `main`. One writer opens one store. Activity, Network, the pages that show who runs and Now's lines since the last look each have their own reader. As soon as Sight learns of a new default browser it holds connection writes. After startup, thirty seconds without an answer about the default also holds writes until macOS answers in time and the store clears by the current list (M2-34).
 State (1 Jan 2027, pull request #338, views.md §13.14). The pages can take a live day and say why recording stopped or never started (#255, in part). When a session turns out to be a browser's, even hidden pages discard the old day and pending answers across windows. Visible pages read again. See M2-11 to M2-14. The app still starts no recording and shows no live connection.
 State (1 Jan 2027, architecture §17.6). The recording parts now have the services for "Delete everything" and the list of browsers (M2-32, M6-16). The first run can wait for live mode to be ready (M1-16). Launch makes neither service.
-What comes next, in order (#254).
-1. Add the line at launch that starts recording (piece 5). Give the pages their readers and recording status and show "Privacy and data" and the first run in live mode. Keep #201 (a) in force.
-2. Finish the uninstall row (M6-03).
-Then come late signatures, the read deadline, charts and app names. M2-15 waits for the switch and the owner's choice of its picture.
+**Piece 5** adds the line at launch that starts recording (#254). Give the pages their readers and recording status and show "Privacy and data" and the first run in live mode. Keep #201 (a) in force.
+Only the uninstall row (M6-03) and M2-15 wait for the switch. M2-15 also waits for the owner's choice of its picture.
+Late signatures, the read deadline, charts and app names land as their reviews finish, before or after the switch.
 
 **M6-15 The first-run screen of the first tier.** Spike S7 §8 asks for one short screen of its own: what Sight sees now, and what it does not. It says that Sight looks every few seconds at the programs the person runs and where they connect; that it sees addresses and not names, no sizes, no system services and no other accounts; that short connections can be missed; and that it cannot stop anything. It asks for nothing, since 1.0 needs no permission. What a later version adds is said as planned, or not at all, and nothing offers to turn it on. It stands between D2 and D6, where D3 to D5 stand in the frames.
 **The words of the first run for 1.0.** Three that exist today are not true of it: Glance's "Sight can show which apps and agents are online, and where they connect. It needs your permission first." (A5), D3's system extension that macOS asks about, and D4's "It learns which services each of your agents normally uses." 1.0 needs no permission, has no extension and learns nothing of services. Each gets words that are true, or is not shown.
