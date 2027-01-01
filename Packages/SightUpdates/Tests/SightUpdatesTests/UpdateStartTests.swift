@@ -47,4 +47,47 @@ struct UpdateStartTests {
         #expect(app.text.components(separatedBy: "SparkleUpdater").count == 2)
         #expect(app.text.contains("            makeService: { SparkleUpdater(storage: UserDefaults.standard) }\n"))
     }
+
+    /// A stop lets go of the updater while its request can still be running. Only a quit or an uninstall may do
+    /// that. Look for the name, even as a method value, anywhere a service could be passed or extended.
+    @Test func `only the stop step calls stop and only quitting or removing Sight asks for it`() throws {
+        let stop = /\bstopUpdates\b|\bstop\s*(?:\(\s*\)|$)|\.\s*stop\b|\bhandle\s*\(\s*\.stopped\b/
+            .wordBoundaryKind(.simple)
+        let lines = try Self.sources().flatMap { file in
+            file.text.split(separator: "\n").compactMap { line -> String? in
+                let code = line.trimmingCharacters(in: .whitespaces)
+                guard !code.hasPrefix("//"), code.contains(stop) else { return nil }
+                return "\(file.name): \(code)"
+            }
+        }
+        // Include the unrelated calls as well, so no spelling of the receiver gets a free pass.
+        let others = [
+            "ActorsReads.swift: soon.stop()", "ActorsReads.swift: soon.stop()", "ActorsReads.swift: soon.stop()",
+            "AgentsFeed.swift: stop()", "AgentsFeed.swift: stop()", "AgentsFeed.swift: stop()",
+            "AgentsFeed.swift: func stop() {", "AgentsFeed.swift: source?.soon.stop()",
+            "AgentsFeed.swift: source.soon.stop()", "AgentsFeed.swift: source.soon.stop()",
+            "AppDelegate.swift: feed?.stop()", "AppDelegate.swift: await wiring.stop(within: Self.stopLimit)",
+            "DaySoonAgain.swift: func stop() {", "HoldPromptController.swift: turns.stop()",
+            "HoldPromptTurns.swift: func stop() {", "MeterFeed.swift: public func stop() {",
+            "RealParts.swift: switch await pipeline.stop(rebuilding: rebuilding) {",
+            "RealParts.swift: await sessions.service.stop()",
+            "SystemFeed.swift: stop()", "SystemFeed.swift: private func stop() {",
+            "HoldNotice+Late.swift: case .timedOut(.stop), .noApp(.stop), .noRoom(.stop): stopped(answered)",
+        ]
+        let updates = [
+            "AppDelegate.swift: async let updatesEnd = updatesHandle.updates?.stopUpdates(within: Self.stopLimit)",
+            "Uninstaller.swift: let updateHasStopped = await parts.stopUpdates(within: Self.updateLimit)",
+            "UninstallParts.swift: func stopUpdates(within limit: Duration) async -> Bool",
+            "UninstallServices.swift: func stopUpdates(within limit: Duration) async -> Bool {",
+            "UninstallServices.swift: await updates?.stopUpdates(within: limit) ?? true",
+            "AppUpdates.swift: public func stopUpdates(within limit: Duration) async -> Bool {",
+            "AppUpdates.swift: handle(.stopped)",
+            "AppUpdates.swift: case .stop: service?.stop()",
+            "UpdateModel.swift: return [.stop]",
+            "UpdateModel+Events.swift: case stop",
+            "UpdaterService.swift: func stop()",
+            "SparkleUpdater.swift: public func stop() {",
+        ]
+        #expect(lines.sorted() == (updates + others).sorted())
+    }
 }

@@ -287,7 +287,7 @@ An error of the library's is a fault by where the check or the update was when i
 
 ### 4.5 When Sight is uninstalled or quits during an update
 
-`AppUpdates.stopUpdates(within:)` ends everything about updates and says whether nothing is under way any more; `resumeUpdates()` lets them go on where Sight stays. Meanwhile no press begins anything.
+`AppUpdates.stopUpdates(within:)` says whether Sight can let the updater go. Meanwhile no press begins anything. If Sight stays, `resumeUpdates()` lets it check again.
 
 **A quit does the same**, and goes on whatever the answer is, after two seconds at most. It has to, since the library installs a version that is ready as the app quits, also one that the person has not answered. An update that is still being unpacked at the end of a quit is lost: the installer gives up when Sight is gone. The next check finds that version again. One that is being installed was waiting for the quit.
 
@@ -295,7 +295,8 @@ An error of the library's is a fault by where the check or the update was when i
 
 | Where the update is | What is done |
 |---|---|
-| Nothing, a check, or a version that is only offered | It ends at once |
+| Nothing or a version that is only offered | Sight leaves the offer and lets the updater go |
+| Checking | Sight lets the updater go. It hears nothing more from that check and starts nothing from it. The library may go on receiving the answer until the transfer ends or Sight quits |
 | Downloading | It is cancelled, and its end is waited for |
 | Unpacking | The library has no way back here. Its end is waited for as long as the uninstall allows. If it becomes ready in that time, it is given up as in the next row. If not, the answer is no, and the update that the person agreed to goes on |
 | Ready to install, also since an earlier run | It is given up. The library's word for that is "skip"; "dismiss" would install it when Sight quits, and Sight would be back |
