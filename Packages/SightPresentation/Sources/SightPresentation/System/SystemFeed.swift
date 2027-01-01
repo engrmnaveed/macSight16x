@@ -44,7 +44,7 @@ public final class SystemFeed {
 
     @ObservationIgnored private var sourceList: Set<MetricSourceID> = []
     @ObservationIgnored var wakeups = MeterWakeups(sources: SystemRoute.overview.wakeupSources, available: [])
-    @ObservationIgnored private(set) var tails = SystemTails()
+    @ObservationIgnored var tails = SystemTails()
     @ObservationIgnored let charts = SystemChartKeeper()
     @ObservationIgnored private var passes = Passes()
     @ObservationIgnored private var lists: SystemProcessLists?
@@ -193,6 +193,7 @@ public final class SystemFeed {
         }
         tasks = []
         workers[page]?.cancel()
+        tails = SystemTails()
         charts.reset()
         if isFromBeforeErase {
             letGoOfAll()

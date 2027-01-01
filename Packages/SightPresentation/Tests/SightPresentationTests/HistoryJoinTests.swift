@@ -1,0 +1,53 @@
+// SPDX-License-Identifier: Apache-2.0
+
+import Foundation
+import SightCore
+@testable import SightPresentation
+@testable import SightUI
+import SightVitals
+import Testing
+
+/// The sampler once held the two reads on either side of the join. Later it holds only the second.
+struct HistoryJoinTests {
+    enum Edge: CaseIterable {
+        case continuous, missed, gap, restart, released
+    }
+
+    @Test(arguments: [0.0, 0.125], Edge.allCases)
+    func `the hour joins consecutive reads independently of the minute`(delay: Double, edge: Edge) async {
+        let now = History.at(1799.75)
+        let first = History.at(delay)
+        let earlier = History.at(delay - (edge == .missed ? 10 : 5))
+        let watched = SamplingRule(whileWatched: .seconds(5), otherwise: nil)
+        let cpu = SourceCapabilities(coverage: SystemTable.cpu.coverage, rule: edge == .released ? watched : .standard)
+        let table = [CPUFacts.source: cpu]
+        let provider = ScriptedProvider(table: table)
+        for time in [earlier, first] {
+            await provider.record(MetricSample(
+                source: CPUFacts.source, time: time, readings: [History.metric: .known(0.3)]
+            ))
+        }
+        let lines = [SystemLine.cpuUsage]
+        let prior = await SystemTails.hour(of: lines, from: provider, now: first)
+        await provider.keepPoints(from: first)
+        await provider.record(History.readings(from: delay + 5, to: 1799.75, every: 5, 0.3).map {
+            MetricSample(source: CPUFacts.source, time: $0.time, readings: [History.metric: $0.reading])
+        })
+        let kept = edge == .restart ? SystemTails() : prior
+        let (tails, _) = await kept.read(lines, from: provider, now: now, due: true)
+        let readings = SystemReadings(
+            provider: provider, now: now, range: .lastHour, sources: [CPUFacts.source],
+            capabilities: table, watches: [CPUFacts.source: MeterWatch(isWatched: true, since: first)],
+            lists: nil, showsPartPower: false
+        )
+        let tail = readings.line(.cpuUsage, tails: tails, from: nil).tail
+        for tier in HistoryResolution.allCases {
+            let buckets = History.buckets(from: -tier.interval, tier, [History.summary(0.3)])
+            let gaps = edge == .gap ? [History.gap(-2, -1)] : []
+            let stored = History.stored(tier, buckets, gaps: gaps, through: 0)
+            let hour = HistorySeries(range: .lastHour, now: now, unit: .fraction, stored: stored, tail: tail)
+            #expect(hour.note.hasBreaks == (edge != .continuous), "\(tier)")
+            #expect(History.lines(hour, .lastHour, now: now).count == (edge == .continuous ? 1 : 2), "\(tier)")
+        }
+    }
+}
