@@ -54,7 +54,7 @@ extension StoreSQL {
     """
 
     /// How many apps the person added.
-    static let personsBrowsersAdded = "SELECT count(*) FROM persons_browser WHERE ground = 0"
+    static let personsBrowsersAdded = "SELECT count(*) AS added FROM persons_browser WHERE ground = 0"
 
     static let personsBrowserKeep = """
     INSERT INTO persons_browser (place, team_id, signing_id, program, name, ground, since)
