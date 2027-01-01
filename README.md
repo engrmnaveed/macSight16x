@@ -131,7 +131,7 @@ Sight keeps its record in your Library folder, under `Application Support/com.16
 
 Sight clears old records once a day while it runs. It waits at least 15 minutes after startup. Records can stay longer if you run Sight infrequently or for only a few minutes at a time.
 
-**Browsers.** Sight keeps when a browser on its list connected. It leaves addresses and ports out of the record. A browser running as part of another agent's or bot's session counts as that agent's activity and its addresses can be stored. Sight treats an unlisted browser like any other app. Check the list in **Settings → Privacy and data**. Adding a browser also clears its past destinations.
+**Browsers.** Sight keeps when a browser on its list connected. It leaves addresses and ports out of the record. Addresses can stay in the record if Sight doesn't recognize a browser in time, for example when it can't read a copy's signature (see [security and privacy](docs/engineering/security-privacy.md) §4). A browser running as part of another agent's or bot's session counts as that agent's activity and its addresses can be stored. Sight treats an unlisted browser like any other app. Check the list in **Settings → Privacy and data**. Adding a browser also clears its past destinations.
 
 **Deleting the record.** In **Settings → Privacy and data**, choose **Delete everything…** and confirm. Sight clears the history and starts recording again. The browser list, your settings, the time of deletion and a count of changes remain. If copies still need to be cleared from the files, Settings says so. See [security and privacy](docs/engineering/security-privacy.md) §4 for the full limits.
 
