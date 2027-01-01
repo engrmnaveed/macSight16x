@@ -14,7 +14,7 @@ struct StormCounts {
     /// Counts now, to compare with later.
     static func now(_ run: SamplerRun) async -> StormCounts {
         await StormCounts(
-            passes: run.clock.sleeps,
+            passes: run.sampler.passes,
             takes: run.sampler.requestTakes,
             arrivals: run.sampler.arrivalsServed,
             asks: run.sampler.askCount,

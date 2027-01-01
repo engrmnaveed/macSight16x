@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 
-import SightVitals
+@testable import SightVitals
 
 /// A sampler running on a manual clock, and its updates in the order they came.
 struct SamplerRun {
@@ -37,6 +37,13 @@ struct SamplerRun {
     /// What a stand-in source's read looks like when it began at this many seconds.
     func sampled(_ source: MetricSourceID, at seconds: Double, value: Double) -> VitalsUpdate {
         .sampled(MetricSample(source: source, time: clock.date(seconds), readings: [StandIn.metric: .known(value)]))
+    }
+
+    /// At an exact slot boundary the failed read has ended but its gap has no length yet.
+    func untilFailed(_ id: MetricSourceID, at second: Double) async {
+        while !Task.isCancelled, await sampler.failedThrough[id] != .seconds(second) {
+            await Task.yield()
+        }
     }
 
     /// Stops the run and waits until it has ended.

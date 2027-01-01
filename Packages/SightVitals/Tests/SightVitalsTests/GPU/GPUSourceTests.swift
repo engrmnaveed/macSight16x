@@ -47,6 +47,53 @@ struct GPUSourceTests {
         ])
     }
 
+    @Test func `a discarded opening answer cannot supply the next table`() async {
+        let clock = ManualClock()
+        let registry = ScriptedRegistry(GPUFixtures.entry(), nil)
+        let source = GPUSource(find: { name in
+            let entry = registry.find(name)
+            if registry.classes.count == 1 {
+                clock.advance(to: 15.001, waking: false)
+            }
+            return entry
+        })
+        var run = await SamplerRun.start([source], watched: [source.id], clock: clock)
+        await clock.waitForSleepers(until: [60])
+        #expect(await run.sampler.capabilities(of: source.id) == nil)
+        clock.advance(to: 60)
+        #expect(await run.next(1) == [.capabilitiesChanged(source.id, .unavailable(.interfaceMissing))])
+        #expect(registry.classes.count == 4)
+        await clock.waitForSleepers(until: [120])
+        registry.set(GPUFixtures.entry(["Device Utilization %": 5]))
+        clock.advance(to: 120)
+        let table = SourceCapabilities(coverage: [GPUMetric.usage: .exact])
+        #expect(await run.next(2).first == .capabilitiesChanged(source.id, table))
+        await run.stop()
+    }
+
+    @Test func `a discarded refresh leaves the published table but clears the source fallback`() async {
+        let clock = ManualClock()
+        let registry = ScriptedRegistry(GPUFixtures.entry(["Device Utilization %": 5]))
+        let source = GPUSource(find: { name in
+            let entry = registry.find(name)
+            if registry.classes.count == 3 {
+                clock.advance(to: 17.001, waking: false)
+            }
+            return entry
+        })
+        var run = await SamplerRun.start([source], clock: clock)
+        _ = await run.next(2)
+        await clock.waitForSleepers(until: [5])
+        clock.advance(to: 2)
+        registry.set(GPUFixtures.entry())
+        await run.sampler.refreshCapabilities(of: source.id)
+        await VitalsSamplerLettingGoTests.untilAnswered(run.sampler, of: source.id)
+        #expect(await run.sampler.capabilities(of: source.id)?.coverage == [GPUMetric.usage: .exact])
+        await run.stop()
+        registry.set(nil)
+        #expect(await source.capabilities() == .unavailable(.interfaceMissing))
+    }
+
     @Test func `names start with the source's identifier`() {
         #expect(GPUMetric.source.text == "gpu")
         #expect(GPUMetric.usage.text == "gpu.usage")
@@ -168,13 +215,14 @@ struct GPUSourceTests {
         await run.clock.waitForSleepers(until: [1])
         registry.set(nil)
         run.clock.advance(to: 1)
-        #expect(await run.next(1) == [
-            .missed(GPUMetric.source, VitalsSamplerTests.gap(run.clock, 1, 2, .sourceFailed)),
-        ])
+        await run.untilFailed(GPUMetric.source, at: 1)
 
         await run.clock.waitForSleepers(until: [2])
         registry.set(GPUFixtures.entry())
         run.clock.advance(to: 2)
+        #expect(await run.next(1) == [
+            .missed(GPUMetric.source, VitalsSamplerTests.gap(run.clock, 1, 2, .sourceFailed)),
+        ])
         #expect(await BatterySamplerTests.samples(run.next(1)).first?.readings[Self.usage] == .known(0.37))
         await run.stop()
     }

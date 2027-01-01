@@ -177,6 +177,8 @@ struct VitalsSamplerReadSoonTests {
         try #require(await disk.received.first).readSoon()
         await clock.waitForSleepers(until: [3])
         clock.advance(to: 3)
+        await run.untilFailed("disk", at: 3)
+        clock.advance(to: 5)
         #expect(await run.next(1) == [.missed("disk", VitalsSamplerTests.gap(clock, 3, 5, .sourceFailed))])
         await run.stop()
     }

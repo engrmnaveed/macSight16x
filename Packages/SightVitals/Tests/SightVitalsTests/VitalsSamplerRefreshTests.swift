@@ -53,7 +53,7 @@ struct VitalsSamplerRefreshTests {
         await Asking.until(gpu, askedTimes: 2)
 
         // The run is cancelled while the request is held, as a call that never returns would hold it. The call
-        // returns at once; the run itself ends only once the request returns, since a request has no deadline yet.
+        // returns at once. The run still waits for the source, which ignores cancellation.
         run.task.cancel()
         await refresh.wait()
         #expect(refresh.hasReturned)
@@ -97,7 +97,7 @@ struct VitalsSamplerRefreshTests {
 
         // The run's own request ends at half a second. The five calls wait for the one that follows it, which
         // starts at the next second.
-        await clock.waitForSleepers(until: [0.5, 3600])
+        await clock.waitForSleepers(until: [0.5, 15])
         clock.advance(to: 0.5)
         #expect(await run.next(2) == [
             .capabilitiesChanged("gpu", StandIn.coverage()),
@@ -123,7 +123,7 @@ struct VitalsSamplerRefreshTests {
         var run = await SamplerRun.start([SlowStartSource("gpu", clock: clock)], watched: ["gpu"], clock: clock)
         // The run's first request is answered at two seconds, and wrongly: unavailable. Until then there is nothing
         // to read.
-        await clock.waitForSleepers(until: [2, 3600])
+        await clock.waitForSleepers(until: [2, 15])
         let sampler = run.sampler
         let refresh = BackgroundCall { await sampler.refreshCapabilities(of: "gpu") }
         await Asking.untilRemembered("gpu", by: run.sampler)

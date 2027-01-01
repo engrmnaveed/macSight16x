@@ -63,8 +63,13 @@ public actor TemperatureSource: MetricSource {
     /// Keeps the way to say that the sensors changed. A new run counts on none until a request has found them.
     public func connect(_ requests: SourceRequests) async {
         self.requests = requests
-        sensors = CountedSensors()
         beginnings += 1
+        await discardAnswer()
+    }
+
+    public func discardAnswer() async {
+        latest.forget()
+        sensors = CountedSensors()
         readsSinceTrouble = Self.readsBetweenRequests
         readsSinceLook = 0
     }

@@ -32,12 +32,12 @@ struct VitalsSamplerLettingGoTests {
         await source.setAsksHeld(from: 1)
         let run = await SamplerRun.start([source], watched: ["facts"])
         await Asking.until(source, askedTimes: 1)
-        await run.clock.waitForSleepers(until: [3600])
+        await run.clock.waitForSleepers(until: [15])
         await run.sampler.setAttention(.background)
         await run.clock.waitForSleepers(until: [10])
         run.clock.advance(to: 10)
         await Resting.untilLetGo(source, times: 1)
-        await run.clock.waitForSleepers(until: [3610])
+        await run.clock.waitForSleepers(until: [15])
         run.clock.advance(to: 10.5)
         return run
     }
@@ -128,9 +128,9 @@ struct VitalsSamplerLettingGoTests {
         // What a read from after says counts, as for any source.
         await source.setReadsUnavailable(.interfaceMissing)
         await clock.waitForSleepers(until: [14])
-        clock.advance(to: 14)
+        clock.advance(to: 14.5)
         #expect(await run.next(2) == [
-            .missed("facts", VitalsSamplerTests.gap(clock, 14, 16, .sourceFailed)),
+            .missed("facts", VitalsSamplerTests.gap(clock, 14, 14.5, .sourceFailed)),
             .capabilitiesChanged("facts", .unavailable(.interfaceMissing)),
         ])
         await run.stop()

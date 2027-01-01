@@ -7,7 +7,7 @@ import SightCore
 ///
 /// Every request is made by the run, in a task of its own, and is counted in `capabilityAsks`: whatever asks for it,
 /// at most one request to a source is under way and one more remembered, and a source is asked at most once in any
-/// whole second of the run. A request has no deadline of its own yet (M1-17).
+/// whole second of the run. A request that times out leaves the last table in place.
 extension VitalsSampler {
     // MARK: - While a run lasts
 
@@ -18,6 +18,7 @@ extension VitalsSampler {
         requestCheck = nil
         requestsTakenIn = nil
         connected = []
+        timedOutAsks = []
         capabilityAsks = CapabilityAsks()
         factAsks = CapabilityAsks()
         factsReadFailed = []
@@ -49,7 +50,7 @@ extension VitalsSampler {
     /// Starts a request to each source that is waiting to be asked and may be asked now, each in its own task of the
     /// run, so a source that never answers holds only itself. A source's first request of a run is preceded by
     /// `connect(_:)`.
-    func startAsks(at now: Duration, in group: inout DiscardingTaskGroup) {
+    func startAsks(at now: Duration) {
         capabilityAsks.recheck(at: now)
         guard let requestLine else { return }
         for id in capabilityAsks.start(at: now) {
@@ -62,36 +63,35 @@ extension VitalsSampler {
             // A source used only while watched can be asked for the first time long after the start.
             let isFromStart = isFirst && (now < .seconds(1) || !usedOnlyWhileWatched.contains(id))
             let requests = SourceRequests(of: id, on: requestLine)
-            group.addTask {
+            let task = Task {
+                defer {
+                    pending[.ask(id)] = nil
+                    capabilityAsks.finished(id)
+                    resumeAnswered()
+                    wakeIfSooner()
+                }
                 if isFirst {
                     await source.connect(requests)
                 }
+                guard !Task.isCancelled else { return }
                 let capabilities = await source.capabilities()
-                await self.answered(id, ask: ask, with: capabilities, isFromStart: isFromStart, on: requestLine)
+                // The opening answer counts from the run's start. Later answers take effect on arrival.
+                guard returnedInTime(.ask(id)), !Task.isCancelled, self.requestLine === requestLine,
+                      apply(capabilities, to: id, ask: ask, at: isFromStart ? .zero : elapsed())
+                else {
+                    await source.discardAnswer()
+                    // A fan read needs the count this refresh just lost. Allow one prompt retry per minute.
+                    if source is FanSource, sourceCapabilities[id]?.isAvailable == true {
+                        capabilityAsks.wantAfterDrop(id, at: observed)
+                    }
+                    return
+                }
+                if capabilities.isAvailable {
+                    factAsks.want(id)
+                }
             }
+            track(.ask(id), task: task)
         }
-    }
-
-    private func answered(
-        _ id: MetricSourceID,
-        ask: Int,
-        with capabilities: SourceCapabilities,
-        isFromStart: Bool,
-        on line: SourceRequestLine
-    ) {
-        capabilityAsks.finished(id)
-        // An answer that comes once the run has been stopped is not applied: nothing more is published for a run
-        // that is ending.
-        guard !Task.isCancelled, requestLine === line else { return }
-        // The answer to a request made when the run started counts from the start, so the source's first read is at
-        // once, however long it took to answer. A later answer takes effect from now.
-        let isApplied = apply(capabilities, to: id, ask: ask, at: isFromStart ? .zero : elapsed())
-        // What a source that can be read can tell may have changed with it: its facts are read again.
-        if isApplied, capabilities.isAvailable {
-            factAsks.want(id)
-        }
-        resumeAnswered()
-        wakeIfSooner()
     }
 
     /// Takes a source's capabilities, and reads it or stops reading it to match. The table is published before any read
@@ -101,6 +101,7 @@ extension VitalsSampler {
     func apply(_ capabilities: SourceCapabilities, to id: MetricSourceID, ask: Int, at now: Duration?) -> Bool {
         guard ask > appliedAsk[id] ?? 0 else { return false }
         appliedAsk[id] = ask
+        timedOutAsks.remove(id)
         unanswered.remove(id)
         let changed = sourceCapabilities[id] != capabilities
         sourceCapabilities[id] = capabilities
@@ -121,7 +122,7 @@ extension VitalsSampler {
                 at: now
             )
             if stopped {
-                history.closeGap(of: id)
+                closeGap(of: id)
             }
             // A source the answer takes from not read to read, within the run, is read at the next whole second
             // rather than at its next slot, which can be a minute away: a battery found late, a source back at the
@@ -194,20 +195,19 @@ extension VitalsSampler {
     // MARK: - At any time
 
     /// Asks a source again what it can tell, and reads it or stops reading it to match. Returns once a request made
-    /// after this call has been answered and its answer applied, or once the run has stopped, or once the caller is
-    /// cancelled. A source that is used only while watched, and is not watched, is asked when it next is, and the call
-    /// does not wait for that.
+    /// after this call has been answered, the source's request times out, the run stops or the caller is cancelled.
+    /// A source used only while watched, and unwatched now, is asked when it next is, and the call does not wait.
     ///
-    /// The request is one of the run's, so it counts toward the limit of one under way and one more remembered: if
-    /// a request to the source is under way, the answer comes from the one that follows it. Outside a run nothing is
-    /// asked and the call returns at once: requests are tasks of a run, and a run asks every source when it starts.
+    /// A request already under way leaves one more to follow it. If the first times out, the caller stops waiting
+    /// but the second request is still made when it can be. Outside a run nothing is asked and the call returns
+    /// at once.
     public func refreshCapabilities(of id: MetricSourceID) async {
         guard sources[id] != nil else { return }
         await askAndWait([id], for: .capabilities)
     }
 
     /// Asks every source again what it can tell, as `refreshCapabilities(of:)` does for one. Each answer is applied
-    /// as it arrives; the call returns once every source has answered, or once the run has stopped, or once the
+    /// as it arrives. The call returns once every source has answered or timed out, the run has stopped, or the
     /// caller is cancelled, so a source that never answers holds back no other source's answer. The sampler asks on
     /// its own when a run starts, after a late wakeup, when a source says its capabilities changed, and at a slow
     /// rate while a source is unavailable or failing; this is for a caller that knows of a change the sampler cannot
@@ -222,7 +222,11 @@ extension VitalsSampler {
         var wanted: [MetricSourceID: Int] = [:]
         for id in ids {
             switch kind {
-            case .capabilities: wanted[id] = capabilityAsks.want(id)
+            case .capabilities:
+                let request = capabilityAsks.want(id)
+                if !isOverdue(.ask(id)) {
+                    wanted[id] = request
+                }
             case .facts: wanted[id] = factAsks.want(id)
             }
         }
@@ -242,12 +246,25 @@ extension VitalsSampler {
         }
     }
 
+    /// A refresh may still need other answers when this call returns. Remove this source from its wait for good,
+    /// including a request queued behind the stuck one. The sampler still makes the queued request when it can.
+    func timedOut(_ id: MetricSourceID) {
+        timedOutAsks.insert(id)
+        capabilityAsks.setStruggling(id, true)
+        for (key, waiter) in answerWaiters where waiter.kind == .capabilities && waiter.wanted[id] != nil {
+            var wanted = waiter.wanted
+            wanted[id] = nil
+            answerWaiters[key] = AnswerWaiter(kind: .capabilities, wanted: wanted, continuation: waiter.continuation)
+        }
+        resumeAnswered()
+    }
+
     private func hasEnded(_ wanted: [MetricSourceID: Int], for kind: SourceAskKind) -> Bool {
         let asks = kind == .capabilities ? capabilityAsks : factAsks
         return wanted.allSatisfy { asks.hasEnded($0.value, to: $0.key) }
     }
 
-    /// Lets every caller whose requests have all been answered go on.
+    /// Lets every caller with nothing left to wait for go on.
     func resumeAnswered() {
         let done = answerWaiters.filter { hasEnded($0.value.wanted, for: $0.value.kind) }
         for key in done.keys {

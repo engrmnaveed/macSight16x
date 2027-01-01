@@ -98,11 +98,16 @@ public actor ComponentPowerSource: MetricSource {
     /// Begins a run, in which no request has found a counter yet.
     public func connect(_ requests: SourceRequests) async {
         self.requests = requests
+        beginnings += 1
+        await discardAnswer()
+    }
+
+    public func discardAnswer() async {
+        latest.forget()
         whole = [:]
         moving = []
         readsSinceRequest = Self.readsBetweenRequests
         drop()
-        beginnings += 1
     }
 
     /// Drops the subscription. The next request makes another. One that a call still uses goes with that call.

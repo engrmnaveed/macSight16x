@@ -189,4 +189,10 @@ public actor FanSource: MetricSource {
             Self.log.notice("No fan speeds: the controller gave none that can be used")
         }
     }
+
+    public func discardAnswer() async {
+        latest.forget()
+        count = nil
+        reader = nil
+    }
 }

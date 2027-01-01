@@ -1,14 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import Foundation
-import SightVitals
+@testable import SightVitals
 import Synchronization
 
 /// A clock the test moves by hand, so a sampler's schedule can be checked to the exact instant.
 ///
 /// Its dates start at a fixed day, so a test can name the date of any instant with `date(_:)`. A test can also set back
 /// the Mac's clock, which gives the dates, while this one goes on (`setBackDates(by:)`).
-final class ManualClock: VitalsClock {
+final class ManualClock: VitalsClock, SleepTracking {
     struct Instant: InstantProtocol {
         var offset: Duration
 
@@ -47,6 +47,11 @@ final class ManualClock: VitalsClock {
 
     private struct State {
         var now = Instant(offset: .zero)
+        var slept: Duration = .zero
+        var betweenReads = false
+        var pauses = 0
+        var bracketing = false
+        var holdingTimers = false
         /// How many seconds the Mac's clock has been set back.
         var setBack: TimeInterval = 0
         var nextID = 0
@@ -76,11 +81,39 @@ final class ManualClock: VitalsClock {
         state.withLock { $0.now }
     }
 
+    func sleepBetweenClockReads() {
+        state.withLock { $0.betweenReads = true }
+    }
+
+    /// Preempt the sampler after it took continuous time but before the closing uptime read.
+    func pauseBetweenClocks(_ times: Int) {
+        state.withLock { $0.pauses = times }
+    }
+
+    var uptime: Duration {
+        state.withLock { state in
+            if state.pauses > 0 {
+                state.bracketing.toggle()
+                if !state.bracketing {
+                    state.pauses -= 1
+                    state.now.offset += .milliseconds(4500)
+                }
+            }
+            let value = state.now.offset - state.slept
+            if state.betweenReads {
+                state.betweenReads = false
+                state.slept += .seconds(60)
+                state.now.offset += .seconds(60)
+            }
+            return value
+        }
+    }
+
     var minimumResolution: Duration {
         .zero
     }
 
-    /// How many times anything has slept on this clock: for a sampler alone, once for every pass of its loop.
+    /// How many times anything has slept on this clock, including sleeps extended after an early answer.
     var sleeps: Int {
         state.withLock { $0.sleeps }
     }
@@ -97,7 +130,7 @@ final class ManualClock: VitalsClock {
                     if state.cancelledBeforeSleeping.remove(id) != nil {
                         return .cancelled
                     }
-                    if deadline <= state.now {
+                    if !state.holdingTimers, deadline <= state.now {
                         return .due
                     }
                     state.sleepers[id] = Sleeper(deadline: deadline, continuation: continuation)
@@ -136,12 +169,17 @@ final class ManualClock: VitalsClock {
         state.withLock { $0.setBack += seconds }
     }
 
-    /// Moves the clock to this many seconds after offset zero and wakes every sleeper that is due.
-    func advance(to seconds: Double) {
+    /// Moves the clock and normally wakes every sleeper due. Hold them to deliver an answer before its timer.
+    func advance(to seconds: Double, waking: Bool = true, asleep: Bool = false) {
         let (due, waiters) = state.withLock { state in
+            let before = state.now
+            state.holdingTimers = !waking
             state.now = Instant(offset: .milliseconds(Int64((seconds * 1000).rounded())))
+            if asleep {
+                state.slept += before.duration(to: state.now)
+            }
             let now = state.now
-            let due = state.sleepers.filter { $0.value.deadline <= now }
+            let due = state.sleepers.filter { waking && $0.value.deadline <= now }
             for id in due.keys {
                 state.sleepers.removeValue(forKey: id)
             }

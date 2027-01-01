@@ -100,4 +100,9 @@ public actor PowerSource: MetricSource {
         guard let snapshot = await reads.once() else { throw .readFailed }
         return PowerFacts(snapshot)
     }
+
+    public func discardAnswer() async {
+        latest.forget()
+        answeredAvailableThisRun = false
+    }
 }

@@ -10,7 +10,16 @@ public protocol VitalsClock: Clock where Duration == Swift.Duration {
     func date(at instant: Instant) -> Date
 }
 
-extension ContinuousClock: VitalsClock {
+/// Monotonic time that stops during sleep.
+protocol SleepTracking: Sendable {
+    var uptime: Duration { get }
+}
+
+extension ContinuousClock: VitalsClock, SleepTracking {
+    var uptime: Duration {
+        .nanoseconds(clock_gettime_nsec_np(CLOCK_UPTIME_RAW))
+    }
+
     /// The date on the Mac's clock at an instant, counted back from now.
     public func date(at instant: Instant) -> Date {
         Date.now.addingTimeInterval(-instant.duration(to: now).timeInterval)

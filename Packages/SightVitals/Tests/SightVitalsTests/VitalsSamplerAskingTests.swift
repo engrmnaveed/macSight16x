@@ -55,21 +55,20 @@ struct VitalsSamplerAskingTests {
         let power = TableSource("power")
         await power.setFailsReads(true)
         var run = await SamplerRun.start([power])
-        #expect(await run.next(2) == [
-            .capabilitiesChanged("power", StandIn.coverage()),
-            .missed("power", Sampler.gap(run.clock, 0, 5, .sourceFailed)),
-        ])
+        #expect(await run.next(1) == [.capabilitiesChanged("power", StandIn.coverage())])
+        await run.untilFailed("power", at: 0)
         for slot in stride(from: 5.0, through: 55.0, by: 5.0) {
             await run.clock.waitForSleepers(until: [slot])
             run.clock.advance(to: slot)
-            #expect(await run.next(1) == [.missed("power", Sampler.gap(run.clock, slot, slot + 5, .sourceFailed))])
+            await run.untilFailed("power", at: slot)
+            #expect(await run.next(1) == [.missed("power", Sampler.gap(run.clock, slot - 5, slot, .sourceFailed))])
         }
         #expect(await power.asks == 1)
 
         await run.clock.waitForSleepers(until: [60])
         run.clock.advance(to: 60)
         await Self.until(power, askedTimes: 2)
-        #expect(await run.next(1) == [.missed("power", Sampler.gap(run.clock, 60, 65, .sourceFailed))])
+        #expect(await run.next(1) == [.missed("power", Sampler.gap(run.clock, 55, 60, .sourceFailed))])
         await run.clock.waitForSleepers(until: [65])
         #expect(await power.asks == 2)
         await run.stop()
@@ -113,7 +112,7 @@ struct VitalsSamplerAskingTests {
         await disk.setAsks(from: 1, take: .milliseconds(250))
         var run = await SamplerRun.start([disk], watched: ["disk"], clock: clock)
         // Nothing can be read until the source has answered, a quarter of a second in.
-        await clock.waitForSleepers(until: [0.25, 3600])
+        await clock.waitForSleepers(until: [0.25, 15])
         clock.advance(to: 0.25)
         // The answer counts from the run's start, so the first read is not put off to the next whole second.
         #expect(await run.next(2) == [

@@ -176,13 +176,18 @@ struct SamplingSchedule: Sendable {
     }
 
     /// What to do now, in the order the sources were added. Each read must be followed by `finishedReading`.
-    mutating func steps(at now: Duration) -> [Step] {
+    mutating func steps(at now: Duration, waking: Bool = false) -> [Step] {
         var steps: [Step] = []
         for source in order {
             guard var entry = entries[source], let interval = entry.interval else { continue }
+            if waking {
+                // Break every rate. Count the slots of interrupted reads before any answer can free a source.
+                entry.breaks += 1
+                entries[source] = entry
+            }
             let due = entry.firstDue(every: interval)
             guard Duration.seconds(due) <= now else {
-                if let extra = entry.extra, Duration.seconds(extra) <= now, entry.readStart == nil {
+                if !waking, let extra = entry.extra, Duration.seconds(extra) <= now, entry.readStart == nil {
                     steps.append(.extraRead(source, from: now.components.seconds, until: due))
                     entry.began(at: now)
                     entries[source] = entry
@@ -197,6 +202,12 @@ struct SamplingSchedule: Sendable {
                 if current > due, entry.lastSlot != nil {
                     steps.append(.missed(source, from: due, until: current, reason: .notRunning))
                     entry.breaks += 1
+                }
+                if waking {
+                    // Leave the current slot for the ordinary pass, possibly at a new pace.
+                    entry.notBefore = max(entry.notBefore, .seconds(current))
+                    entries[source] = entry
+                    continue
                 }
                 steps.append(.read(source, slot: current))
                 entry.began(at: now)
