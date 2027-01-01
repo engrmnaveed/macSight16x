@@ -8,11 +8,11 @@ import Synchronization
 import Testing
 
 extension UninstallRunTests {
-    @Test func `Keep waits for the database and the runs to open`() async throws {
+    @Test func `keeping the record waits for the database and the runs to open`() async throws {
         try await keepDuringStart(holdingLists: false)
     }
 
-    @Test func `Keep waits for the initial browser lists even with the store already open`() async throws {
+    @Test func `keeping the record waits for the initial lists even with the store already open`() async throws {
         try await keepDuringStart(holdingLists: true)
     }
 
@@ -38,8 +38,8 @@ extension UninstallRunTests {
         try await waitForInquiry(model, on: rig.time.clock)
         #expect(model.state == .preparing(nil))
         held.release()
-        try await rig.wait { await owner.standing != .starting }
-        try await rig.advance { await owner.standing != .opening }
+        try await rig.wait { @Sendable in await owner.standing != .starting }
+        try await rig.advance { @Sendable in await owner.standing != .opening }
         await start.value
         rig.time.clock.pass(.milliseconds(50))
         #expect(try await end(model) == .finished(app: .inTrash, record: .kept, leftovers: []))
@@ -50,7 +50,9 @@ extension UninstallRunTests {
     /// Leave the input held until the inquiry actually waits, or gives its answer too soon.
     func waitForInquiry(_ model: Uninstaller, on clock: ScriptedClock) async throws {
         while !clock.isWaiting(until: clock.now + .milliseconds(50)) {
-            if case .ended = model.state { return }
+            if case .ended = model.state {
+                return
+            }
             try Task.checkCancellation()
             await Task.yield()
         }

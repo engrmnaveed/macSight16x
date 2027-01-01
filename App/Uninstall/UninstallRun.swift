@@ -106,19 +106,41 @@ final class UninstallRun: UninstallParts {
             && store.state.withLock { $0.pending == nil && !$0.stopped }
     }
 
-    private static func owed(_ live: isolated LiveWiring<RealParts>, finish: Bool) async -> Observed<Bool> {
-        // The initial task ends before the runs open. Wait for the owner's standing through both phases.
-        while live.standing == .starting || live.standing == .opening {
-            let next = live.parts.elapsed() + .milliseconds(50)
-            guard (try? await live.parts.sleep(until: next)) != nil else { return .known(true) }
+    /// The initial task ends before the runs open. Neither that opening nor a routine check has a task to join.
+    private static func settled(_ live: isolated LiveWiring<RealParts>, by end: Duration? = nil) async -> Bool {
+        let before = live.changes.known
+        while live.standing == .starting || live.standing == .opening || live.checking {
+            let now = live.parts.elapsed()
+            let next = now + .milliseconds(50)
+            let wake = min(next, end ?? next)
+            guard live.standing != .over, now < wake else { return false }
+            do {
+                try await live.parts.sleep(until: wake)
+            } catch {
+                return false
+            }
         }
+        // A check can have started a change of the list before handing back the actor.
+        if live.changes.known != before, let turn = live.latestTurn {
+            guard await live.parts.value(of: turn, until: end) != nil else { return false }
+        }
+        return !Task.isCancelled
+    }
+
+    private static func owed(_ live: isolated LiveWiring<RealParts>, finish: Bool) async -> Observed<Bool> {
+        guard await settled(live) else { return .known(true) }
         while let deletion = live.deletion {
             guard await live.parts.value(of: deletion, until: nil) != nil else { return .known(true) }
         }
         guard let store = live.started.store else {
             return live.standing == .storeNotOpen ? .unknown(.notReported) : .known(true)
         }
-        guard current(live), !Task.isCancelled else { return .known(true) }
+        if !finish, live.standing == .recording {
+            // A new default since the last minute can still have addresses in the record.
+            let look = Task { await live.checkDefaultBrowser() }
+            guard await live.parts.value(of: look, until: nil) != nil else { return .known(true) }
+        }
+        guard await settled(live), current(live) else { return .known(true) }
         let number = live.changes.known
         if finish {
             // Chain this work with the list writes that both erase and stop already join, even after Cancel.
@@ -131,6 +153,7 @@ final class UninstallRun: UninstallParts {
             guard await live.parts.value(of: work, until: nil) == true else { return .known(true) }
         }
         let debt = await store.flows.isClearingOwed()
+        guard await settled(live) else { return .known(true) }
         return .known(debt || !current(live) || live.changes.known != number || !store.flows.givesFarEnds)
     }
 
@@ -155,9 +178,10 @@ final class UninstallRun: UninstallParts {
     private static func end(_ live: isolated LiveWiring<RealParts>, keeping: Bool, by end: Duration) async
         -> UninstallStop
     {
+        let ready = keeping ? await settled(live, by: end) : false
         guard live.standing != .over else { return .notStopped }
         let store = live.started.store
-        if keeping, current(live) {
+        if ready, current(live) {
             store?.state.withLock { $0.keptClear = false }
         }
         let why: LiveStop = keeping ? .uninstallKeepingRecord : .uninstallDeletingRecord
