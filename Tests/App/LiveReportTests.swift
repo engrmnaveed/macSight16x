@@ -44,8 +44,8 @@ struct LiveReportTests {
         let long = paused + " It still can't use the new list of browsers. Recording may not resume on its own."
         let retry = paused + " Sight keeps trying, but there may be gaps in the record."
         let unreadable = LiveReport(standing: .storeNotOpen, failure: .failedIntegrityCheck, hasPlace: true)
-        let refused = LiveReport(standing: .pipelineNotOpen, clearing: .failed(.databaseFailed))
-        let writing = LiveReport(standing: .recording, clearing: .failed(.databaseFailed))
+        let refused = LiveReport(standing: .pipelineNotOpen, clearing: .clearingFailed)
+        let writing = LiveReport(standing: .recording, clearing: .clearingFailed)
         return [
             Row(.init(standing: .notStarted), false, .nothing, opening),
             Row(.init(standing: .starting), false, .nothing, opening),
@@ -64,7 +64,7 @@ struct LiveReportTests {
             Row(.init(standing: .recording, hold: .forLists), true, .vitals, held),
             Row(.init(standing: .recording, hold: .forListsSinceLong), true, .vitals, long),
             Row(.init(standing: .recording, consecutiveFailures: 1), true, .vitals, retry),
-            Row(.init(standing: .recording, clearing: .underWay), true, .vitalsAndConnections, clearing),
+            Row(.init(standing: .recording, clearing: .clearing), true, .vitalsAndConnections, clearing),
             Row(writing, true, .vitalsAndConnections, failed),
             Row(.init(standing: .recording, days: days), true, .vitalsAndConnections, nil),
             Row(.init(standing: .over), false, .nothing, paused),
@@ -98,7 +98,7 @@ struct LiveReportTests {
         let words = LedgerNotice(.noRoom(needed: needed), formatter: formatter)
         for hold in [nil] + LiveHold.allCases.map(Optional.some) {
             let report = LiveReport(
-                standing: .recording, hasStore: true, hold: hold, clearing: .failed(.noRoom(needed: needed))
+                standing: .recording, hasStore: true, hold: hold, clearing: .noRoom(needed: needed)
             )
             #expect(report.notice?.title == words.title.text)
             #expect(report.notice?.detail == words.detail?.text)

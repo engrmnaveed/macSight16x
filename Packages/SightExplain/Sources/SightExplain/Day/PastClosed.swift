@@ -21,7 +21,7 @@ public enum PastClosed: Sendable, Hashable {
     case notOpened
 
     /// Why a read of the store gave no connections.
-    init(_ error: FlowReadError) {
+    public init(_ error: FlowReadError) {
         self = switch error {
         case .clearing(.underWay): .clearing
         case let .clearing(.failed(.noRoom(needed))): .noRoom(needed: needed)
