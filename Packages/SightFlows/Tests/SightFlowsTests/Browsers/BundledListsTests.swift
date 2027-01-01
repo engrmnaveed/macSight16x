@@ -3,7 +3,7 @@
 import Foundation
 import SightActorsCore
 import SightActorsSessions
-import SightFlows
+@testable import SightFlows
 import Testing
 
 /// The agents and the browsers that the files bundled with the app name.
@@ -66,15 +66,42 @@ struct BundledListsTests {
         #expect(pair.refusal == nil)
     }
 
-    /// The registry can list browsers too. With one there, a browser could stand in two files that say two things.
-    @Test func `the bundled registry lists no browser itself, and none of its apps is on Sight's own list`() throws {
-        let registry = try #require(Self.pair().agents.inUse?.file)
-        let listed = try Self.ownList().entries.flatMap(\.programs)
+    /// Ask both matchers, including about helpers, web views and entries that start no session.
+    @Test func `the bundled lists are disjoint and only signed command-line programs start sessions`() throws {
+        let shipped = try Self.shipped()
+        let matcher = shipped.pair.checkedMatcher
+        let browsers = BrowserList(own: [], defaultBrowser: [], added: [], signaturesOf: shipped.pair)
+        let condition = """
+        Leave this entry out until the condition on M2-35 is met. A listed browser that also counts as an agent
+        could have its destinations stored.
+        """
 
-        for entry in registry.entries {
-            #expect(entry.surface != .browser, "\(entry.key.rawValue)")
-            for case let .codeSignature(team, identifier) in entry.rules {
-                #expect(!listed.contains { $0.team == team && $0.signingIdentifier == identifier })
+        for program in shipped.browsers.entries.flatMap(\.programs) {
+            let signing = MadeProcess.signature(
+                program.signingIdentifier.untrusted,
+                team: program.team?.untrusted,
+                isPlatformBinary: program.team == nil
+            )
+            let process = MadeProcess(pid: 42, signing: signing).record(at: 0)
+            #expect(BrowserRule.isListed(signing, in: browsers))
+            #expect(matcher.recognize(process) == nil, "\(condition)")
+        }
+
+        for entry in matcher.registry.entries {
+            let wait: Comment = "\(entry.key.rawValue): \(condition)"
+            #expect(entry.surface != .browser, wait)
+            if entry.isSessionRoot {
+                #expect(entry.surface == .cli, wait)
+            }
+            for rule in entry.rules {
+                switch rule {
+                case let .codeSignature(team, identifier):
+                    let signing = MadeProcess.signature(identifier.untrusted, team: team.untrusted)
+                    #expect(!BrowserRule.isListed(signing, in: browsers), wait)
+                case let .executablePath(_, name):
+                    #expect(!entry.isSessionRoot, wait)
+                    #expect(!BrowserRule.couldBeOnOwnList(name, of: browsers), wait)
+                }
             }
         }
     }
