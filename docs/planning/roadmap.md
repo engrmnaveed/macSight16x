@@ -6,7 +6,9 @@ As of 1 January 2027 the design is finished, much of M1 and M2 is on `main`, and
 
 "Delete everything" now clears the record in one transaction before Sight rebuilds the files (#258, M2-32). The browser list stays fixed during deletion (#257). The services for deletion and the browser list are on `main`. The app calls neither service. The first run now checks for the tab before opening in live mode.
 
-**The switch for 1.0** starts recording at launch (M6-14, piece 5). With it, live mode shows "Privacy and data" and the first run (M6-16, M1-16). Late signatures, the read deadline, charts and app names land as their reviews finish, before or after the switch. Only the uninstall row (M6-03) and M2-15 wait for the switch. M2-15 also waits for the owner's choice of how the figures look.
+**On 1 January** the vitals sampler gained a fifteen-second waking deadline for reads and requests for capabilities (M1-17). A clock correction after an erase no longer holds up silent sensors (M1-07). Glance and dropdown charts break across missed readings (M1-25). System gives opening and reading history ten waking seconds each (M1-34). Stored days name apps by checked signatures (M2-41). A quit during a hold still fills in late signatures on stored rows (M2-33 j). In tests, deletion cleared damaged marks in an open record in 24 of 24 cases. After restart the damaged record would not open (M6-16).
+
+**The switch for 1.0** is still to come (M6-14, piece 5). With it, live mode shows "Privacy and data" and the first run (M6-16, M1-16). The uninstall row (M6-03) and M2-15 wait for it. The owner chose a line under each agent in Glance and a column in Agents (#268). Of the wording in #269, lines 7–11, 19 and 22 go with uninstall. The other wording changes go together.
 
 ## 1. Approach
 
@@ -64,6 +66,8 @@ Design: the whole playbook (P0 to P15) runs before M1's UI tickets, and its time
 
 A draft of 24 December 2026, for the lead's reading, drawn from [spike S7](../engineering/spikes/S7-no-entitlement.md) §4.4, §8 and §12, M2's own criteria above, and [actors-and-agents.md](../engineering/actors-and-agents.md) §9. The lab without a filter is on `main`. Its `check` passed on a quiet Mac on 31 December with every share judged. Ten minutes of the soak ran. M2-17 still needs the full run on a quiet Mac under points 2 and 4. The smoke tests in point 5 also remain.
 
+**The heavy hour (M2-07)** is a separate replay. On 1 January 2027 on a quiet Mac at load 2, 10,000 connections took 1.486 s elapsed and 1.414 s of CPU, 0.039% of one core over the hour against a target of at most 0.05%.
+
 1. **A lab without the filter** (M2-17's half for 1.0). It runs on any Mac. Stand-ins for agents, given substitute signature answers because the lab cannot sign them as the registry requires, start shells, `curl` and a child that lives long, against a server of the lab's own.
    - **Every connection that a look could see is under the right session, and none is under a wrong one.** While a view of connections is open Sight looks once a second, and a look can see every connection that lives two seconds or more. While none is open it looks every five seconds, and the same is asked of a connection that lives seven seconds or more: a look every five seconds missed 58 per cent of those that lived two (S7 §4.4).
    - **For the short children of watched sessions, see at least 90 per cent** both one at a time and eight at once. This holds at the pace of `check` alone, about two commands in three seconds. When the one-minute load exceeds the core count at either end of either part, the lab reports the affected shares without judging them. If all else passes it exits with status 4 (#241, `Scripts/traffic-lab/README.md`, "The floor").
@@ -75,7 +79,7 @@ A draft of 24 December 2026, for the lead's reading, drawn from [spike S7](../en
 
 "The filter cannot drop" has nothing to hold in 1.0, which has no filter. In its place a check of the finished app finds no extension in it (M6-01).
 
-The command that writes the list of versions is on `main` (M6-02). The second independent security review (M6-13) follows once the live wiring (M6-14) lands.
+The release script checks for Ctrl-C within a second while waiting (M6-01). A check for updates started by a press now ends after two minutes (#265). The change to `Scripts/check-packages` is still to come (M6-19). The command that writes the list of versions is on `main` (M6-02). The second independent security review (M6-13) follows once the live wiring (M6-14) lands.
 
 ## 3. Spikes (M0)
 
@@ -110,21 +114,21 @@ Things Claude Code cannot do. Plan around them; do not let a ticket block silent
 | Browsers and signatures (M2-34, M2-29) | As for the visit above | Check which programs of each browser connect and who signs them, including a browser awaiting reopening after an update. Time the strict check of a large app, the added cost of reading the program identifier in a scan and the first pass over signatures. Check process order at startup and later. Cover `store.md` §15.9 on macOS 26 too, and §19.1 |
 | Sessions, clocks, login and Help | As for the visit above | One session beside a real agent that starts one of its own kind. Measure how fast the two clocks part over several days. Try opening at login with a signed build (M1-15), and a connection through a proxy or VPN (M6-04) |
 | Comparison and update | As for the visit above | One unsigned build to compare with the other two (M6-01). Later, the first install of an update (M6-02) |
-| The key that signs app updates, which the owner makes and keeps outside the repository (M6-02). Sparkle 2 is approved (decision #171) | Owner | Before 1.0 |
+| The key that signs app updates (M6-02, #267) | Owner | **Made** on 1 January 2027. macOS asked before it was used |
 | Where the list of versions is published: a host name under the owner's own domain (decision #180). The owner makes its DNS record and turns GitHub Pages on for it | Owner | Before 1.0 |
-| Where the update key belongs (M6-02, #181, #245) | Owner | Open again (#261). Choose between the login keychain and a separate file before making the key |
+| Where the update key belongs (M6-02, #267) | Owner | **Decided** on 1 January 2027. Use the login keychain, remove automatic access for the program that made the key and allow each expected use once |
 | The key that signs the registry and the other data files, kept outside the repository | Owner | Before the first version that refreshes them between releases |
 | The Developer ID certificate and the notarization credentials, kept outside the repository. The certificate is a Developer ID Application one from Apple's newer authority, G2, and lasts one year | Owner | Both exist in the owner's login keychain. The release script has used neither yet (M6-01). Renew the certificate each year |
-| The first signed and notarized trial, never published (M6-01). Apple's first answer may take days (R17) | Owner | Ready for the owner well before the first candidate, by `Scripts/make-release --trial COMMIT` (`../engineering/releasing.md` §6.2) |
+| The first signed and notarized trial, never published (M6-01, #246) | Owner | Put off on 1 January 2027. Plan nothing around it until the owner raises it |
 | Signing and notarizing a release, on the owner's Mac, by a script, from the tag and the commit in the lead's message, and publishing it in the browser (M6-01, decisions #172 and #182). Signing in continuous integration is a later choice of the owner's | Owner | Each release |
 | The artwork of the app's icon (M6-17) | Owner | Done on 24 December 2026 (decision #189) |
-| GitHub building the app without a signature, to compare with (M6-01) | Owner | Agreed on 25 December 2026 (decision #194). That yes excludes signed builds and `v` tags. The trial of a separate keychain file never ran and needs the owner's agreement |
+| GitHub building the app without a signature, to compare with (M6-01) | Owner | Agreed on 25 December 2026 (decision #194). That yes excludes signed builds and `v` tags. The trial of a separate keychain file never ran. Its files go in a separate change (M6-02) |
 | Two switches on GitHub: release immutability, and a rule that tags beginning with `v` can be neither moved nor deleted (decision #182) | Owner | Before the first candidate |
 | The signatures of the seven browsers of decision #190, and WebKit's networking helper, read on the test Mac (M2-34). | Owner, with an agent on that Mac for the reading | **Met** on 29 December 2026 (#226) |
 | macOS 26 as the minimum system, if it could not be tried in a virtual machine (M6-08) | Owner | Not needed: the development Mac, on macOS 27, runs macOS 26.6.2 as a guest, and the app came up there (decision #188). The rest of the smoke test comes before 1.0 (decision #169) |
 | Have the name checked for trademark conflicts | Owner | Open. The name is used publicly before the check, as an accepted risk (decision #3) |
 | Legal name of the copyright holder | Owner | Done: "Copyright 2026 Muhammad Naveed" (decision #2) |
-| GitHub organization, security and conduct contact addresses, funding channel | Owner | The repository is under the owner's account for now (decision #8). Security reports go through GitHub's private vulnerability reporting (decision #14). The conduct contact is due by the end of M1 (decision #1). Funding channel open |
+| GitHub organization, security and conduct contact addresses, funding channel | Owner | The repository is under the owner's account for now (decision #8). Security reports go through GitHub's private vulnerability reporting (decision #14). The placeholder stays until the owner names the conduct address before release (#269, line 12). Funding channel open |
 | Remaining decisions in PRD §12 | Owner | Minimum system and distribution are decided (decision #46). The Endpoint Security request (row 9) was filed on 11 Dec 2026 (decision #77) and granted by Apple on 15 Dec 2026 (decision #78) |
 | Usability sessions with non-technical participants (the five-second and Owner tests) | Design | After M2 and after M3 |
 
