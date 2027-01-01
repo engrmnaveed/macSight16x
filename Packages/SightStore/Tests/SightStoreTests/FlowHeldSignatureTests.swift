@@ -17,7 +17,8 @@ struct FlowHeldSignatureTests {
     private static func tables(_ database: SightDatabase) async throws -> Tables {
         try await database.pool.read { connection in
             let names = try String.fetchAll(connection, sql: "SELECT name FROM sqlite_schema WHERE type = 'table'")
-            var tables: Tables = [:]
+            let mark = try Int.fetchOne(connection, sql: "PRAGMA user_version")
+            var tables: Tables = ["PRAGMA user_version": [["mark": mark?.databaseValue ?? .null]]]
             for name in names {
                 tables[name] = try Row.fetchAll(connection, sql: "SELECT * FROM \(name)").map { row in
                     Dictionary(uniqueKeysWithValues: zip(row.columnNames, row.databaseValues))
@@ -77,8 +78,8 @@ struct FlowHeldSignatureTests {
         let database = stage.flows.database
         var expected = try await Self.tables(database)
         if !exec {
-            let openings = await stage.pipeline.core.queue.items.compactMap(\.opening)
-            try Self.expectSigning(#require(openings.first?.attribution.process), in: &expected)
+            let processes = await stage.pipeline.core.queue.items.compactMap { $0.opening?.attribution.process }
+            try Self.expectSigning(#require(processes.first { $0.key.pid == 20 }), in: &expected)
         }
         let run = try #require(await store.unfinishedRuns().first)
         let gap: Record = [
@@ -103,7 +104,8 @@ struct FlowHeldSignatureTests {
     func `one listed program among four costs no clearing at a held stop`(listed: Bool, waiting: Bool) async throws {
         let disk = MadeRoom(free: nil)
         let fixture = try await FlowStoreFixture.make(clock: HandClock(), room: disk.room)
-        let list = listed ? MadeProgram.browsers : Made.unrelated
+        let path = listed ? PipelineProgram.browserBundle : "/Applications/Another.app"
+        let list = listed ? MadeProgram.browsers : BrowserList(bundlePaths: [ObservedString(path)], signatures: [])
         if !waiting {
             try await fixture.store.scrubFarEnds(of: list)
         }
@@ -120,7 +122,6 @@ struct FlowHeldSignatureTests {
             try signatures.append(FlowSignature(process: signed.process(pid), connection: flow.id))
         }
         if waiting {
-            let path = listed ? PipelineProgram.browserBundle : "/Applications/Unmet.app"
             let app = try Made.app(path, process: Made.process(5020))
             try await fixture.write(MadeFlow(5, app).opened(fixture.looks))
         }

@@ -88,9 +88,11 @@ struct FlowQueueTests {
         let withSignatures = limits.queue + 2 * (limits.queue + open + limits.ended) + limits.held
         #expect(MemoryLayout<FlowItem>.stride * withSignatures <= (providers == 1 ? 37_000_000 : 45_000_000))
     }
+}
 
-    // MARK: - Far ends taken back
+// MARK: - Far ends taken back
 
+extension FlowQueueTests {
     private struct Waiting {
         let opened: FlowItem
         let updated: FlowItem
