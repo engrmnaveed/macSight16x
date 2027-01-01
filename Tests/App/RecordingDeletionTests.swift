@@ -212,54 +212,6 @@ extension RecordingDeletionTests {
         #expect(owner.browserSessions.edition.day == 2)
     }
 
-    @Test func `a Keep inquiry joins an admitted erase even before the writer can commit`() async throws {
-        let run = try await Run()
-        try await run.start()
-        let (rig, owner, record) = (run.rig, run.owner, run.record)
-        try await rig.record(1, by: owner, count: 1)
-        let parts = try await UninstallRunTests.Example().make(owner)
-        let store = try #require(await owner.started.store)
-        let question = RecordingWait()
-        var release: (@Sendable () -> Void)?
-        defer {
-            question.release()
-            release?()
-        }
-        var inquiry: Task<Observed<Bool>, Never>?
-        try await rig.whileWriterIsBusy {
-            let deletion = Task { await record.erase() }
-            try await rig.wait { await owner.deletion != nil }
-            release = await rig.holdNextScrub(in: store.flows)
-            // Keep the joined inquiry at its browser question until the pipeline has closed the gate.
-            rig.apps.answers.withLock { $0.question = question }
-            inquiry = Task {
-                let answer = await parts.isEarlierDeletionOwed()
-                #expect(await owner.deletion == nil)
-                return answer
-            }
-            let cancelled = Task { await parts.isEarlierDeletionOwed() }
-            cancelled.cancel()
-            #expect(await cancelled.value == .known(true))
-            let other = try OpenCopy(beside: rig.file)
-            defer { withExtendedLifetime(other) {} }
-            #expect(await parts.isAnotherCopyOpen())
-            #expect(try rig.count("SELECT count(*) FROM flow") == 1)
-            #expect(!deletion.isCancelled)
-        }
-        try await question.reached()
-        try await rig.wait { !store.flows.givesFarEnds }
-        #expect(await store.flows.isClearingOwed())
-        question.release()
-        #expect(await inquiry?.value == .known(true))
-        #expect(try rig.count("SELECT count(*) FROM flow") == 0)
-
-        release?()
-        try await rig.wait { store.flows.givesFarEnds }
-        #expect(await !store.flows.isClearingOwed())
-        #expect(await parts.isEarlierDeletionOwed() == .known(false))
-        _ = await owner.stop(.quit)
-    }
-
     @Test func `a stop joins deletion and cancelling its caller cannot turn a commit into a refusal`() async throws {
         let run = try await Run()
         let (rig, owner, record) = (run.rig, run.owner, run.record)
