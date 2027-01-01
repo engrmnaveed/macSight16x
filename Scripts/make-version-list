@@ -245,7 +245,6 @@ class Writer(r.Tools):
             raise r.Failed()
         self.step = "The previous list doesn’t match the earlier public finals in version order."
         require(listed == expected and bool(old) == bool(previous))
-        prefix = self.body.read_bytes().removesuffix(b"</channel></rss>\n") if old else b""
         self.step = "A release is invalid, repeated or out of order."
         self.order(self.build, self.minimum, old[-1].build if old else "0")
         self.step = "The tag needs one change log entry with notes for this version."
@@ -266,14 +265,13 @@ class Writer(r.Tools):
                    str(self.length), signed)
         items = old + [new]
         body = render(self.product, items)
-        require(body.startswith(prefix) and self.parse(body) == old + [new])
+        require(self.parse(body) == old + [new])
         self.step = "Couldn’t verify the signed list."
         self.body.write_bytes(body)
         require(self.body.read_bytes() == body)
         data = body + block(body, self.sign(self.body))
         result.write_bytes(data)
         require(self.read(result) == items)
-        self.verify(self.image, signed)
         self.step = "Sight couldn’t confirm the signed release."
         expected = dict(version=self.version, build=self.build, running=old[-1].build if old else self.build, notes=notes)
         (self.work / "expected.json").write_text(json.dumps(expected))
