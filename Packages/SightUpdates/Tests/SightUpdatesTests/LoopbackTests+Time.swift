@@ -1,0 +1,163 @@
+// SPDX-License-Identifier: Apache-2.0
+
+import Foundation
+import SightCore
+import SightExplain
+import SightPresentation
+@testable import SightUpdates
+import Sparkle
+import Synchronization
+import Testing
+
+extension LoopbackTests {
+    /// The library and a server that leaves its answer unfinished. The suite gives each test five minutes at most.
+    @MainActor
+    struct Time {
+        private static let formatter = SightFormatter(
+            locale: Locale(identifier: "en_US"), calendar: Calendar(identifier: .gregorian), timeZone: .gmt
+        )
+
+        private static let silent = MadeUpAnswers { _ in .never }
+
+        /// Ask by hand during a daily check, and make the daily check due during one asked for by hand. A second
+        /// press never asks again. Give a second connection two seconds to come.
+        @Test(arguments: [true, false])
+        func `only one connection whoever asks first`(daily: Bool) async throws {
+            try await withMadeUpApp(Self.silent, isAutomatic: daily) { app, server in
+                let updates = try Start.updates(of: app, isTold: true)
+                updates.handle(daily ? .launched : .pressedCheckNow)
+                try await Self.wait { !server.requests.isEmpty }
+                if daily {
+                    app.advance(by: .seconds(3600))
+                } else {
+                    app.letADayPass()
+                    updates.handle(.turned(isAutomatic: true))
+                }
+                let row = UpdateLine(text: "Checking…", action: .checkNow, isEnabled: true)
+                #expect(updates.model.settingsRow(now: .now, formatter: Self.formatter) == row)
+                updates.pressSettingsRow()
+                updates.pressSettingsRow()
+                updates.press(.update)
+                try await Task.sleep(for: LoopbackTests.quiet)
+                #expect(updates.model.session == .checking)
+                #expect(updates.model.settingsRow(now: .now, formatter: Self.formatter) == row)
+                let page = updates.model.windowContent(now: .now, formatter: Self.formatter)
+                #expect(page?.headline == "Checking for a newer version…")
+                #expect(server.connections == 1 && server.requests.count == 1 && server.hangups == 0)
+            }
+        }
+
+        /// The first connection has to close at the client's end. The very next press gets a signed answer, even
+        /// when it comes before the server has noticed the hangup. One large answer at a time.
+        @Test(arguments: StalledReply.allCases)
+        func `two minutes end the transfer and the next press works`(reply: StalledReply) async throws {
+            let first = Mutex(true)
+            let answers = MadeUpAnswers { lists in
+                let stalls = first.withLock { value in
+                    defer { value = false }
+                    return value
+                }
+                return stalls ? reply.answer : .init(body: lists.same)
+            }
+            try await withMadeUpApp(answers) { app, server in
+                let updates = try Start.updates(of: app, isTold: true)
+                updates.press(reply == .trickle ? .update : .checkNow)
+                let pieces = switch reply {
+                case .silence: 0
+                case .trickle: 3
+                case .large: 1
+                }
+                try await Self.wait { !server.requests.isEmpty && server.pieces >= pieces }
+                app.advance(by: .seconds(119))
+                updates.pressSettingsRow()
+                #expect(updates.model.session == .checking && server.hangups == 0)
+                app.advance(by: .seconds(1))
+                try await Self.wait { updates.model.fault != nil }
+                #expect(updates.model.settingsRow(now: .now, formatter: Self.formatter).text == "Couldn't check.")
+                if reply == .trickle {
+                    let page = updates.model.windowContent(now: .now, formatter: Self.formatter)
+                    #expect(page?.headline == "Couldn't check.")
+                }
+                #expect(updates.model.answer == nil)
+                updates.pressSettingsRow()
+                try await Self.wait { updates.model.session == .none && server.hangups > 0 }
+                #expect(updates.model.answer?.newest.build == 3)
+                #expect(updates.model.fault == nil)
+                #expect(server.connections == 2 && server.hangups == 1)
+            }
+        }
+
+        /// A quit or Delete everything wins the same turn as the alarm. If the deletion is called off, nothing
+        /// left over from the old check can end the new one.
+        @Test(arguments: [true, false])
+        func `stopping at the limit and resuming after an uninstall`(quit: Bool) async throws {
+            try await withMadeUpApp(Self.silent) { app, server in
+                let updates = try Start.updates(of: app, isTold: true)
+                updates.press(.update)
+                try await Self.wait { !server.requests.isEmpty }
+                app.advance(by: .seconds(120))
+                #expect(await updates.stopUpdates(within: quit ? .seconds(2) : .zero))
+                if !quit {
+                    updates.resumeUpdates()
+                    updates.pressSettingsRow()
+                }
+                try await Self.wait { server.hangups == 1 && server.requests.count == (quit ? 1 : 2) }
+                #expect(updates.model.session == (quit ? .none : .checking))
+                #expect(updates.model.window == nil && updates.model.fault == nil)
+                #expect(updates.model.isStopped == quit)
+            }
+        }
+
+        @Test func `an answer of the expired check cannot reach the next one`() async throws {
+            try await withMadeUpApp(Self.silent) { app, server in
+                let updates = try Start.updates(of: app, isTold: true)
+                updates.press(.update)
+                try await Self.wait { server.requests.count == 1 }
+                let old = try #require(app.updater.conversation)
+                app.advance(by: .seconds(3600))
+                try await Self.wait { updates.model.session == .none }
+                updates.press(.tryAgain)
+                try await Self.wait { server.requests.count == 2 }
+                let before = updates.model
+                var replies: [SPUUserUpdateChoice] = []
+                old.loaded(isSigned: true) { UpdateRelease(version: "2.0.0", build: "100") }
+                old.take(.init(
+                    version: "2.0.0", build: "100", notes: nil, isOnlyNews: false, isReady: false,
+                    reply: { replies.append($0) }
+                ))
+                let updater = SPUUpdater(
+                    hostBundle: UpdateLibrary.bundle, applicationBundle: UpdateLibrary.bundle, userDriver: old,
+                    delegate: old
+                )
+                let error = NSError(domain: SUSparkleErrorDomain, code: Int(SUError.signatureError.rawValue))
+                old.updater(updater, didAbortWithError: error)
+                old.updater(updater, didFinishUpdateCycleFor: .updates, error: error)
+                var days = try #require(app.updater.conversation?.unsigned)
+                let wouldAccept = days.sawUnsigned(at: app.updater.checkTime + UnsignedLists.wait)
+                #expect(!wouldAccept)
+                #expect(replies == [.dismiss])
+                #expect(updates.model == before && before.session == .checking)
+                #expect(UpdateAnswerStore(storage: app.defaults).read() == nil)
+                #expect(server.connections == 2 && !app.hasDownloads)
+            }
+        }
+
+        private static func wait(until done: () -> Bool) async throws {
+            while !done() {
+                try await Task.sleep(for: .milliseconds(10))
+            }
+        }
+    }
+}
+
+enum StalledReply: CaseIterable {
+    case silence, trickle, large
+
+    var answer: LoopbackServer.Answer {
+        switch self {
+        case .silence: .never
+        case .trickle: .init(claims: 100_000, trickle: .milliseconds(100))
+        case .large: .init(body: Data(count: 64 * 1024 * 1024), claims: 100_000_000)
+        }
+    }
+}
