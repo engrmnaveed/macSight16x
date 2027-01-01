@@ -759,7 +759,7 @@ State (1 Jan 2027, #194 b, #267, updates.md §3.4 and §4.4). `Scripts/make-vers
 State (1 Jan 2027, #265, updates.md §4.4–4.5). On `main` the library cancels a requested check two minutes after the press. The next check waits for the library to report the end, at most five waking seconds. Calling off an uninstall rejoins a daily check still running. It starts no second check. The size limit is M6-22's.
 The daily check test now runs the overdue case separately and reports what it was waiting for after 120 seconds.
 After 1.0 (updates.md §4.5). If the end of a cancelled check goes unreported and the Mac sleeps for more than two minutes, a second press can time out without asking. Calling off an uninstall within milliseconds of the daily answer can lose that answer. In both cases the next press works.
-After 1.0 (updates.md §4.5). Calling off an uninstall just as a daily check falls due can delay it by a day. The library dates the check even though Sight refused it. "Check now" still asks at once.
+After 1.0 (updates.md §4.5). If a daily check falls due while an uninstall is open and the uninstall is then called off, that check comes a day later, since the library dates a check that Sight refused. "Check now" still asks at once.
 After 1.0 a release deleted from GitHub should not cause the previous list to be refused. Check the tags listed and the gaps recorded against each other without requiring every release still to be public (review of 1 January, F2).
 Done when: an older signed build finds, checks and installs a newer one; an update with a wrong signature, with changed bytes or with an older version is refused; with the check turned off the app makes no connection; and a test holds what a check sends.
 
