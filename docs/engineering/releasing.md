@@ -321,15 +321,27 @@ Whoever signs and notarizes other apps of the same team on this Mac has the firs
 
    **Verify** whether macOS lets the creating tool read the key without a prompt by default. Another program running as the owner could then use that same tool to export the key silently while the keychain is unlocked. This has not been tested.
 
-   Take the ZIP from the Sparkle `url` in the reviewed `Packages/SightUpdates/Package.swift`. In the folder holding the download, run
+   On `main` at the root of the reviewed checkout, the owner starts with a **new** folder. Stop if `.build/update-key-tools` already exists. SwiftPM checks the archive against the checksum in `Packages/SightUpdates/Package.swift` but can reuse an unpacked tool without checking it again.
 
    ```sh
-   shasum -a 256 Sparkle-for-Swift-Package-Manager.zip
+   DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer swift package --package-path Packages/SightUpdates --scratch-path .build/update-key-tools resolve
    ```
 
-   Stop unless all 64 characters of the result before the filename match `checksum` in that manifest. Unpack the checked ZIP in a fresh folder and use its `bin` tools. With the chosen keychain as the default, the owner makes the key once with `./bin/generate_keys --account ALIAS`. They choose the name and use it again in §6.4 step 6. Restore the previous default if it changed.
+   Only after that succeeds, with the chosen keychain as the default, the owner makes the key once. They replace `ALIAS` with a new name and use that name again below and in §6.4 step 6.
+
+   ```sh
+   .build/update-key-tools/artifacts/sightupdates/Sparkle/bin/generate_keys --account ALIAS
+   ```
 
    Immediately remove `generate_keys` from the item’s always-allowed apps in Keychain Access and require a prompt for each use (**Verify**). Choose **Allow** only for expected requests and never **Always Allow**, including for `sign_update`.
+
+   Try the signer and its prompt now by signing the check text with the tool from the same folder. Restore the previous default keychain afterwards if it changed.
+
+   ```sh
+   .build/update-key-tools/artifacts/sightupdates/Sparkle/bin/sign_update --account ALIAS -p Config/Updates/key-check.txt
+   ```
+
+   The owner sends the lead two lines, the public key and the signature. Neither is secret. The lead puts them in `project.yml` and `Config/Updates/key-check.signature` respectively. Before approving the pull request the owner compares all 44 characters of the key there with their own.
 
    If you make a backup with `-x`, the file is the private key in plain text. Keep the copy on disconnected media, never in a synced folder or the repository. Delete the export from the disk where you wrote it.
 

@@ -164,7 +164,7 @@ In Sparkle 2.10.1 (`generate_keys/main.swift` and `sign_update/main.swift`), `ge
 
 **Verify** what macOS allows by default. It may let the program that created the item read it again without asking. If so, another program running as the owner could invoke that same `generate_keys` with `-x` to copy the private key silently while the keychain is unlocked. This has not been tried.
 
-For either choice the owner creates the key once with the pinned `generate_keys --account ALIAS` and gives the same account name to `Scripts/make-version-list`. Only the public half goes in `project.yml` (§3.1). [Releasing §6.1](releasing.md#61-what-is-set-up-once) gives the checksum command and precautions for a backup.
+For either choice the owner creates the key once with the pinned `generate_keys --account ALIAS` and gives the same account name to `Scripts/make-version-list`. Only the public half goes in `project.yml` (§3.1). [Releasing §6.1](releasing.md#61-what-is-set-up-once) explains how to have SwiftPM check the tools in a new folder, sign the check text and keep a backup.
 
 Immediately remove `generate_keys` from the item’s always-allowed apps and require confirmation for each use (**Verify**). Choose **Allow** for each expected request, never **Always Allow**, including for `sign_update`.
 
