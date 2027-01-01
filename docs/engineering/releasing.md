@@ -392,7 +392,7 @@ It must print `<built-in function default_int_handler> True`, and `3` below it.
 - **Anything else stands before `True`:** nothing to do. Ctrl-C is ignored there, and a run that signs takes it back.
 - **There is no `3`:** the script's exit status is lost there. Go by what the screen says.
 
-To stop a run, press Ctrl-C once and wait for the line "REFUSED: interrupted". The tools that were running are ended by then. The prompt can come back before that line does.
+To stop a run, press Ctrl-C once and wait for the line "REFUSED: interrupted". While waiting for a tool or between tries to staple a ticket, the script notices Ctrl-C within about a second. Ending a tool or closing the disk image can take longer. The tools that were running have ended by the time the line appears. The prompt can come back before that line does.
 
 **When to be at the Mac.** At the start, for the few seconds until the script has said that there is exactly one certificate. After the build, which takes some minutes, for the first four questions, and the ones about `notarytool` if they come. And once Apple has answered about the app, for the fifth. `codesign` waits for four hours at a question, and then the run ends: all of it begins anew. A question about `notarytool` has less time: an hour as something is sent, and ten minutes as Apple's log is fetched.
 

@@ -222,15 +222,26 @@ class Releases(unittest.TestCase):
             data = target.read_bytes()
             self.signed.append(data)
             proof = self.wrong_proof or self.sign(data)
-            # Let the actual runner set the arguments and standard input. Start no process.
-            with patch.object(subprocess, "Popen") as start:
+            # Let the actual runner set the arguments and standard input. Skip ahead to the last half second
+            # after the first wait to check that the original signing limit still holds.
+            with patch.object(subprocess, "Popen") as start, patch.object(r, "stop"), patch.object(r, "time") as clock:
+                clock.monotonic.return_value = 0
+
+                def communicate(timeout):
+                    if clock.monotonic.return_value == 0:
+                        self.assertEqual(timeout, 1)
+                        clock.monotonic.return_value = r.SIGN * 60 - 0.5
+                        raise subprocess.TimeoutExpired(TOOL_TEXT, timeout)
+                    self.assertEqual(timeout, 0.5)
+                    return proof + b"\n", TOOL_TEXT.encode()
+
                 start.return_value.returncode = 0
-                start.return_value.communicate.return_value = proof + b"\n", TOOL_TEXT.encode()
+                start.return_value.communicate.side_effect = communicate
                 reply = run_tool(tools, command, env=env, **how)
                 call, = start.call_args_list
                 self.assertEqual(call.args, ([program, "--account", ALIAS, "-p", str(target)],))
                 self.assertEqual(call.kwargs["stdin"], subprocess.DEVNULL)
-                start.return_value.communicate.assert_called_once_with(timeout=r.SIGN * 60)
+                self.assertEqual(start.return_value.communicate.call_count, 2)
                 return reply
         else:
             self.fail("unexpected tool")
