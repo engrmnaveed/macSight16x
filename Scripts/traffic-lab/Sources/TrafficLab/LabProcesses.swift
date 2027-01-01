@@ -40,7 +40,6 @@ final class LabProcesses: ProcessReader {
         var queue = Array(known.withLock(\.self))
         // A missed child may already have lost its parent, so no later list of children will find it again.
         var visited: Set<ProcessKey> = []
-        var retry: Set<ProcessKey> = []
         while let key = queue.popLast() {
             guard visited.insert(key).inserted else { continue }
             let reading = live.readProcess(key.pid)
@@ -48,7 +47,8 @@ final class LabProcesses: ProcessReader {
             case let .success(facts) where facts.key == key: break
             case .success, .failure(.gone): continue
             case .failure:
-                retry.insert(key)
+                // A complete list must distinguish a refused reading from a process that is gone.
+                found[key] = reading
                 continue
             }
             found[key] = reading
@@ -62,7 +62,6 @@ final class LabProcesses: ProcessReader {
         known.withLock {
             $0.subtract(visited)
             $0.formUnion(found.keys)
-            $0.formUnion(retry)
         }
         return .success(ProcessList(
             processes: found.values.sorted { $0.pid > $1.pid },
