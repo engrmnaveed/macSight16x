@@ -100,7 +100,7 @@ struct BundledListsTests {
                     #expect(!BrowserRule.isListed(signing, in: browsers), wait)
                 case let .executablePath(_, name):
                     #expect(!entry.isSessionRoot, wait)
-                    #expect(!BrowserRule.couldBeOnOwnList(name, of: browsers), wait)
+                    #expect(!BrowserRule.couldBeListed(name, in: browsers), wait)
                 }
             }
         }
