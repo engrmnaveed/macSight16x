@@ -218,10 +218,20 @@ extension RecordingDeletionTests {
         let (rig, owner, record) = (run.rig, run.owner, run.record)
         try await rig.record(1, by: owner, count: 1)
         let parts = try await UninstallRunTests.Example().make(owner)
+        let store = try #require(await owner.started.store)
+        let question = RecordingWait()
+        var release: (@Sendable () -> Void)?
+        defer {
+            question.release()
+            release?()
+        }
         var inquiry: Task<Observed<Bool>, Never>?
         try await rig.whileWriterIsBusy {
             let deletion = Task { await record.erase() }
             try await rig.wait { await owner.deletion != nil }
+            release = await rig.holdNextScrub(in: store.flows)
+            // Keep the joined inquiry at its browser question until the pipeline has closed the gate.
+            rig.apps.answers.withLock { $0.question = question }
             inquiry = Task {
                 let answer = await parts.isEarlierDeletionOwed()
                 #expect(await owner.deletion == nil)
@@ -236,11 +246,17 @@ extension RecordingDeletionTests {
             #expect(try rig.count("SELECT count(*) FROM flow") == 1)
             #expect(!deletion.isCancelled)
         }
-        let answer = await inquiry?.value
-        let store = try #require(await owner.started.store)
-        let owed = await store.flows.isClearingOwed()
-        #expect(answer == .known(owed))
+        try await question.reached()
+        try await rig.wait { !store.flows.givesFarEnds }
+        #expect(await store.flows.isClearingOwed())
+        question.release()
+        #expect(await inquiry?.value == .known(true))
         #expect(try rig.count("SELECT count(*) FROM flow") == 0)
+
+        release?()
+        try await rig.wait { store.flows.givesFarEnds }
+        #expect(await !store.flows.isClearingOwed())
+        #expect(await parts.isEarlierDeletionOwed() == .known(false))
         _ = await owner.stop(.quit)
     }
 
