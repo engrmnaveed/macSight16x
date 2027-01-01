@@ -41,7 +41,7 @@ struct PrivacyAndDataSourceTests {
 
     private static func deletion(_ line: String) -> Bool {
         line.contains("deleteRecord") || line.contains("StoreFiles")
-            || line.contains(/\.\s*(confirm\s*\(|deleting\b)/)
+            || line.contains(/\.\s*(confirm|deleting)(?!\w)/)
     }
 
     @Test(arguments: [
@@ -49,6 +49,7 @@ struct PrivacyAndDataSourceTests {
         "extension AppDelegate { func remove() { StoreFiles(of: url).delete() } }",
         "struct Another { let remove = StoreFiles(of: url).delete }",
         "func remove() { models.deleting.ask() }",
+        "let again = row.confirm",
         "extension AppDelegate { func remove() { row.confirm() } }",
         "struct Other { func remove() { row.confirm () } }",
     ])
