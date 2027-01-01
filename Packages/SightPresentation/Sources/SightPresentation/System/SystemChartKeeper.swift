@@ -86,9 +86,12 @@ final class SystemChartKeeper {
     ) async -> Bool {
         let (state, generation) = history.current
         let question = SystemHistoryReader.Question(range: readings.range, generation: generation)
-        let answered = answer.flatMap { answer in
+        let answered: [SystemLine: StoredHistory]? = answer.flatMap { answer in
+            guard answer.question == question else { return nil }
+            // A wall clock change can invalidate a range of data. A deadline measures waking time alone.
             let age = readings.now.timeIntervalSince(answer.end)
-            return answer.question == question && (0 ..< Self.oldestAnswer).contains(age) ? answer.stored : nil
+            let hasData = answer.stored.values.contains { $0.recorded != nil }
+            return !hasData || (0 ..< Self.oldestAnswer).contains(age) ? answer.stored : nil
         }
         answer = nil
         if onlyHistory, answered == nil {
