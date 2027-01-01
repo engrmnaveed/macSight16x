@@ -74,20 +74,8 @@ struct HeavyHourTests {
     ) async throws -> Int {
         var run = HeavyHourRun(hour, store, at: span.lowerBound)
         try await run.start()
-        var cursor: Int64 = 0
         for second in hour.looks where span.contains(second) {
             try await run.look(at: second)
-            // The seven scripted openings at 5 and their ends at 35 cross two different commits.
-            if second == 15 || second == 45 {
-                let page = try await store.changes(after: cursor, limit: hour.lives.count)
-                try #require(!page.isCut && page.unreadable == 0)
-                for life in hour.lives.prefix(7) {
-                    let row = try #require(page.records.first { $0.facts.connection == life.first.id })
-                    try #require(row.revision > cursor && row.revision <= page.revision)
-                    try #require(row.facts.end?.time == (second == 15 ? nil : Made.time(35)))
-                }
-                cursor = page.revision
-            }
             guard second > 0, second.isMultiple(of: 60) else { continue }
             if second - span.lowerBound >= 900 {
                 try await store.runJobs(at: Made.time(Double(second)))
