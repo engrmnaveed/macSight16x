@@ -55,6 +55,7 @@ struct PrivacyAndDataSettings: View {
 final class PrivacyModels {
     let deleting: DeleteEverythingModel
     let browsers: BrowserListModel
+    var show: (() -> Void)?
     var hide: (() -> Void)?
     private let context: () -> SentenceContext
     private(set) lazy var sentences = context()
@@ -74,6 +75,7 @@ final class PrivacyModels {
 
     func refresh() async {
         guard !Task.isCancelled else { return }
+        show?()
         await deleting.refresh()
         guard !Task.isCancelled else { return }
         await browsers.refresh()

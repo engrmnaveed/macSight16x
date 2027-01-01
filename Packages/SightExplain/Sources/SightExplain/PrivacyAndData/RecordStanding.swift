@@ -8,6 +8,8 @@ public enum RecordStanding: Sendable, Hashable {
     case opening
     /// It could not be opened.
     case notOpen
+    /// Another copy was already open.
+    case anotherCopy
     /// It is open. `deleted` is when the person last deleted everything, or `nil` if they never did, and `leftovers`
     /// says that copies of something deleted may still be in Sight's files. The two have nothing to do with each other:
     /// the copies can be of what the person deleted then, of an app's past, or of what went past its time.

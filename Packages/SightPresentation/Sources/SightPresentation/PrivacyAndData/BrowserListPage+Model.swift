@@ -23,6 +23,9 @@ public extension BrowserListModel {
 
     private func line(_ context: SentenceContext) -> BrowserListPage.Line? {
         guard !isDemo else { return .always(BrowserListText.demoMode) }
+        if deletion?.isSecondCopy == true {
+            return .always(RecordingNotice.anotherCopy.line)
+        }
         guard !isUnreadable else { return .always(BrowserListText.unreadable) }
         let context = context.reserving(browsers ?? [])
         return refusal.map { .refusal(ActivityCellText($0.sentence(context), style: .caption)) }

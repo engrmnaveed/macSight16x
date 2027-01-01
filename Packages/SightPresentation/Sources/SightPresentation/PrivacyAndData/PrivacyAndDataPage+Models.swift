@@ -42,7 +42,7 @@ public extension PrivacyAndDataPage {
                 title: PrivacyAndDataText.browsers,
                 name: BrowserListText.rowTitle,
                 caption: BrowserListText.rowCaption(browsers.browsers, formatter: formatter),
-                status: browsers.deletion?.stage == .deleting && !browsers.isDemo ? BrowserListText.deleting : nil,
+                status: browsers.rowStatus,
                 button: BrowserListText.rowButton,
                 isEnabled: browsers.canOpen
             ),

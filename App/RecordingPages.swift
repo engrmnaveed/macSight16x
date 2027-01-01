@@ -58,6 +58,7 @@ final class RecordingPages {
         let record = LiveRecord(owner, wiring: wiring)
         let deleting = DeleteEverythingModel(eraser: record, browsers: browsers)
         privacy = PrivacyModels(deleting: deleting, browsers: browsers) { ActivityContext.bundled().sentences }
+        privacy.show = record.show
         privacy.hide = record.hide
         record.willBegin = { [weak self] in
             guard let self else { return }

@@ -46,6 +46,14 @@ public final class BrowserListModel {
         (deletion?.stage ?? .idle) == .idle && browsers != nil
     }
 
+    var rowStatus: String? {
+        guard !isDemo else { return nil }
+        if deletion?.isSecondCopy == true {
+            return RecordingNotice.anotherCopy.line
+        }
+        return deletion?.stage == .deleting ? BrowserListText.deleting : nil
+    }
+
     /// The choice or the change under way.
     @ObservationIgnored private(set) var task: Task<Void, Never>?
 

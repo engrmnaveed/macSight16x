@@ -23,13 +23,17 @@ final class LiveRecord: RecordEraser {
         self.wiring = wiring
     }
 
+    func show() {
+        visible = true
+    }
+
     func hide() {
         visible = false
         reading += 1
     }
 
     func refresh() async {
-        visible = true
+        show()
         guard !deleting else { return }
         reading += 1
         let number = reading
@@ -66,6 +70,7 @@ extension LiveWiring where Parts == RealParts {
             recordChanged = onChange
         }
         guard standing != .over else { return .notOpen }
+        if standing == .secondCopy { return .anotherCopy }
         guard let store = started.store else {
             return standing == .starting || standing == .notStarted ? .opening : .notOpen
         }
