@@ -1412,6 +1412,8 @@ The app's tests use the same `RealParts.startPipeline` with scripted sampling in
 
 On 1 January 2027 the live app with the window closed **exceeded both NFR-1 limits** on the quiet development Mac (982 to 983 processes). With the meter updating every second it used **1.24% of one core** against a requirement of under 1%. Every five seconds it used **0.96%** against under 0.5%. Peak memory footprint was **38.7 MB** against NFR-2's 150 MB. These were runs of an unsigned Release build of `ec7f34ec2` with `ENABLE_HARDENED_RUNTIME=NO` ([views §6.3](views.md#63-menu-bar-meter-m1-10)).
 
+Sight does not yet meet NFR-1, and 1.0 will not be released until it does or the owner decides otherwise based on new measurements.
+
 The rates differ by 0.28 percentage points. If the cost of updating the meter falls fivefold at the slower rate, about 0.35% of a core at the faster rate follows the meter's pace and 0.89% goes to recording. These are estimates. A separate test put the process scan every five seconds at 0.426%, about half of that 0.89%. The rest includes looking at connections, the pipeline and the store ([sampling §8](connections/sampling.md#8-verify-and-what-is-left-for-the-test-mac)).
 
 After ten minutes the database held 237,568 bytes. Its log had yet to be folded back and held 3.4 MB, compared with 1.2 MB after three minutes. [Store §15.9](store.md#159-the-flow-pipeline) gives the separate measurement over a made-up heavy hour.

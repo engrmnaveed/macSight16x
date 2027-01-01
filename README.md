@@ -63,6 +63,7 @@ Sight is not antivirus and not a sandbox. A program can delete files or change c
 - A build from source shows your Mac's vitals and today's connections. System shows the history of your vitals.
 - Demo mode shows a made-up day without opening your record.
 - **Tested on:** macOS 27, where all tests run. On macOS 26 a development build was started once, in a virtual machine, and its main screens came up. More of that is to be done before 1.0.
+- With the window closed, Sight still exceeds [its CPU limits](docs/engineering/views.md#63-menu-bar-meter-m1-10) while recording. Version 1.0 will wait until Sight meets those limits or the project owner decides otherwise based on new measurements.
 - **Needs:** macOS 26 or later, on a Mac with Apple silicon.
 
 **Planned for later versions.** None has a date, and a part may move from one version to another.
