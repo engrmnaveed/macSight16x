@@ -17,8 +17,8 @@ struct UpdateConversationTests {
         private(set) var reports: [UpdateModel.Report] = []
         var answers: [SPUUserUpdateChoice] = []
         var cancellations = 0
-        private(set) var beginnings = 0
         var isAutomatic = true
+        var time = ContinuousClock.now
         private(set) var conversation: UpdateConversation! // Made at once, and it needs `self`.
 
         init() {
@@ -26,8 +26,7 @@ struct UpdateConversationTests {
                 address: URL(filePath: "/"), storage: MemoryStorage(),
                 report: { [weak self] in self?.reports.append($0) },
                 isAutomatic: { [weak self] in self?.isAutomatic == true },
-                beganByItself: { [weak self] in self?.beginnings += 1 },
-                now: { ContinuousClock.now }
+                now: { [weak self] in self?.time ?? .now }
             )
         }
 
@@ -49,6 +48,53 @@ struct UpdateConversationTests {
             hostBundle: UpdateLibrary.bundle, applicationBundle: UpdateLibrary.bundle, userDriver: talk.conversation,
             delegate: talk.conversation
         )
+    }
+
+    // MARK: - The time for a check
+
+    /// A reply at the limit can run before the alarm, especially after sleep. Even a signed list that the
+    /// library mentioned before that reply must not reset the count of days or change the newest known version.
+    @Test(arguments: [Duration.seconds(120), .seconds(3600)])
+    func `a late answer itself ends the wait and cancellation happens only once`(elapsed: Duration) throws {
+        let talk = Talk()
+        let updater = Self.updater(for: talk)
+        talk.conversation.loaded(isSigned: false) { nil }
+        talk.conversation.updater(updater, didFinishUpdateCycleFor: .updates, error: nil)
+        talk.time += UnsignedLists.wait
+        talk.conversation.limit = CheckLimit(since: talk.time, sleep: { _ in }, wake: {})
+        try talk.conversation.updater(updater, mayPerform: .updates)
+        talk.conversation.showUserInitiatedUpdateCheck { talk.cancellations += 1 }
+        talk.conversation.loaded(isSigned: true) { UpdateRelease(version: "3.0.0", build: "200") }
+        talk.time += elapsed
+        talk.find()
+        #expect(!talk.conversation.isInTime())
+        talk.conversation.showDownloadInitiated { talk.answers.append(.dismiss) }
+        talk.conversation.updater(updater, didFinishUpdateCycleFor: .updates, error: nil)
+        talk.conversation.close()
+        #expect(talk.reports == [.failed(.listNotSigned), .ended, .failed(.noAnswer), .ended])
+        var days = talk.conversation.unsigned
+        let stillUnsigned = days.sawUnsigned(at: talk.time)
+        #expect(stillUnsigned)
+        #expect(talk.answers == [.dismiss, .dismiss])
+        #expect(talk.cancellations == 1)
+    }
+
+    @Test func `a check cannot be cancelled after the answer or during a download`() throws {
+        let talk = Talk()
+        let updater = Self.updater(for: talk)
+        talk.conversation.limit = CheckLimit(since: talk.time, sleep: { _ in }, wake: {})
+        try talk.conversation.updater(updater, mayPerform: .updates)
+        talk.conversation.showUserInitiatedUpdateCheck { talk.cancellations += 1 }
+        talk.time += .seconds(120) - .nanoseconds(1)
+        talk.find()
+        talk.time += .seconds(3600)
+        #expect(talk.conversation.isInTime())
+        talk.conversation.download()
+        talk.conversation.showDownloadInitiated { talk.cancellations += 10 }
+        #expect(talk.conversation.isInTime())
+        #expect(talk.answers == [.install] && talk.cancellations == 0)
+        talk.conversation.close()
+        #expect(talk.cancellations == 10)
     }
 
     // MARK: - A release that was found
@@ -212,7 +258,6 @@ struct UpdateConversationTests {
             talk.conversation.updater(updater, didFinishUpdateCycleFor: check, error: CocoaError(.userCancelled))
         }
         #expect(talk.reports.isEmpty)
-        #expect(talk.beginnings == 0)
         // The person's own check is made whatever the switch says, and its end is told.
         try talk.conversation.updater(updater, mayPerform: .updates)
         talk.conversation.updater(updater, didFinishUpdateCycleFor: .updates, error: nil)
@@ -220,7 +265,6 @@ struct UpdateConversationTests {
         talk.isAutomatic = true
         try talk.conversation.updater(updater, mayPerform: .updatesInBackground)
         #expect(talk.reports == [.ended, .began])
-        #expect(talk.beginnings == 1)
     }
 
     // MARK: - After the end
@@ -241,7 +285,6 @@ struct UpdateConversationTests {
         #expect(talk.answers == [.dismiss, .skip, .skip])
         #expect(talk.cancellations == 1)
         #expect(talk.reports.isEmpty)
-        #expect(talk.beginnings == 0)
     }
 
     @Test func `what waits for an answer gets it when the conversation is closed`() {

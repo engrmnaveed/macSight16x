@@ -69,6 +69,8 @@ final class ScriptedUpdater: UpdaterService {
 
     /// The time on this Mac.
     var now = UpdateFixtures.now
+    var checkTime = ContinuousClock.now
+    var askedAt: ContinuousClock.Instant?
 
     /// What it says from inside a check.
     var answersAtOnce: [UpdateModel.Report] = []
@@ -104,7 +106,8 @@ final class ScriptedUpdater: UpdaterService {
         self.isAutomatic = isAutomatic
     }
 
-    func check() {
+    func check(since press: ContinuousClock.Instant) {
+        askedAt = press
         calls.append(.check)
         answersAtOnce.forEach(report)
     }

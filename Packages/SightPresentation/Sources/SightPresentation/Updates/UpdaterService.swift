@@ -24,8 +24,11 @@ public protocol UpdaterService: AnyObject {
     /// Stores whether the updater checks by itself.
     func setAutomatic(_ isAutomatic: Bool)
 
-    /// Asks the list of versions, as soon as the updater can.
-    func check()
+    /// The clock that measures the wait for a check, including time the Mac is asleep.
+    var checkTime: ContinuousClock.Instant { get }
+
+    /// Asks the list of versions, as soon as the updater can. The wait counts from the press that asked.
+    func check(since press: ContinuousClock.Instant)
 
     /// Leaves the release that was found, to be found again at the next check.
     func putOff()
