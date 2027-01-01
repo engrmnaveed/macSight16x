@@ -44,19 +44,16 @@ public extension FlowStore {
 
     /// A stop loses the connections that wait. It must not lose how the next list can find those already stored.
     func writeSignaturesAtStop(_ signatures: [FlowSignature]) async throws(FlowSinkError) {
-        let cleared = try await transaction("complete stored programs", recording: true) { [self] connection in
-            guard let memory = database.farEnds.withLock({ $0.hold != nil && $0.hasCleared ? $0.memory : nil })
-            else { return false }
-            var writer = try FlowWriter(connection, memory: memory, classifier: classifier)
-            try writer.finishConnections(signatures, room: room)
-            database.farEnds.withLock { $0.memory.take(writer) }
-            if writer.hasCleared {
-                database.debt.withLock { $0.owe(.cleared) }
+        try await transaction("complete stored programs", recording: true) { [self] connection in
+            guard database.farEnds.withLock({ $0.hold != nil && $0.hasCleared }) else { return }
+            var writer = try FlowWriter(connection, memory: FlowMemory(), classifier: classifier)
+            let find = try connection.cachedStatement(sql: StoreSQL.processFind)
+            for signature in signatures {
+                let process = signature.process
+                if let id = try writer.row(find, process.key.columns) {
+                    try writer.teachProgram(of: process, id: id, signingOnly: true)
+                }
             }
-            return writer.hasCleared
-        }
-        if cleared {
-            await followClearing()
         }
     }
 

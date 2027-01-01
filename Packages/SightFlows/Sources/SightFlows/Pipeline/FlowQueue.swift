@@ -37,6 +37,14 @@ enum FlowItem: Sendable, Hashable {
         return opening
     }
 
+    /// The process whose row a first record or a revision can teach.
+    var attributedProcess: FlowProcess? {
+        if case let .change(.revised(revision), _) = self {
+            return revision.attribution.process
+        }
+        return opening?.attribution.process
+    }
+
     /// Whether it is a connection's first record and says where it goes.
     var opensWithFarEnd: Bool {
         opening.map { !$0.facts.isFarEndNotKept } ?? false

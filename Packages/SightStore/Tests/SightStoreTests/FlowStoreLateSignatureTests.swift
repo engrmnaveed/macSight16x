@@ -77,8 +77,7 @@ struct FlowStoreLateSignatureTests {
         try await FlowStartGateTests.checkTables(bench.store, places: 1)
     }
 
-    @Test(arguments: [false, true])
-    func `the signature comes during a hold, with and without a stop`(stop: Bool) async throws {
+    static func storedCopy() async throws -> (FlowStore, PipelineStage) {
         let flows = try await FlowsDatabase.make(withGraph: false)
         let store = FlowStore(database: flows.database)
         let stage = PipelineStage(over: store, in: flows, browsers: Made.unrelated)
@@ -97,7 +96,12 @@ struct FlowStoreLateSignatureTests {
         await stage.pipeline.commitNow()?.value
         try await store.runJobs(at: Made.time(180))
         try await FlowStartGateTests.checkTables(store, places: 1)
+        return (store, stage)
+    }
 
+    @Test(arguments: [false, true])
+    func `the signature comes during a hold, with and without a stop`(stop: Bool) async throws {
+        let (store, stage) = try await Self.storedCopy()
         let ticket = store.holdWriting()
         stage.set(.renamed(20, signedAt: 0))
         try await stage.pass(8, until: "The answer came and its write is held") {
@@ -106,7 +110,7 @@ struct FlowStoreLateSignatureTests {
         try await FlowStartGateTests.checkTables(store, places: 1)
         if stop {
             _ = try await stage.stop()
-            let next = FlowStore(database: flows.database)
+            let next = FlowStore(database: stage.flows.database)
             try await next.scrubFarEnds(of: Self.list)
             try await FlowStartGateTests.checkTables(next, places: 0)
         } else {

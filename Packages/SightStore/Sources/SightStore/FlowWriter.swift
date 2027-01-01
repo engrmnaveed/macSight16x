@@ -61,7 +61,18 @@ struct FlowWriter {
         for change in batch.changes {
             try write(change)
         }
-        try finishConnections(batch.signatures, room: room)
+        let listed = try Set(batch.signatures.compactMap { try learn($0) })
+        try settleForgotten()
+        if !listed.isEmpty {
+            var scrub = try FlowScrub(connection, classifier: classifier, room: room)
+            scrub.next = next
+            let found = try scrub.look(for: .init(processes: listed, actors: nil, renewed: []))
+            try room.checkToClear(scrub.extent(of: found), connection)
+            if try scrub.clear(found) > 0 {
+                hasCleared = true
+                next = scrub.next
+            }
+        }
         for exit in batch.exits {
             try store(exit)
         }
@@ -75,22 +86,6 @@ struct FlowWriter {
         memory.history.observed(minutes: Set(batch.coverage.map(\.minute)).count)
         for progress in batch.runs {
             try advance(progress)
-        }
-    }
-
-    /// Finish the connections in a batch, or just the signatures left at a stop during a hold.
-    mutating func finishConnections(_ signatures: [FlowSignature], room: DiskRoom) throws {
-        let listed = try Set(signatures.compactMap { try learn($0) })
-        try settleForgotten()
-        if !listed.isEmpty {
-            var scrub = try FlowScrub(connection, classifier: classifier, room: room)
-            scrub.next = next
-            let found = try scrub.look(for: .init(processes: listed, actors: nil, renewed: []))
-            try room.checkToClear(scrub.extent(of: found), connection)
-            if try scrub.clear(found) > 0 {
-                hasCleared = true
-                next = scrub.next
-            }
         }
         try connection.cachedStatement(sql: StoreSQL.nextRevisionRaise).execute(arguments: ["next": next])
         if hasCleared {

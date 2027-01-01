@@ -39,8 +39,8 @@ public protocol FlowSink: Sendable {
     /// Records only evidence of loss, with no progress or other rows.
     func writeLosses(_ gaps: [FlowGap]) async throws(FlowSinkError)
 
-    /// At a stop during a hold, complete programs already stored so the next start can find them. No new rows
-    /// or places and no run progress. A sink without a hold or without stored rows has nothing to do.
+    /// At a stop during a hold, fill in only missing signatures on existing process rows. The next start clears
+    /// by its list. A sink without a hold or without stored rows has nothing to do.
     func writeSignaturesAtStop(_ signatures: [FlowSignature]) async throws(FlowSinkError)
 
     /// What the store holds with no end, for a start to end.
