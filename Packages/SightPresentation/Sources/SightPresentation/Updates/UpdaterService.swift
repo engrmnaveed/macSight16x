@@ -18,7 +18,8 @@ public protocol UpdaterService: AnyObject {
     /// Starts the updater. Nothing else does, and before it nothing is asked.
     func start()
 
-    /// Lets the updater go: no check is made after this, and one that is under way is given up without a word.
+    /// Refuses new checks and reports nothing until the next start. Cancels a person's check. A daily check can
+    /// keep receiving its answer, so the next start must rejoin it if it is still running.
     func stop()
 
     /// Stores whether the updater checks by itself.

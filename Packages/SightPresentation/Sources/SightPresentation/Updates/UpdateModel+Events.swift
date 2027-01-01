@@ -69,8 +69,7 @@ public extension UpdateModel {
         /// Start the updater. With automatic checks on it asks at once if the last check is a day old. It is given at
         /// most once until a `stop`, and before any other step for the updater but `setAutomatic`.
         case start
-        /// Let the updater go. It makes no check after this, a check it is at is given up with no answer and no
-        /// `ended`, and nothing about it is saved. A later `start` begins anew.
+        /// Stop new checks and reports. A later `start` reports `began` again for a daily check still under way.
         case stop
         /// Store whether the updater checks by itself. It can come before `start`.
         case setAutomatic(Bool)

@@ -4835,7 +4835,7 @@ Never by a clock. The menus' line and Glance's have no such sentence beside them
 | The model gives | The updater |
 |---|---|
 | `start` | starts, before anything else but `setAutomatic`. At most once, or once more after each `stop`. A `check` that comes with it is asked in the same turn of the main run loop, or the library's own first check goes before it |
-| `stop` | Sight hears nothing more from this updater and starts nothing through it. The library may go on receiving the answer to a check until the transfer ends or Sight quits. Only a quit or an uninstall calls for this step |
+| `stop` | Only a quit or an uninstall calls for this step. Sight refuses new checks, cancels a person’s check and takes no answers while stopped. Sparkle may go on receiving a daily answer until it ends or Sight quits. If Sight stays, the next `start` reports `began` again for a daily check still running |
 | `setAutomatic` | stores the setting, also before it was started |
 | `check` | asks now. The model gives it only after `start` or `ended`; if the library is not ready yet, whoever wraps it holds the question and does not drop it |
 | `putOff` | leaves the release that was found, to be found again at the next check. Never "skip this version" |
