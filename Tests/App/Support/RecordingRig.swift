@@ -201,6 +201,31 @@ final class RecordingRig: Sendable {
         try await work()
     }
 
+    /// Take the writer synchronously after the erase's rebuild, before the pipeline can name its browsers again.
+    func holdNextScrub(in flows: FlowStore) async -> @Sendable () -> Void {
+        let held = Mutex<OpaquePointer?>(nil)
+        _ = await flows.cleanup {
+            do {
+                try held.withLock { connection in
+                    guard connection == nil else { return }
+                    let other = try self.openDatabase()
+                    connection = other
+                    try #require(sqlite3_exec(other, "BEGIN IMMEDIATE", nil, nil, nil) == SQLITE_OK)
+                }
+            } catch {
+                Issue.record(error)
+            }
+        }
+        return {
+            held.withLock {
+                if let connection = $0.take() {
+                    sqlite3_exec(connection, "ROLLBACK", nil, nil, nil)
+                    sqlite3_close(connection)
+                }
+            }
+        }
+    }
+
     private func openDatabase() throws -> OpaquePointer {
         var handle: OpaquePointer?
         let path = file.path(percentEncoded: false)
