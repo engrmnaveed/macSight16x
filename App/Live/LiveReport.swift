@@ -32,14 +32,10 @@ struct LiveReport: Sendable {
     var days: LiveDays?
 
     var notice: RecordingNotice? {
-        if deleting {
-            return .deleting
-        }
+        guard !deleting else { return .deleting }
         switch clearing {
         case let .noRoom(needed):
-            let formatter = SightFormatter(
-                locale: .autoupdatingCurrent, calendar: .autoupdatingCurrent, timeZone: .autoupdatingCurrent
-            )
+            let formatter = ActivityContext.live.sentences.formatter
             return .noRoom(needed: needed.map(formatter.byteSize))
         case .clearingFailed: return .clearingFailed
         default: break
