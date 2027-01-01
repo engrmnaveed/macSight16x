@@ -278,6 +278,7 @@ class Releases(unittest.TestCase):
 
     def test_published(self):
         earlier = self.second()
+        self.changes = NOTES + ("\n" + "x" * 100) * 60
         self.releases.append(dict(tag_name="v3.0.0-rc.1", draft=False, prerelease=True))
         data = self.attempt(True)
         self.assertTrue(data.startswith(earlier.split(b"</channel>")[0]))
@@ -286,7 +287,7 @@ class Releases(unittest.TestCase):
         self.assertEqual([i.findtext("{*}version") for i in items], ["7", "12"])
         self.assertEqual(items[-1].findtext("{*}shortVersionString"), "2.0.9999")
         self.assertEqual(items[-1].findtext("{*}minimumSystemVersion"), "26.0")
-        self.assertEqual(items[-1].findtext("description"), NOTES)
+        self.assertEqual(items[-1].findtext("description"), self.changes)
         file = items[-1].find("enclosure")
         self.assertEqual(file.get("length"), str(len(IMAGE)))
         self.assertEqual(file.get("url"), self.url + self.name)
@@ -415,8 +416,10 @@ class Releases(unittest.TestCase):
         self.attempt(signs=1)
 
     def test_notes(self):
-        for self.changes in ["", "\u200b", "ā" * 2049, "a\n" * 41, "a\n## 1.0.0\nagain"]:
+        for self.changes in ["", "a\n## 1.0.0\nagain"]:
             self.attempt()
+        for self.changes in ["a\ab", "a\f", "\uffff", "\ufffe", "a\0b"]:
+            self.assertIn("character that XML cannot represent", self.attempt())
 
     def test_wrong_key_and_no_reader(self):
         self.ask(b"new")
