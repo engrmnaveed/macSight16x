@@ -96,10 +96,10 @@ public final class SparkleUpdater: UpdaterService {
         }
         guard updater == nil else { return }
         UpdateRequest.keepNothing(from: address)
-        connect()
+        makeUpdater()
     }
 
-    private func connect() {
+    private func makeUpdater() {
         UpdatePreferences.clean(storage)
         let conversation = UpdateConversation(
             address: address, storage: storage,
@@ -145,7 +145,7 @@ public final class SparkleUpdater: UpdaterService {
             // The library has finished cancelling. Its callbacks carry no check identifier, so give the next
             // check a different delegate and driver. A late word can reach only the closed conversation.
             disconnect()
-            connect()
+            makeUpdater()
             guard isStarted else { return } // A failed start already reported the end.
         }
         report(word)
