@@ -31,60 +31,18 @@ extension RecordingPagesTests {
                 path: RecordingApps.app("Cursor").program, identity: .ofNobody
             )]
         }
-        let run = Run(rig)
+        let run = Run(rig, bundle: bundle)
         try await run.start()
         try await rig.record(1, by: run.owner, count: 2)
+        await run.show()
+        try await run.settle()
         do {
-            try await checkNames(run, bundle.sentences)
+            try checkRows(run.activity, run.network, run.agents, run.glance, run.now)
         } catch {
             await run.stop()
             throw error
         }
         await run.stop()
-    }
-
-    private func checkNames(_ run: Run, _ context: SentenceContext) async throws {
-        // Keep the sources wired by RecordingPages, including Now's own reader.
-        let makeSource = try #require(run.now.source)
-        let sources = try #require(makeSource())
-        let clock = run.wiring.now
-        let timeline = try #require(await run.activity.wording?.source)
-        let ledger = try #require(await run.network.keeper?.source)
-        let activity = ActivityFeed(source: timeline, context: context, refresh: .whenTold, now: clock)
-        let network = NetworkFeed(
-            source: ledger,
-            running: RunningSessions(run.pages.report.service, personUserID: run.owner.parts.person),
-            context: context, refresh: .whenTold, now: clock
-        )
-        let agents = AgentsFeed(source: sources.agents, context: context, refresh: .whenTold, now: clock)
-        let glance = GlanceActorsFeed(isOfLooks: true, refresh: .whenTold, now: clock) {
-            GlanceActorsFeed.Source(sources.agents, context: context)
-        }
-        let now = NowFeeds(wiring: run.wiring, board: run.board, agents: nil).makeFeed(beside: activity) {
-            NowFeed.Source(sources.agents, activity: activity, sinceLook: sources.sinceLook, context: context)
-        }
-        defer {
-            now.stopDay()
-            glance.stopDay()
-            agents.stopDay()
-            network.stopDay()
-            activity.stopDay()
-        }
-        activity.setShown(true)
-        network.setShown(true)
-        agents.setShown(true)
-        glance.open()
-        glance.show(nil)
-        glance.dayHasNewData()
-        now.setShown(true)
-        try await run.rig.wait { now.vitalsBuilt > 0 }
-        now.dayHasNewData()
-        await activity.settle()
-        await network.reading?.value
-        await agents.settle()
-        await glance.reads.reading?.value
-        await now.reads.reading?.value
-        try checkRows(activity, network, agents, glance, now)
     }
 
     private func checkRows(

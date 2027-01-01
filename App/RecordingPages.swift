@@ -35,7 +35,7 @@ final class RecordingPages {
     private var midnight: Date
     private var stopped = false
     private var waiting: CheckedContinuation<Bool, Never>?
-    private lazy var context = ActivityContext.live.sentences
+    private lazy var context = privacy.sentences
     private weak var activity: ActivityFeed?
     private weak var network: NetworkFeed?
     private weak var agents: AgentsFeed?
@@ -44,6 +44,7 @@ final class RecordingPages {
 
     init(
         _ wiring: VitalsWiring, _ board: AttentionBoard, _ parts: RealParts,
+        context: @escaping () -> SentenceContext = { ActivityContext.live.sentences },
         list: (LiveWiring<RealParts>) -> LiveBrowsers
     ) {
         precondition(!wiring.isDemo && parts.history === wiring.history)
@@ -57,7 +58,7 @@ final class RecordingPages {
         let browsers = BrowserListModel(service: list(owner))
         let record = LiveRecord(owner, wiring: wiring)
         let deleting = DeleteEverythingModel(eraser: record, browsers: browsers)
-        privacy = PrivacyModels(deleting: deleting, browsers: browsers) { ActivityContext.live.sentences }
+        privacy = PrivacyModels(deleting: deleting, browsers: browsers, context: context)
         privacy.show = record.show
         privacy.hide = record.hide
         record.willBegin = { [weak self] in
