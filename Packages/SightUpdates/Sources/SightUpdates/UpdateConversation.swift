@@ -20,17 +20,18 @@ final class UpdateConversation: NSObject {
     private let storage: any SettingsStorage
 
     /// Takes each report, until `close()`.
-    private var report: (UpdateModel.Report) -> Void
+    private var send: ((UpdateModel.Report) -> Void)?
     /// Whether a check that the library begins by itself is wanted.
     private let isAutomatic: () -> Bool
     /// The clock for a person's check and for the wait for a list that is not signed.
     private let now: () -> ContinuousClock.Instant
 
     private(set) var phase = UpdatePhase.checking
-    private var isClosed = false
-    private var check: SPUUpdateCheck?
-    var isInCheck: Bool {
-        check != nil
+    private(set) var check: SPUUpdateCheck?
+    /// An uninstall can be called off while the daily answer is still coming in.
+    var isPaused = false
+    private var isClosed: Bool {
+        isPaused || send == nil
     }
 
     private(set) var expired = false
@@ -63,17 +64,21 @@ final class UpdateConversation: NSObject {
     ) {
         self.address = address
         self.storage = storage
-        self.report = report
+        send = report
         self.isAutomatic = isAutomatic
         self.now = now
         self.unsigned = unsigned
     }
 
-    /// Ends the conversation. The library can keep its updater for a moment after Sight let it go, and go on with what
-    /// it had begun. It then may make no check, everything it asks is answered with a no, and nothing is handed on.
+    private func report(_ word: UpdateModel.Report) {
+        if !isPaused {
+            send?(word)
+        }
+    }
+
+    /// A discarded updater can still call back. Refuse everything and report nothing.
     func close() {
-        isClosed = true
-        report = { _ in }
+        send = nil
         let cancelCheck = limit?.cancel
         limit = nil
         cancelCheck?()
@@ -99,7 +104,7 @@ final class UpdateConversation: NSObject {
         guard let deadline = limit?.deadline, now() >= deadline else { return true }
         let cancel = limit?.cancel
         limit = nil
-        expired = isInCheck
+        expired = check != nil
         report(.failed(.noAnswer))
         if expired {
             cancel?()
@@ -199,10 +204,11 @@ final class UpdateConversation: NSObject {
     /// The library is done with a check or an update, however it went.
     private func end() {
         // A refused daily check cannot take away a question still waiting for the library.
-        guard !isRefused, !(isClosed && expired) else { return }
+        guard !isRefused else { return }
+        check = nil
+        guard !isClosed else { return }
         limit = nil
         pending = nil
-        check = nil
         UpdatePreferences.clean(storage)
         isListRefused = false
         listed = nil
@@ -244,10 +250,11 @@ extension UpdateConversation: SPUUpdaterDelegate {
     /// Every check comes through here before anything is asked. One that the library begins by itself is refused where
     /// the switch was turned off a moment ago, and every one once Sight has let the updater go.
     func updater(_: SPUUpdater, mayPerform check: SPUUpdateCheck) throws {
+        guard !isClosed else { throw Refusal() }
         phase = .checking
         let isThePersons = check == .updates
         // Even if the limit fell after we asked, let Sparkle hand over the cancellation and report the end.
-        isRefused = isClosed || !(isThePersons || (!expired && check == .updatesInBackground && isAutomatic()))
+        isRefused = !(isThePersons || (!expired && check == .updatesInBackground && isAutomatic()))
         guard !isRefused else { throw Refusal() }
         self.check = check
         guard !isThePersons else { return }
@@ -255,7 +262,6 @@ extension UpdateConversation: SPUUpdaterDelegate {
         report(.began)
     }
 
-    /// Why a check was not made.
     private struct Refusal: Error {}
 
     /// The library has read the list. It also reads one that is not signed where a day in the preferences says that

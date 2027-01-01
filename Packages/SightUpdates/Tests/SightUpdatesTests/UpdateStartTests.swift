@@ -55,7 +55,7 @@ struct UpdateStartTests {
     @Test func `only the stop step calls stop and only quitting or removing Sight asks for it`() throws {
         let stop = /\bstopUpdates\b|\bstop\s*(?:\(\s*\)|$)|\.\s*stop(?:ped)?\b/
             .wordBoundaryKind(.simple)
-        let drop = /\bupdater\s*=\s*nil\b|\bconversation\s*\??\s*\.\s*close\b/
+        let drop = /\bdisconnect\b|\bupdater\s*=\s*nil\b|\bconversation\s*\??\s*\.\s*close\b/
             .wordBoundaryKind(.simple)
         let lines = try Self.sources().flatMap { file in
             file.text.split(separator: "\n").compactMap { line -> String? in
@@ -67,7 +67,7 @@ struct UpdateStartTests {
         #expect(lines.sorted() == (Self.updates + Self.others).sorted())
     }
 
-    // Include the unrelated calls as well, so no spelling of the receiver gets a free pass.
+    /// Include the unrelated calls as well, so no spelling of the receiver gets a free pass.
     private static let others = [
         "ActorsReads.swift: soon.stop()", "ActorsReads.swift: soon.stop()", "ActorsReads.swift: soon.stop()",
         "AgentsFeed.swift: stop()", "AgentsFeed.swift: stop()", "AgentsFeed.swift: stop()",
@@ -116,7 +116,10 @@ struct UpdateStartTests {
         "UpdateModel+Events.swift: case stop",
         "UpdaterService.swift: func stop()",
         "SparkleUpdater.swift: public func stop() {",
-        "SparkleUpdater.swift: conversation.close()",
+        "SparkleUpdater.swift: private func disconnect() {",
+        "SparkleUpdater.swift: disconnect()",
+        "SparkleUpdater.swift: disconnect()",
+        "SparkleUpdater.swift: disconnect()",
         "SparkleUpdater.swift: conversation?.close()",
         "SparkleUpdater.swift: updater = nil",
     ]

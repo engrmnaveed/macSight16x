@@ -297,6 +297,28 @@ extension UpdateConversationTests {
 
     // MARK: - After the end
 
+    @Test func `a paused daily check can neither take a new question nor keep an answer`() throws {
+        let talk = Talk()
+        let updater = Self.updater(for: talk)
+        try talk.conversation.updater(updater, mayPerform: .updatesInBackground)
+        talk.conversation.isPaused = true
+        for check in [SPUUpdateCheck.updates, .updatesInBackground, .updateInformation] {
+            #expect(throws: (any Error).self) { try talk.conversation.updater(updater, mayPerform: check) }
+        }
+        talk.conversation.loaded(isSigned: false) {
+            Issue.record("Read a release while paused")
+            return nil
+        }
+        talk.find()
+        talk.find(isReady: true)
+        talk.conversation.updater(updater, didFinishUpdateCycleFor: .updatesInBackground, error: nil)
+        var days = talk.conversation.unsigned
+        let accepts = days.sawUnsigned(at: talk.time + UnsignedLists.wait)
+        #expect(!accepts && talk.conversation.check == nil)
+        #expect(talk.answers == [.dismiss, .skip])
+        #expect(talk.reports == [.began])
+    }
+
     /// The library can go on for a moment with an updater that Sight has let go. Whatever it was about to do comes to
     /// nothing: no check, no download, and above all no installation.
     @Test func `once it is closed everything is answered with a no, and nothing is said`() {
