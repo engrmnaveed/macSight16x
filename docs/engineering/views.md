@@ -4624,7 +4624,7 @@ Every copy of Sight carries two files in `Contents/Resources`, the repository's 
 
 - **The row** "Licenses" in About opens a sheet with both, whole, as the files have them, in the type for data. The text can be selected. Done and Escape close it.
 - **Both or none.** A build that lacks either file shows no row, never one that opens on half (`Notices.init(reading:)`).
-- **The About panel** is the system's, opened from the app menu. The line that says whose Sight is comes from the app's own `NSHumanReadableCopyright`. No text of it is in the code, and a build without the key shows no such line.
+- **The About panel** is the system's, opened from the app menu. The line that says whose Sight is comes from the app's own `NSHumanReadableCopyright`. No text of it is in the code, and a build without the key shows no such line. In demo mode the system shows and reads "Demo mode: sample data and planned features" in the credits. Live mode supplies no credits.
 
 **The build puts them in** (M6-01): `project.yml` copies both files into the app's resources as they are, and gives the key its text.
 

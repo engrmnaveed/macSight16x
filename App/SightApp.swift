@@ -27,7 +27,7 @@ struct SightApp: App {
             // The system's About panel, with the commit the build was made from in its version line (M1-27).
             CommandGroup(replacing: .appInfo) {
                 Button(AboutText.menuItem) {
-                    AboutPanel.show()
+                    AboutPanel.show(isDemo: appDelegate.demo != nil)
                 }
             }
             // "Check for updates…", or the newer version by its number (M6-02).
