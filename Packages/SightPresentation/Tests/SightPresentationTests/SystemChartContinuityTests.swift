@@ -48,7 +48,16 @@ struct SystemChartContinuityTests {
             #expect(runs.count == 1 && runs.first?.first?.time == window.start, "visit \(visit)")
             #expect(!line.note.hasBreaks && line.note.recordedSince == nil, "visit \(visit)")
             #expect(line.history.points.first?.time == previous)
+            #expect(await store.reads.count == (visit == 4 ? 1 : 0))
         }
+        // A gap just outside the window still separates those reads. Never interpolate across it.
+        await world.provider.record(History.gap(-33.8, -33.6), of: BatteryMetric.source)
+        feed.refresh()
+        await feed.settle()
+        let broken = try #require(feed.overview?.battery?.charge)
+        let window = ChartRange.lastHour.window(endingAt: now)
+        #expect(broken.drawn.lines(in: window).first?.first?.time == History.at(31.05))
+        #expect(broken.note.breaks == [DateInterval(start: window.start, end: History.at(31.05))])
         feed.close()
     }
 
