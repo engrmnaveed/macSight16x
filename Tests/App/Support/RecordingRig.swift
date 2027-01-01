@@ -167,6 +167,18 @@ final class RecordingRig: Sendable {
         try #require(sqlite3_exec(connection, sql, nil, nil, nil) == SQLITE_OK)
     }
 
+    /// Copy the whole record, including committed changes in the log, even while one end is open.
+    func copyRecord(to other: RecordingRig) throws {
+        let source = try openDatabase()
+        defer { sqlite3_close(source) }
+        let destination = try other.openDatabase()
+        defer { sqlite3_close(destination) }
+        let copy = try #require(sqlite3_backup_init(destination, "main", source, "main"))
+        let result = sqlite3_backup_step(copy, -1)
+        try #require(sqlite3_backup_finish(copy) == SQLITE_OK)
+        try #require(result == SQLITE_DONE)
+    }
+
     func whileWriterIsBusy(_ work: () async throws -> Void) async throws {
         try await alongside("BEGIN IMMEDIATE", work)
     }
