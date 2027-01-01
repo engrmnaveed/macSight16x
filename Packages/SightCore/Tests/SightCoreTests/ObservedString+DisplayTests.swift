@@ -82,6 +82,19 @@ struct ObservedStringDisplayTests {
         #expect(original != ObservedString(shorter))
     }
 
+    /// Count on each letter. One conjunct can contain four viramas and still need its final vowel sign.
+    /// Compare bytes so composing the Korean letters or dropping a selector would also fail.
+    @Test(arguments: [
+        "👩🏽\u{200D}❤\u{FE0F}\u{200D}💋\u{200D}👨🏻",
+        "\u{1112}\u{1161}\u{11AB}\u{1100}\u{1173}\u{11AF}",
+        "\u{915}\u{93E}\u{930}\u{94D}\u{924}\u{94D}\u{938}\u{94D}\u{928}\u{94D}\u{92F}\u{947}\u{928}",
+        "က\u{103D}\u{103E}\u{102D}\u{102F}\u{102B}", // A spacing vowel sign after four nonspacing marks.
+    ])
+    func `emoji, conjoining letters, conjuncts and spacing vowels keep every scalar`(_ name: String) throws {
+        let shown = try #require(ObservedString(name).displayText)
+        #expect(shown.utf8.elementsEqual(name.utf8))
+    }
+
     @Test func `emoji and their joiners are kept`() {
         let family = "\u{1F468}\u{200D}\u{1F469}\u{200D}\u{1F467}"
         #expect(ObservedString("Backup \(family)").displayText == "Backup \(family)")
