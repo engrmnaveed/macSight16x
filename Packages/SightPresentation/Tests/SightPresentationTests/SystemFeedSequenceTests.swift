@@ -15,7 +15,7 @@ struct SystemFeedSequenceTests {
     typealias Pass = SystemFeedMergeTests
     typealias World = SystemWorld
 
-    @Test(arguments: 1 ... 200)
+    @Test(arguments: Array(1 ... 200) + Array(8201 ... 8400))
     func `changes of page and time while reading history`(seed: Int) async throws {
         let sources = [CPUFacts.source, BatteryMetric.source, NetworkMetrics.source]
         let table = SystemTable.laptop.filter { sources.contains($0.key) }
@@ -66,17 +66,22 @@ struct SystemFeedSequenceTests {
             let before = feed.storeReads
             let points = await world.provider.pointReads.count
             let page = feed.page
-            let event = release ? 0 : pick(18)
+            let event = release ? 0 : pick(19)
             let next = Signal()
             reader.wait = { _ in await next.wait() }
             let previous = reader.tasks.last
+            let expires = event == 2 && previous != nil && !reader.isOverdue
             await perform(event)
             await feed.settle(awaitingHistory: false)
             if reader.tasks.last != previous {
                 deadline = next
             }
             let started = feed.storeReads - before
-            let whereInRun = Comment(rawValue: "Step \(step), event \(event)")
+            let route = String(describing: feed.page)
+            let whereInRun = Comment(rawValue: "Step \(step), event \(event), \(seconds) s, \(route)")
+            if expires {
+                checkDeadline(whereInRun)
+            }
             #expect(started <= 1, whereInRun)
             if event <= 2 || feed.page == nil {
                 #expect(started == 0, whereInRun)
@@ -101,11 +106,8 @@ struct SystemFeedSequenceTests {
         func perform(_ event: Int) async {
             let feed = world.feed
             switch event {
-            case 0, 1:
-                await answer()
-            case 2:
-                deadline.fire()
-                await feed.charts.reader.tasks.last?.value
+            case 0 ... 2:
+                await finishWait(timeout: event == 2)
             case 3:
                 world.history.open(store)
                 feed.refresh()
@@ -124,13 +126,24 @@ struct SystemFeedSequenceTests {
                 feed.refresh()
             case 10 ... 13:
                 await pass(changingRange: event == 10)
+            case 18:
+                feed.hourErased()
             default:
                 advance(1)
                 await world.wakeup(at: seconds, awaitingHistory: false)
             }
         }
 
-        func answer() async {
+        func finishWait(timeout: Bool) async {
+            if timeout {
+                if pick(2) == 0 {
+                    advance(pick(2) == 0 ? -90 : 1801)
+                    passes = []
+                }
+                deadline.fire()
+                await world.feed.charts.reader.tasks.last?.value
+                return
+            }
             await store.release()
             for read in reads {
                 await read.value
@@ -142,6 +155,10 @@ struct SystemFeedSequenceTests {
         func pass(changingRange: Bool) async {
             let feed = world.feed
             guard feed.page != nil else { return }
+            // A clock turned back just before the next pass can repeat the previous pass's time.
+            if !passes.isEmpty, pick(3) == 0 {
+                advance(lastPass - seconds - 2)
+            }
             advance(2)
             lastPass = seconds
             let cores = (passes.last ?? 0).truncatingRemainder(dividingBy: 11) + 1
@@ -162,6 +179,19 @@ struct SystemFeedSequenceTests {
         func advance(_ interval: TimeInterval) {
             seconds += interval
             world.clock.set(World.start.addingTimeInterval(seconds))
+        }
+
+        func checkDeadline(_ step: Comment) {
+            let cpu = world.detail?.usage ?? world.overview?.cpu?.usage
+            let range = world.detail?.range ?? world.overview?.range
+            let now = world.detail?.now ?? world.overview?.now
+            #expect(now == world.clock.now && cpu != nil, step)
+            // A clock jump may bring the whole hour into memory while the store is answering.
+            let since = world.clock.now.addingTimeInterval(-3600)
+            let first = world.feed.tails.points[.cpuUsage]?.first?.time
+            let tolerance = SourceReader.slowest(SystemTable.cpu) + VitalSeries.holdSlack
+            let covered = range == .lastHour && (first ?? .distantFuture) <= since.addingTimeInterval(tolerance)
+            #expect((cpu?.note.missingHistory == nil) == covered, step)
         }
 
         func checkCaptions(_ step: Comment) {
