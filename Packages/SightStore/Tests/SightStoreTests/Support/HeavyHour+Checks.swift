@@ -161,13 +161,21 @@ extension HeavyHour {
     }
 }
 
-private extension HeavyHour.Life {
+extension HeavyHour.Life {
+    func matchesPlace(_ facts: FlowFacts, _ destination: FlowFact<DestinationKey>, afterChange: Bool) -> Bool {
+        let omit = program.omitted.map { afterChange || !$0.joinsLater } ?? false
+        guard case let .known(remote) = first.remote else { return false }
+        return facts.remote == (omit ? .unknown(.notKept) : FlowFact(first.remote))
+            && facts.local == (omit ? .unknown(.notKept) : FlowFact(first.local))
+            && facts.hostName == (omit ? .unknown(.notKept) : FlowFact(first.hostName))
+            && destination == .known(omit ? .notKept : .address(remote.address))
+    }
+
     func matches(_ row: FlowRecord) -> Bool {
         let facts = row.facts
         let omitted = program.omitted != nil
         let contact = FlowFact<Bool>.unknown(omitted ? .notKept : .notReported)
         let offset = Made.time(0).timeIntervalSince(StoreBench.streamTime(0))
-        guard case let .known(remote) = final.remote else { return false }
         return facts.source == final.source && facts.process == .known(program.made.key)
             && facts.transport == .known(final.transport) && facts.direction == FlowFact(final.direction)
             && facts.firstSeen == final.firstSeen.addingTimeInterval(offset) && facts.sighted == final.sighted
@@ -175,10 +183,7 @@ private extension HeavyHour.Life {
             && facts.lastSeen == final.lastSeen.addingTimeInterval(offset)
             && facts.end?.time == final.end?.time.addingTimeInterval(offset)
             && facts.end?.isExact == final.end?.isExact && facts.end?.isInsideGap == insideGap
-            && facts.remote == (omitted ? .unknown(.notKept) : FlowFact(final.remote))
-            && facts.local == (omitted ? .unknown(.notKept) : FlowFact(final.local))
-            && facts.hostName == (omitted ? .unknown(.notKept) : FlowFact(final.hostName))
-            && row.destination == .known(omitted ? .notKept : .address(remote.address))
+            && matchesPlace(facts, row.destination, afterChange: true)
             && row.firstContact.forActor == contact && row.firstContact.forMac == contact
             && row.attribution.actor.key == ActorKey(of: program.made.actor)
             && row.attribution.joinFlags.contains(.mayHaveLostSession) == (program.omitted == .lostSession)

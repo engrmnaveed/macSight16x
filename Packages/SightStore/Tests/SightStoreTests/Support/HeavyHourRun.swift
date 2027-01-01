@@ -131,6 +131,7 @@ struct HeavyHourRun {
         }
         now = target
         if second == HeavyHour.change {
+            try hour.searchFiles(at: store.database.url, .beforeChange)
             core.use(PipelineAfternoon.longerList)
         }
         for event in hour.feed(at: second) {
@@ -172,10 +173,13 @@ struct HeavyHourRun {
                 let scrub = try await store.scrubFarEnds(of: list)
                 if list == PipelineAfternoon.longerList {
                     #expect(scrub.connections > 0 && scrub.compaction == .done)
+                    try hour.searchFiles(at: store.database.url, .rebuilt)
                 }
             case .readLeftovers: result = try await .leftovers(store.leftOpen())
             case let .openRun(_, run): result = try await .opened(store.openRun(run))
-            case let .write(batch): try await store.write(batch)
+            case let .write(batch):
+                try hour.check(batch, afterChange: seconds >= Double(HeavyHour.change))
+                try await store.write(batch)
             }
             core.finish(step, result, at: moment)
         }

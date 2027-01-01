@@ -4,6 +4,7 @@ import Foundation
 import SightActorsCore
 @testable import SightActorsSessions
 import SightCore
+import SightFlows
 import SightNet
 import Testing
 
@@ -22,27 +23,58 @@ extension HeavyHour {
         return session
     }
 
+    /// Judge every opening before the store can put it right, by the list in force when it leaves the pipeline.
+    func check(_ batch: FlowBatch, afterChange: Bool) throws {
+        for case let .opened(opening) in batch.changes {
+            let facts = opening.facts
+            let offset = try #require(index[facts.connection])
+            let life = lives[offset]
+            #expect(life.matchesPlace(facts, opening.destination, afterChange: afterChange), "opening \(offset + 1)")
+        }
+    }
+
+    enum Stage { case beforeChange, rebuilt, finished }
+
     /// Search the actual octets SQLite binds, including the local address and the payload of an address key.
     /// The paths of programs that connected as the person are allowed. Their working folders are not.
-    func searchFiles(at file: URL) throws {
+    func searchFiles(at file: URL, _ stage: Stage) throws {
         var forbidden = Set([Program.directory, Self.otherProgram, Self.otherProject].map { Data($0.utf8) })
-        for life in lives where life.program.omitted != nil {
+        var later = Set<Data>()
+        for life in lives {
+            guard let omission = life.program.omitted else { continue }
+            var markers: [Data] = []
             for case let .known(end) in [life.first.local, life.first.remote] {
-                forbidden.insert(Data(end.address.octets))
+                markers.append(Data(end.address.octets))
             }
             if case let .known(host) = life.first.hostName {
-                forbidden.insert(Data(host.name.untrusted.utf8))
+                markers.append(Data(host.name.untrusted.utf8))
+            }
+            if omission.joinsLater {
+                later.formUnion(markers)
+            } else {
+                forbidden.formUnion(markers)
             }
         }
-        try #require(forbidden.count == 3 + 3 * Omission.allCases.count)
+        try #require(later.count == 6 && forbidden.union(later).count == 3 + 3 * Omission.allCases.count)
+        if stage == .beforeChange {
+            for marker in later {
+                #expect(try DatabaseFiles.copies(of: [marker], at: file) > 0)
+            }
+        } else {
+            forbidden.formUnion(later)
+        }
+        let values = Array(forbidden)
+        #expect(try DatabaseFiles.copies(of: values, at: file) == 0)
+        guard stage == .finished else { return }
+        try Self.checkCopy(of: file, for: values)
+    }
+
+    private static func checkCopy(of file: URL, for values: [Data]) throws {
         let folder = try TemporaryFolder()
         let size = try CrashTests.walSize(file)
         try #require(size > 0)
         let copy = try CrashTests.copy(file, walLength: size, to: folder, name: "Copy.sqlite")
-        let values = Array(forbidden)
-        for url in [file, copy] {
-            #expect(try DatabaseFiles.copies(of: values, at: url) == 0)
-        }
+        #expect(try DatabaseFiles.copies(of: values, at: copy) == 0)
         // Plant the same values in the copied log alone. Nothing ever opens this copy as a database.
         let log = try FileHandle(forWritingTo: URL(filePath: copy.path(percentEncoded: false) + "-wal"))
         defer { try? log.close() }
