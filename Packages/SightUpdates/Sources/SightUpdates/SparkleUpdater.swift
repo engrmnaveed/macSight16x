@@ -22,11 +22,14 @@ public final class SparkleUpdater: UpdaterService {
     private let storage: any SettingsStorage
     private let now: () -> ContinuousClock.Instant
     private let sleep: @MainActor (ContinuousClock.Instant) async -> Void
+    private let awake: () -> SuspendingClock.Instant
+    private let sleepAwake: @MainActor (SuspendingClock.Instant) async -> Void
 
     private var updater: SPUUpdater?
     private(set) var conversation: UpdateConversation?
     private var unsigned = UnsignedLists()
     private var isStarted = false
+    private var cancellationWait: Task<Void, Never>?
 
     /// Whether a check was asked for that the library can't take yet.
     private var isAsking = false
@@ -46,6 +49,10 @@ public final class SparkleUpdater: UpdaterService {
         now: @escaping () -> ContinuousClock.Instant = { ContinuousClock.now },
         sleep: @escaping @MainActor (ContinuousClock.Instant) async -> Void = {
             try? await Task.sleep(until: $0, clock: .continuous)
+        },
+        awake: @escaping () -> SuspendingClock.Instant = { SuspendingClock().now },
+        sleepAwake: @escaping @MainActor (SuspendingClock.Instant) async -> Void = {
+            try? await Task.sleep(until: $0, clock: .suspending)
         }
     ) {
         self.bundle = bundle
@@ -54,6 +61,8 @@ public final class SparkleUpdater: UpdaterService {
         self.storage = storage
         self.now = now
         self.sleep = sleep
+        self.awake = awake
+        self.sleepAwake = sleepAwake
         // Before the library reads them.
         UpdatePreferences.clean(storage)
     }
@@ -113,16 +122,41 @@ public final class SparkleUpdater: UpdaterService {
         updater.httpHeaders = UpdateRequest.headers
         self.updater = updater
         self.conversation = conversation
+        startIfPossible()
+    }
+
+    /// A fresh updater may ask for the daily list as soon as it starts.
+    private func startIfPossible() {
+        guard !isStarted, cancellationWait == nil, let updater else { return }
         do {
             try updater.start()
             isStarted = true
         } catch {
+            isAsking = false
+            conversation?.limit = nil
             couldNotStart()
             return
         }
         readiness = updater.observe(\.canCheckForUpdates) { [weak self] _, _ in
             // The library says that it can a moment before it does, so the question goes out in the next turn.
             Task { @MainActor in self?.askIfPossible() }
+        }
+        askIfPossible()
+    }
+
+    /// The cancelled driver alone can release this wait. If its end never comes, count it as ended after
+    /// five seconds with the Mac awake. Take the deadline now, even if the task starts a turn later.
+    private func waitForEnd(of driver: UpdateConversation) {
+        let deadline = awake() + .seconds(5)
+        cancellationWait = Task { [sleepAwake] in
+            await sleepAwake(deadline)
+            guard !Task.isCancelled else { return }
+            driver.finishCycle()
+        }
+        driver.afterCancellation = { [weak self] in
+            self?.cancellationWait?.cancel()
+            self?.cancellationWait = nil
+            self?.startIfPossible()
         }
     }
 
@@ -139,6 +173,10 @@ public final class SparkleUpdater: UpdaterService {
             guard isStarted else { return } // A failed start already reported the end.
         }
         report(word)
+        if word == .failed(.noAnswer), let conversation, conversation.expired {
+            // The cancellation follows as soon as this report returns.
+            waitForEnd(of: conversation)
+        }
     }
 
     /// The library refuses to work, for example with a key that is none. It would say nothing, so this counts as a
@@ -157,6 +195,9 @@ public final class SparkleUpdater: UpdaterService {
         if let conversation, conversation.check == .updatesInBackground {
             conversation.isPaused = true
             return
+        }
+        if let conversation, conversation.check == .updates, conversation.limit != nil {
+            waitForEnd(of: conversation)
         }
         disconnect()
     }
@@ -187,7 +228,7 @@ public final class SparkleUpdater: UpdaterService {
     /// would drop this one, so the question waits until it does.
     public func check(since press: ContinuousClock.Instant) {
         guard conversation?.isPaused != true else { return }
-        guard isStarted, let conversation else {
+        guard isStarted || cancellationWait != nil, let conversation else {
             report(.failed(.noAnswer))
             report(.ended)
             return
