@@ -60,7 +60,8 @@ extension LoopbackTests {
                 #expect(first == [.failed(.noAnswer), .ended])
                 #expect(server.connections == 0)
                 let next = try await app.check()
-                #expect(next.contains(where: \.isNothingNewer))
+                let answered = next.contains(where: \.isNothingNewer)
+                #expect(answered)
                 #expect(server.connections == 1)
             }
         }
