@@ -44,11 +44,12 @@ final class UninstallRun: UninstallParts {
         self.actions = actions
         let place = await owner.started.place
         copy = place?.copy
-        url = place?.url
+        url = place?.url ?? (try? owner.parts.location())
     }
 
     func isAnotherCopyOpen() -> Bool {
-        guard let copy, let url, copy.stillHoldsPlace(beside: url) else { return true }
+        guard let copy else { return stopping || (recordLink() == nil && isRecordWithinReach()) }
+        guard let url, copy.stillHoldsPlace(beside: url) else { return true }
         return copy.isAnotherOpen
     }
 
