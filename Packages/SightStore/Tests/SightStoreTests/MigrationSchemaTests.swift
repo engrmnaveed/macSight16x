@@ -14,6 +14,34 @@ extension MigrationTests {
         let columns: [[DatabaseValue]]
         let indexes: [[DatabaseValue]]
         let references: [[DatabaseValue]]
+
+        /// Compare the original bytes. Decode the names and SQL only for the rows that differ.
+        func differences(from expected: Schema) -> [String] {
+            var changes: [String] = []
+            func compare(_ part: String, _ actual: [[DatabaseValue]], _ wanted: [[DatabaseValue]]) {
+                guard actual != wanted else { return }
+                for change in actual.difference(from: wanted) {
+                    let label: String
+                    let row: [DatabaseValue]
+                    switch change {
+                    case let .remove(index, values, _): (label, row) = ("expected at \(index)", values)
+                    case let .insert(index, values, _): (label, row) = ("found at \(index)", values)
+                    }
+                    let text = row.map { value in
+                        if case let .blob(bytes) = value.storage, let string = String(data: bytes, encoding: .utf8) {
+                            return string
+                        }
+                        return String(describing: value)
+                    }
+                    changes.append("\(part) \(label) \(text)")
+                }
+            }
+            compare("definitions", definitions, expected.definitions)
+            compare("columns", columns, expected.columns)
+            compare("indexes", indexes, expected.indexes)
+            compare("references", references, expected.references)
+            return changes
+        }
     }
 
     static func schema(_ connection: Database) throws -> Schema {
@@ -69,7 +97,8 @@ extension MigrationTests {
             try #require(zip(before, after).allSatisfy { $0 != $1 })
         }
         let name = try #require(StoreMigrations.identifiers.last)
-        #expect(try database.read(Self.schema) == Self.snapshot(after: name))
+        let actual = try database.read(Self.schema)
+        #expect(try actual.differences(from: Self.snapshot(after: name)) == [])
     }
 
     @Test(arguments: [
@@ -87,8 +116,10 @@ extension MigrationTests {
         try StoreMigrations.migrator().migrate(database)
         let name = try #require(StoreMigrations.identifiers.last)
         let expected = try Self.snapshot(after: name)
-        try #require(try database.read(Self.schema) == expected)
+        try #require(try database.read(Self.schema).differences(from: expected) == [])
         try database.write { try $0.execute(sql: sql) }
-        #expect(try database.read(Self.schema) != expected)
+        let actual = try database.read(Self.schema)
+        #expect(actual != expected)
+        #expect(!actual.differences(from: expected).isEmpty)
     }
 }
