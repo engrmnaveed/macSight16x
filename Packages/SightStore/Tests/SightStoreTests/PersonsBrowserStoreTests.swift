@@ -266,10 +266,11 @@ extension PersonsBrowserStoreTests {
     @Test func `text in place of the count refuses the addition`() async throws {
         let fixture = try await Fixture()
         let first = try await fixture.store.keep(Self.app(), as: .added)
-        try await fixture.flows.pool.write { connection in
+        let count = try await fixture.flows.pool.write { connection in
             connection.add(function: DatabaseFunction("count", argumentCount: 0) { _ in "many" })
-            #expect(try String.fetchOne(connection, sql: StoreSQL.personsBrowsersAdded) == "many")
+            return try String.fetchOne(connection, sql: StoreSQL.personsBrowsersAdded)
         }
+        #expect(count == "many")
         #expect(await Self.refusal {
             try await fixture.store.keep(Self.app("/Applications", "Other"), as: .added)
         } == .notWritten)
