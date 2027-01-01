@@ -7,8 +7,7 @@ import SightExplain
 ///
 /// The only code that reads the build record from the app's Info.plist: the build number, and the two keys
 /// `App/Info.plist` holds, filled in from build settings by `Scripts/build-app`. What the panel says of them is decided
-/// by `AboutText.buildField`; a build made without the record, or with a record of another shape, opens the panel with
-/// no options, as the system's own About item does.
+/// by `AboutText.buildField`. A missing or unrecognized record leaves the system's version line alone.
 ///
 /// The line that says whose Sight is has no text here either: the panel shows the app's own
 /// `NSHumanReadableCopyright` from its Info.plist, and no such line in a build without that key (M6-18).
@@ -21,18 +20,24 @@ enum AboutPanel {
     private static let modifiedKey = "SightBuildModified"
 
     /// Brings the About panel to the front.
-    static func show(bundle: Bundle = .main) {
-        NSApplication.shared.orderFrontStandardAboutPanel(options: options(bundle: bundle))
+    static func show(isDemo: Bool, bundle: Bundle = .main) {
+        NSApplication.shared.orderFrontStandardAboutPanel(options: options(bundle: bundle, isDemo: isDemo))
     }
 
-    /// The panel's options: its version line's build part, when the build recorded a commit.
-    static func options(bundle: Bundle) -> [NSApplication.AboutPanelOptionKey: Any] {
+    /// The system draws and reads the demo notice as credits, independently of the build record.
+    static func options(bundle: Bundle, isDemo: Bool) -> [NSApplication.AboutPanelOptionKey: Any] {
         let text = AboutText.buildField(
             buildNumber: bundle.object(forInfoDictionaryKey: kCFBundleVersionKey as String) as? String,
             recordedCommit: bundle.object(forInfoDictionaryKey: commitKey) as? String,
             recordedModified: bundle.object(forInfoDictionaryKey: modifiedKey) as? String
         )
-        guard let text else { return [:] }
-        return [.version: text]
+        var options: [NSApplication.AboutPanelOptionKey: Any] = [:]
+        if let text {
+            options[.version] = text
+        }
+        if isDemo {
+            options[.credits] = NSAttributedString(string: StatusItemText.demoModeNotice)
+        }
+        return options
     }
 }

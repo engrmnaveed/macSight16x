@@ -322,14 +322,19 @@ struct SettingsWindowSourceTests {
             "}", "return false", "}",
         ], in: "AppDelegate.swift"))
     }
+}
 
-    // MARK: The About panel (M6-18)
+// MARK: The About panel (M6-18)
 
+extension SettingsWindowSourceTests {
     /// The panel is the system's, which takes the line from the app's own `NSHumanReadableCopyright`. With no text of
     /// ours for it there is one place that says whose Sight is.
     @Test func `the About panel's copyright line is not written in the code`() throws {
         let code = try HoldWindowSourceTests.code("AboutPanel.swift")
-        #expect(!code.contains { $0.localizedCaseInsensitiveContains("copyright") || $0.contains("credits") })
+        #expect(!code.contains { $0.localizedCaseInsensitiveContains("copyright") })
+        #expect(code.filter { $0.contains("credits") } == [
+            "options[.credits] = NSAttributedString(string: StatusItemText.demoModeNotice)",
+        ])
         #expect(code.contains { $0.contains("orderFrontStandardAboutPanel(options:") })
     }
 }
