@@ -737,12 +737,21 @@ def main(arguments):
           "in use: {}).".format(len(packages), ", {} of them not run".format(len(left_out)) if left_out else "", jobs,
                                 build_jobs, jobs, scratch_dir, os.cpu_count(), memory, swap_in_use()), flush=True)
 
+    # A stop must find every swift we started in running. Hold the signal here without blocking it in the child.
+    starting = False
+    pending_stop = None
+
     def begin(package, phase):
+        nonlocal starting
+        starting = True
         package.start(phase)
+        if package.process is not None:
+            running[package.process.pid] = package
+        starting = False
+        if pending_stop is not None:
+            raise Stopped(pending_stop)
         if package.process is None:
             finish(package, 127)
-        else:
-            running[package.process.pid] = package
 
     def finish(package, status):
         if package.phase == "build":
@@ -771,13 +780,17 @@ def main(arguments):
                 finish(package, 1)
 
     def stop(signum, _frame):
-        raise Stopped(signum)
+        nonlocal pending_stop
+        if not starting:
+            raise Stopped(signum)
+        if pending_stop is None:
+            pending_stop = signum
 
     parent = os.getppid()
 
     def watch_parent(_signum, _frame):
         if os.getppid() != parent:
-            raise Stopped(signal.SIGHUP)
+            stop(signal.SIGHUP, _frame)
 
     signal.signal(signal.SIGTERM, stop)
     signal.signal(signal.SIGHUP, stop)
