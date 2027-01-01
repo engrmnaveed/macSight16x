@@ -314,7 +314,21 @@ VoiceOver reads each of these as one element, its label and then its value, in t
 | Under the chart | "Read only while on screen." |
 | Under the grid | "Temperatures, fan speeds, power and GPU use come from parts of macOS that Apple doesn't document. They may stop working after an update." |
 
-**Demo mode.** When the app is started on the sample data of section 8, it says so wherever a person could take the data for their own. The first line of the menu bar item's menu: "Demo mode: sample data, not this Mac". The main window's subtitle reads the same (M1-13, `../decisions.md` #57). VoiceOver reads the menu bar item as "16x Sight, demo mode".
+**Demo mode.** Every window and the first line of the menu bar item's menu say "Demo mode: sample data and planned features". VoiceOver reads the menu bar item as "16x Sight, demo mode".
+
+**What Sight can show in 1.0**
+
+| Where | Words |
+|---|---|
+| Network, System, the network dropdown and a session's page | "Sight can't see how much each app sends or receives." |
+| Agents, in place of the Bots group when the list names no bot | "Sight's list of agents has no bots, so it recognizes none." |
+| Under “Not kept” for the system program that connects for web pages | "This may be a web page, so Sight doesn't keep what it was connected to." |
+| Under one session, counting the times in that session | "Sight may have missed connections 5 times in this session." |
+| Under the reason a session keeps no places, the first rule that applies | "Its signature is on Sight's list of browsers.", "It's part of your default browser.", "It's part of an app on your list of browsers." |
+| Adding a recognized agent to the list of browsers | "Sight knows Claude Code as an agent, so it can't be added." |
+| One chart line has only recent readings | "System: Sight couldn't read its history. Only readings since 9:59 AM are shown." |
+| One chart line has no readings | "Sent: Sight couldn't read its history. No readings yet." |
+| Settings and Help, under “How long Sight keeps things” | "Not stored" over "What the apps on your list of browsers are connected to, unless an agent opened them. Sight holds it in memory for up to 10 min after a connection ends. If Sight doesn't recognize a browser in time, an address can still be stored." |
 
 **The menu bar item and the main window** (M1-10, M1-13; `../decisions.md` #48, #57; `../engineering/views.md` §6.3 and §7):
 
