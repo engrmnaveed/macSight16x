@@ -4,6 +4,7 @@ import Foundation
 import SightExplain
 import SightPresentation
 @testable import SightUpdates
+import Sparkle
 import Testing
 
 extension LoopbackTests {
@@ -51,23 +52,9 @@ extension LoopbackTests {
 
         /// "Once a day": the day counts from the last check, also over a restart, and no preference makes it shorter.
         @Test func `it asks by itself once a day and no more`() async throws {
-            let hostile: [String: Any] = [
-                "SUScheduledCheckInterval": 3600, "SUAutomaticallyUpdate": true,
-                "SULastCheckTime": Date.now.addingTimeInterval(-3 * 3600),
-            ]
-            try await withMadeUpApp(.same, isAutomatic: true, preferences: hostile) { app, server in
-                app.updater.start()
-                try await Task.sleep(for: LoopbackTests.quiet)
-                #expect(server.requests.isEmpty)
-                app.updater.stop()
-                app.letADayPass()
-                app.updater.start()
-                try await app.end()
-                app.updater.stop()
-                app.updater.start()
-                try await Task.sleep(for: LoopbackTests.quiet)
-                #expect(server.requests.count == 1)
-            }
+            // A retired updater can still date a refused check. Give the overdue check its own preferences.
+            try await DailyCheck().run(overdue: false)
+            try await DailyCheck().run(overdue: true)
         }
 
         /// The library looks after itself for a moment when it is started and after each check, and drops a question
@@ -240,5 +227,73 @@ extension LoopbackTests {
                 #expect(!app.hasDownloads)
             }
         }
+    }
+}
+
+/// A listener that never starts and a daily check that never ends would otherwise look alike at the suite limit.
+@MainActor
+private final class DailyCheck {
+    private var app: MadeUpApp?
+    private var server: LoopbackServer?
+
+    func run(overdue: Bool) async throws {
+        try await withThrowingTaskGroup(of: Void.self) { group in
+            group.addTask { try await self.check(overdue: overdue) }
+            group.addTask {
+                try await Task.sleep(for: .seconds(120))
+                let details = await self.details
+                Issue.record("Daily check timed out after 120 seconds. \(details)")
+            }
+            defer { group.cancelAll() }
+            _ = try await group.next()
+        }
+    }
+
+    private func check(overdue: Bool) async throws {
+        let hostile: [String: Any] = [
+            "SUScheduledCheckInterval": 3600, "SUAutomaticallyUpdate": true,
+            "SULastCheckTime": Date.now.addingTimeInterval(-3 * 3600),
+        ]
+        let due = ["SULastCheckTime": Date.now.addingTimeInterval(-25 * 3600)]
+        try await withMadeUpApp(.same, isAutomatic: true, preferences: overdue ? due : hostile) { app, server in
+            try Task.checkCancellation()
+            self.app = app
+            self.server = server
+            app.updater.start()
+            if overdue {
+                while !app.reports.contains(.ended) {
+                    try await Task.sleep(for: .milliseconds(10))
+                }
+                let answered = app.reports.contains(where: \.isNothingNewer)
+                try #require(app.reports.first == .began && answered, "\(details)")
+                try #require(server.requests.count == 1, "\(details)")
+                app.updater.stop()
+                app.updater.start()
+            }
+            try await Task.sleep(for: LoopbackTests.quiet)
+            #expect(server.requests.count == (overdue ? 1 : 0), "\(details)")
+        }
+    }
+
+    private var details: String {
+        guard let app, let server else {
+            return "Listener ready false, 0 requests, no reports, updater idle, no date or planned delay."
+        }
+        let date = app.defaults.object(forKey: "SULastCheckTime") as? Date
+        let age = date.map { "\(Int(-$0.timeIntervalSinceNow)) s" } ?? "absent"
+        let delay = app.updater.conversation.flatMap { UpdateConversation.delays.object(forKey: $0) }
+            .map { "\($0) s" } ?? "unknown"
+        return "Listener ready true, \(server.requests.count) requests, reports \(app.reports), "
+            + "busy \(app.updater.isBusy), date age \(age), planned delay \(delay)."
+    }
+}
+
+/// Observe Sparkle's actual schedule in the test bundle alone. A retired updater can still say when it would ask.
+private extension UpdateConversation {
+    static let delays = NSMapTable<UpdateConversation, NSNumber>.weakToStrongObjects()
+
+    @objc(updater:willScheduleUpdateCheckAfterDelay:)
+    func scheduled(_: SPUUpdater, delay: TimeInterval) {
+        Self.delays.setObject(NSNumber(value: delay), forKey: self)
     }
 }
