@@ -77,13 +77,15 @@ struct SystemFeedMoveTests {
         await world.show(.cpu)
         let detail = try #require(world.detail)
         for line in CPUDetailFeedTests.lines(of: detail) {
-            #expect(line.history.points.count == 3600)
+            #expect(line.history.points.count == 3601)
+            let drawn = line.history.lines(in: detail.window, as: .fraction)
+            #expect(drawn.first?.first?.time == detail.window.start)
         }
         #expect(detail.user.now.state(at: detail.now) == .value(0.17))
         #expect(detail.system.now.state(at: detail.now) == .value(0.06))
         await world.show(.overview)
         let overview = try #require(world.overview)
-        #expect(overview.memory?.usage.history.points.count == 3600)
+        #expect(overview.memory?.usage.history.points.count == 3601)
     }
 
     /// A wakeup taken in the same turn as the move asks for a round for the page left; that round is dropped, and the
@@ -103,7 +105,7 @@ struct SystemFeedMoveTests {
         #expect(world.feed.detailsBuilt == 1)
         #expect(world.feed.detailsPublished == 1)
         let detail = try #require(world.detail)
-        #expect(detail.user.history.points.count == 3600)
+        #expect(detail.user.history.points.count == 3601)
     }
 
     // MARK: - Nothing begun for the page left is shown

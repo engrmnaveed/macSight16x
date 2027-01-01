@@ -8,14 +8,14 @@ import SightVitals
 /// is shown (M1-13 plan §3: the hour is read once, then what is new at each wakeup, not 3,600 points a line a second).
 /// Only the shown page's lines are kept and read.
 ///
-/// Points are kept oldest first, from an hour before now. Reading what is new asks for the points at or after the
+/// Points are kept oldest first, plus one before the hour for the raw chart. Reading what is new asks from the
 /// newest one kept, and lets each new point replace those kept at or after its time, as the sampler's ring does
 /// (architecture §6.4). The whole hour is read again whenever the charts are worked out, and whenever the sampler no
 /// longer holds the newest point kept of a line: the Mac's clock was set back, and the sampler dropped what it held
 /// from the time that repeats, or its hour was erased. What else it dropped, a read from the newest kept point cannot
 /// see. Gaps are few, and are read whole each time.
 struct SystemTails: Sendable {
-    /// How far back the sampler holds points, and so how far back a line's tail reaches.
+    /// The visible hour. Only the raw chart needs the point just before it.
     static let hour: TimeInterval = 3600
 
     /// The lines kept: the shown page's.
@@ -23,9 +23,6 @@ struct SystemTails: Sendable {
 
     /// Each line's points, oldest first.
     private(set) var points: [SystemLine: [MetricPoint]] = [:]
-
-    /// The read immediately before the oldest one left, only when this page saw both together.
-    private(set) var preceding: [SystemLine: MetricPoint] = [:]
 
     /// Each source's gaps that end within the hour, oldest first.
     private(set) var gaps: [MetricSourceID: [ObservationGap]] = [:]
@@ -35,44 +32,43 @@ struct SystemTails: Sendable {
         _ lines: [SystemLine],
         from provider: any VitalsProvider,
         now: Date,
-        due: Bool
+        due: Bool,
+        includingPredecessor: Bool = true
     ) async -> (tails: SystemTails, chartsDue: Bool) {
-        if !due, let next = await updated(from: provider, now: now) {
+        if !due, let next = await updated(from: provider, now: now, includingPredecessor: includingPredecessor) {
             return (next, false)
         }
-        var next = await Self.hour(of: lines, from: provider, now: now)
-        if due {
-            let since = now.addingTimeInterval(-Self.hour)
-            for line in lines {
-                guard let first = next.points[line]?.first, let old = points[line],
-                      let index = old.firstIndex(of: first) else { continue }
-                let previous = index > 0 ? old[index - 1] : preceding[line]
-                guard let previous, previous.time >= since,
-                      gaps[line.source]?.contains(where: { $0.from <= first.time && $0.to >= previous.time }) != true
-                else { continue }
-                next.preceding[line] = previous
-            }
-        }
+        let next = await Self.hour(of: lines, from: provider, now: now, includingPredecessor: includingPredecessor)
         return (next, true)
     }
 
     /// The hour of each of a page's lines, read whole from a provider.
-    static func hour(of lines: [SystemLine], from provider: any VitalsProvider, now: Date) async -> SystemTails {
+    static func hour(
+        of lines: [SystemLine],
+        from provider: any VitalsProvider,
+        now: Date,
+        includingPredecessor: Bool = true
+    ) async -> SystemTails {
         var tails = SystemTails()
         tails.lines = lines
         let since = now.addingTimeInterval(-hour)
         for line in lines {
             guard !Task.isCancelled else { return tails }
-            tails.points[line] = await provider.points(of: line.metric, since: since)
+            if includingPredecessor {
+                let read = await provider.chartPoints(of: line.metric, startingAt: since)
+                tails.points[line] = trimmed(read, since: since, includingPredecessor: true)
+            } else {
+                tails.points[line] = await provider.points(of: line.metric, since: since)
+            }
         }
-        tails.gaps = await gaps(of: lines, from: provider, since: since)
+        tails.gaps = await tails.gaps(from: provider, since: since)
         return tails
     }
 
     /// These tails with the points read since the newest of each line, the gaps read again, and what is older than
     /// the hour dropped; or `nil` when the sampler no longer holds the newest point kept of a line, so the hour must be
     /// read again.
-    func updated(from provider: any VitalsProvider, now: Date) async -> SystemTails? {
+    func updated(from provider: any VitalsProvider, now: Date, includingPredecessor: Bool) async -> SystemTails? {
         var next = self
         let since = now.addingTimeInterval(-Self.hour)
         for line in lines {
@@ -82,12 +78,9 @@ struct SystemTails: Sendable {
             guard Self.continues(kept, with: new) else {
                 return nil
             }
-            next.points[line] = Self.merged(kept, new, since: since)
-            if let previous = preceding[line], previous.time < since || kept.first != next.points[line]?.first {
-                next.preceding[line] = nil
-            }
+            next.points[line] = Self.merged(kept, new, since: since, includingPredecessor: includingPredecessor)
         }
-        next.gaps = await Self.gaps(of: lines, from: provider, since: since)
+        next.gaps = await next.gaps(from: provider, since: since)
         return next
     }
 
@@ -100,7 +93,9 @@ struct SystemTails: Sendable {
     }
 
     /// Kept points with new ones laid over them: each new point replaces those kept at or after its time.
-    static func merged(_ kept: [MetricPoint], _ new: [MetricPoint], since: Date) -> [MetricPoint] {
+    static func merged(
+        _ kept: [MetricPoint], _ new: [MetricPoint], since: Date, includingPredecessor: Bool = false
+    ) -> [MetricPoint] {
         var merged = kept
         if let first = new.first {
             // Searched from the newest end: a new point usually follows every point kept.
@@ -108,21 +103,33 @@ struct SystemTails: Sendable {
             merged.removeSubrange(end...)
             merged += new
         }
-        let start = merged.firstIndex { $0.time >= since } ?? merged.endIndex
-        merged.removeSubrange(..<start)
-        return merged
+        return trimmed(merged, since: since, includingPredecessor: includingPredecessor)
+    }
+
+    /// One earlier point lets the line cross the left edge. It never stands for an otherwise empty hour.
+    private static func trimmed(
+        _ points: [MetricPoint], since: Date, includingPredecessor: Bool
+    ) -> [MetricPoint] {
+        guard let first = points.firstIndex(where: { $0.time >= since }) else { return [] }
+        let start = includingPredecessor && first > 0 ? first - 1 : first
+        return start == 0 ? points : Array(points[start...])
     }
 
     /// The gaps of the sources of some lines.
-    private static func gaps(
-        of lines: [SystemLine],
+    private func gaps(
         from provider: any VitalsProvider,
         since: Date
     ) async -> [MetricSourceID: [ObservationGap]] {
         var gaps: [MetricSourceID: [ObservationGap]] = [:]
         for source in Set(lines.map(\.source)) {
             guard !Task.isCancelled else { break }
-            gaps[source] = await provider.gaps(of: source, since: since)
+            let first = lines.filter { $0.source == source }.compactMap { points[$0]?.first?.time }.min()
+            if let first, first < since {
+                let read = await provider.chartGaps(of: source, startingAt: since)
+                gaps[source] = read.filter { $0.to >= first }
+            } else {
+                gaps[source] = await provider.gaps(of: source, since: since)
+            }
         }
         return gaps
     }

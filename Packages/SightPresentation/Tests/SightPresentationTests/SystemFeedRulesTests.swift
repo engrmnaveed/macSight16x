@@ -97,7 +97,7 @@ struct SystemFeedRulesTests {
         #expect(between.allSatisfy { $0.since >= Self.base })
         await world.provider.forgetPointReads()
         await world.wakeup(at: 59)
-        let whole = World.start.addingTimeInterval(59 - 3600)
+        let whole = World.start.addingTimeInterval(59 - 3900)
         #expect(await world.provider.pointReads.filter { $0.metric == usage }.map(\.since) == [whole])
     }
 

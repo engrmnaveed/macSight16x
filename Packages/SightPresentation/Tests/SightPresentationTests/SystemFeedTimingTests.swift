@@ -81,11 +81,10 @@ struct SystemFeedTimingTests {
         #expect(history.points.last == VitalPoint(time: Self.base.addingTimeInterval(10), reading: .known(0.5)))
         #expect(history.readInterval == 1)
         #expect(world.overview?.cpu?.usage.now.state(at: World.start.addingTimeInterval(10)) == .value(0.5))
-        // Each reading once: what is read since the newest kept point does not repeat it. And only the hour's, as a
-        // working-out now would draw: the ten readings that have left the hour since the last are let go.
+        // Each reading once, and just one before the hour so the chart can clip at the left edge.
         #expect(Set(history.points.map(\.time)).count == history.points.count)
-        #expect(history.points.count == 3600)
-        #expect(history.points.first?.time == Self.base.addingTimeInterval(-3589))
+        #expect(history.points.count == 3601)
+        #expect(history.points.first?.time == Self.base.addingTimeInterval(-3590))
     }
 
     /// A chart worked out before its source had read anything draws the first reading at the next wakeup, not a
@@ -145,12 +144,9 @@ struct SystemFeedTimingTests {
         #expect(await store.reads.isEmpty)
     }
 
-    /// The hour's tail stops reaching the window's start between two workings-out (nothing was read for a while an
-    /// hour ago, and no gap says so): a working-out now takes the store's minutes for that stretch, so the charts are
-    /// worked out again at that wakeup rather than drawn on from the last time, which took none, and once more when the
-    /// store has given them. Without the temperatures, which are read at other seconds: their tail stops a second
-    /// before the others', and the charts would be worked out for each.
-    @Test func `when the hour's tail stops reaching the window's start, the charts are worked out again`() async {
+    /// The last read before a long silence crosses the left edge. It still proves the silence even
+    /// when it is outside the window, so a stored minute cannot fill it.
+    @Test func `a real gap crossing the left edge survives both a wakeup and a refresh`() async {
         let store = FixtureHistory.known(0.4, through: Self.base)
         let table = SystemTable.laptop.filter { $0.key != TemperatureMetric.source }
         let world = await World.make(table: table, history: .open(store))
@@ -161,9 +157,13 @@ struct SystemFeedTimingTests {
         for second in 1 ... 6 {
             await world.wakeup(at: TimeInterval(second))
         }
-        #expect(world.feed.chartsWorkedOut == 3)
-        #expect(await store.reads == [.minute])
-        #expect(world.overview?.cpu?.usage.history.points.first?.reading == .known(0.4))
+        #expect(world.feed.chartsWorkedOut == 1)
+        #expect(world.overview?.cpu?.usage.note.hasBreaks == true)
+        world.feed.refresh()
+        await world.feed.settle()
+        #expect(await store.reads.isEmpty)
+        #expect(world.overview?.cpu?.usage.note.hasBreaks == true)
+        #expect(world.overview?.cpu?.usage.note.recordedSince == nil)
     }
 
     /// While the store is still opening nothing is said to be missing; once it opens, the next wakeup reads it.
