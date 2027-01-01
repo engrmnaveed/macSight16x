@@ -18,6 +18,9 @@ struct SystemCharts: Sendable {
     /// What of the store each line's chart was worked out from.
     private(set) var stored: [SystemLine: StoredHistory] = [:]
 
+    /// Independent of the plotted range. A locally covered hour says nothing about the last failed read.
+    private var failed: Set<SystemLine> = []
+
     /// The question `stored` answers, or `nil` before the first working-out.
     private(set) var question: SystemHistoryReader.Question?
 
@@ -48,9 +51,10 @@ struct SystemCharts: Sendable {
     /// Keep the words of a failed read until this store answers, even for a new range. Only the same range
     /// can reuse the actual readings.
     func lastAnswer(to question: SystemHistoryReader.Question, of line: SystemLine) -> StoredHistory {
-        guard question.generation == self.question?.generation,
-              let last = stored[line], last != .notRead else { return .notAnswered }
-        return question == self.question || last == .readFailed ? last : .notAnswered
+        guard question.generation == self.question?.generation else { return .notAnswered }
+        if failed.contains(line) { return .readFailed }
+        guard question == self.question, let last = stored[line], last != .notRead else { return .notAnswered }
+        return last
     }
 
     /// The sampler's tail of each line whose source can read, as its chart takes it. Off the main actor: an hour is
@@ -75,12 +79,22 @@ struct SystemCharts: Sendable {
         for question: SystemHistoryReader.Question
     ) async -> SystemCharts {
         var next = self
+        if self.question?.generation != question.generation {
+            next.failed = []
+        }
+        for (line, answer) in stored {
+            switch answer {
+            case .readFailed: next.failed.insert(line)
+            case .recorded, .unavailable: next.failed.remove(line)
+            case .notRead, .notAnswered: break
+            }
+        }
         next.question = question
         next.stored = stored
         // A source became available while the store read the other lines. Nothing is known about this one yet.
         // Leave the charts due for the next wakeup. Drawing an answer must never itself start another read.
         for line in tails.keys where stored[line] == nil {
-            next.stored[line] = .notAnswered
+            next.stored[line] = next.failed.contains(line) ? .readFailed : .notAnswered
             next.asked = nil
         }
         next.charts = [:]

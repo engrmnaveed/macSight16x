@@ -200,6 +200,20 @@ struct SystemFeedDeadlineTests {
 
     // MARK: - Another range or page
 
+    @Test func `a covered hour hides a failed read without clearing it`() async {
+        let (world, store) = await Self.overdue(.cpu)
+        world.feed.setRange(.hour)
+        await world.feed.settle()
+        #expect(Store.usage(world)?.note.missingHistory == nil)
+        world.feed.setRange(.week)
+        await world.wakeup(at: 1, awaitingHistory: false)
+        #expect(Self.saysNotRead(world))
+        await store.release()
+        await world.feed.settle()
+        #expect(Store.usage(world)?.note.missingHistory == nil)
+        #expect(Store.usage(world)?.history.points.first?.reading == .known(0.4))
+    }
+
     /// A new range keeps the words of a failed read until the store answers. A new page starts afresh.
     /// Each has a deadline of its own, and the stuck read's answer is never drawn for it.
     @Test(arguments: [false, true]) func `another range or page has a deadline of its own`(isPage: Bool) async {
