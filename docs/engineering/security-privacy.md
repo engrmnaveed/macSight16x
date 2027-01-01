@@ -117,7 +117,7 @@ Product code logs only through `SightLog` in `SightCore`, a thin wrapper over th
 
 ### Requests over the network
 
-Sight asks the network for two things: which version is the newest, and a new version when the person asks for it. The code for both is in the update package. No build has an address to ask yet, so none asks ([updates.md](updates.md) §1). The registry checks and the lookup of the public address, which the rules allow too, are not built.
+Sight asks the network for two things: which version is the newest, and a new version when the person asks for it. The code for both is in the update package. Only a release has an address to ask, and none has been made, so no copy asks yet ([updates.md](updates.md) §1). The registry checks and the lookup of the public address, which the rules allow too, are not built.
 
 `Scripts/check-imports.swift`, a step of `Scripts/check`, refuses the ways we know for Sight's own code to ask for anything else (`NetworkRequestCheck`). It is a list of ways, not a proof. It reads the app, the filter, the helper and the packages, but not a package's tests, with comments and the text of strings taken out. It refuses:
 
