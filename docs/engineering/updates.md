@@ -64,7 +64,7 @@ The other three are mended only in newer releases, 2.11.0 (December 13) and 2.11
 2. Compute the SHA-256 of the new archive from the file, and compare it with the one in Sparkle's `Package.swift` at the tag.
 3. Change the address and the digest in `Packages/SightUpdates/Package.swift` and in `Scripts/check-imports.swift`, the version in `UpdateLibraryTests`, the version and any changed license text in `NOTICE`, and the tables of §2 and §2.2.
 4. `UpdateLibraryTests` fails if the archive holds another release than the one named, or a program that is not in the table below. Look at what is new before you add it there.
-5. Repeat the cancellation trial in §4.4 with the new release. Check that cancelling a large download of the list still stops the transfer and frees its memory, several times in a row. Record the connection order separately. Check too that Sparkle still says what it found in the same call that hands over the list (§4.5). If it doesn't, a list that isn't signed and arrives while an uninstall is open must be remembered as refused until the check is rejoined.
+5. Repeat the cancellation trial in §4.4 with the new release. Check that cancelling a large download of the list still stops the transfer and frees its memory, several times in a row. Record the connection order separately.
 
 With each new Xcode, repeat the trial of §2.1 with one character of the digest changed. Only that trial shows that SwiftPM and Xcode still refuse another archive; no check does.
 
@@ -322,7 +322,7 @@ Nothing of it is saved. The library writes down a version to skip when a release
 
 **If the uninstall is called off** while a daily check is still running, Settings shows “Checking…” again and “Check now” waits for that same answer. If the check ended meanwhile, Sight starts a fresh updater.
 
-**A list that arrives while an uninstall is open is ignored,** and nothing of it is shown later. Sparkle 2.10.1 says what it found in the same call that hands over the list, so an uninstall can't be called off in between. That was measured on 1 January 2027 with lists that weren't signed and is no promise of Sparkle's.
+**If a list arrives while an uninstall is open,** Sight itself keeps its refusal or what it read for that check. It shows nothing, writes no settings and leaves both the count of days without a signed list and the newest known version alone. If the uninstall is called off before the answer comes, Sight applies the same checks to that answer as if there had been no pause. If the check ends during the pause or the uninstall goes through, Sight keeps nothing from the list.
 
 **Two rare limits.**
 

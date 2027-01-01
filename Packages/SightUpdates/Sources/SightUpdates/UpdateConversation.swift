@@ -39,8 +39,8 @@ final class UpdateConversation: NSObject {
     var limit: CheckLimit?
     /// For how long no list has been signed.
     private(set) var unsigned: UnsignedLists
-    /// Keep what the list would change until the answer itself is in time.
-    private var pending: (read: UpdateModel.Report, unsigned: UnsignedLists)?
+    /// Keep the reading or refusal for this check until its answer is in time and the check is no longer paused.
+    private var pending: (word: UpdateModel.Report, unsigned: UnsignedLists)?
     /// Whether the list that this check read is not signed and may not be read yet. The library goes on with it, and
     /// nothing of that is handed on.
     private var isListRefused = false
@@ -117,13 +117,13 @@ final class UpdateConversation: NSObject {
     }
 
     private func acceptAnswer() -> Bool {
-        guard !isListRefused, isInTime() else { return false }
+        guard isInTime() else { return false }
         limit = nil
         if let list = take(&pending) {
             unsigned = list.unsigned
-            report(list.read)
+            report(list.word)
         }
-        return !isClosed
+        return !isListRefused && !isClosed
     }
 
     // MARK: - What Sight answers
@@ -208,12 +208,12 @@ final class UpdateConversation: NSObject {
         guard !isRefused, !expired || check != nil else { return }
         check = nil
         take(&afterCancellation)?()
-        guard !isClosed else { return }
-        limit = nil
         pending = nil
-        UpdatePreferences.clean(storage)
         isListRefused = false
         listed = nil
+        guard !isClosed else { return }
+        limit = nil
+        UpdatePreferences.clean(storage)
         found = nil
         readyReply = nil
         cancellation = nil
@@ -281,19 +281,18 @@ extension UpdateConversation: SPUUpdaterDelegate {
     }
 
     func loaded(isSigned: Bool, newest: () -> UpdateRelease?) {
-        guard isInTime() else { return }
+        guard !isListRefused, isPaused || isInTime() else { return }
         var history = unsigned
         if isSigned {
             history.sawSigned()
         } else if !history.sawUnsigned(at: now()) {
-            guard acceptAnswer() else { return }
-            unsigned = history
             isListRefused = true
-            report(.failed(.listNotSigned))
+            pending = (.failed(.listNotSigned), history)
+            _ = acceptAnswer() // A refusal answers at once unless the check is paused.
             return
         }
         let read = UpdateModel.Report.read(newest: newest(), isSigned: isSigned)
-        if limit != nil {
+        if isPaused || limit != nil {
             pending = (read, history)
         } else {
             unsigned = history
