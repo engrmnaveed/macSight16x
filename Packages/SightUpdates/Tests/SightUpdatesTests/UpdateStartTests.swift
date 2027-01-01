@@ -82,6 +82,10 @@ struct UpdateStartTests {
         "RecordingPages.swift: _ = await owner.stop(.quit)",
         "RealParts.swift: switch await pipeline.stop(rebuilding: rebuilding) {",
         "RealParts.swift: await sessions.service.stop()",
+        "UninstallRun.swift: && store.state.withLock { $0.pending == nil && !$0.stopped }",
+        "UninstallRun.swift: guard case .ended = await live.stop(why, by: end) else { return .notStopped }",
+        "UninstallRun.swift: return keeping && store?.state.withLock(\\.keptClear) != true "
+            + "? .stoppedStillOwing : .stopped",
         "HoldNotice+Late.swift: case .timedOut(.stop), .noApp(.stop), .noRoom(.stop): stopped(answered)",
         "ActivityLine+Sentence.swift: case .stopped: self = .stopped",
         "ActivityTableRow+Burst.swift: case .stopped: .stopped",
@@ -108,6 +112,9 @@ struct UpdateStartTests {
         "AppDelegate.swift: async let updatesEnd = updatesHandle.updates?.stopUpdates(within: Self.stopLimit)",
         "Uninstaller.swift: let updateHasStopped = await parts.stopUpdates(within: Self.updateLimit)",
         "UninstallParts.swift: func stopUpdates(within limit: Duration) async -> Bool",
+        "UninstallRun.swift: func stopUpdates(within limit: Duration) async -> Bool {",
+        "UninstallRun.swift: guard await actions.updates.stopUpdates(within: limit), "
+            + "!Task.isCancelled else { return false }",
         "UninstallServices.swift: func stopUpdates(within limit: Duration) async -> Bool {",
         "UninstallServices.swift: await updates?.stopUpdates(within: limit) ?? true",
         "AppUpdates.swift: public func stopUpdates(within limit: Duration) async -> Bool {",
