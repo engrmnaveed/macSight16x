@@ -37,7 +37,7 @@ extension SystemReadings {
             }
             loads = read
             cores = await coreMetrics(cpu, gaps: cpuGaps)
-            facts = await provider.facts(CPUFacts.self)
+            facts = Task.isCancelled ? .unknown(.notReported) : await provider.facts(CPUFacts.self)
         } else {
             let unavailable = VitalMetric(unit: .load, availability: .unavailable(nil), series: .empty)
             loads = Array(repeating: unavailable, count: Self.loadAverages.count)
@@ -63,6 +63,7 @@ extension SystemReadings {
     /// detail draws: only those are read. A core whose only readings are dated after now is not one yet, as when the
     /// next wakeup's first read is recorded while this detail is built.
     private func coreMetrics(_ cpu: SourceReader, gaps: [ObservationGap]) async -> [VitalMetric] {
+        guard !Task.isCancelled else { return [] }
         let read = await provider.metrics(of: CPUFacts.source)
         let indices = read.compactMap { metric -> Int? in
             guard metric.name == CPUMetric.coreUsage, case let .index(index)? = metric.instance, index >= 0 else {
@@ -72,10 +73,11 @@ extension SystemReadings {
         }
         var cores: [VitalMetric] = []
         for index in indices.sorted() {
-            guard cores.count < CPUDetail.maximumCores else { break }
+            guard !Task.isCancelled, cores.count < CPUDetail.maximumCores else { break }
             let core = MetricID(CPUMetric.coreUsage, instance: .index(index))
             let recent = await cpu.points(core).prefix { $0.time <= now }
             if recent.isEmpty {
+                guard !Task.isCancelled else { break }
                 // Not read lately: a core only if it was read in the hour by now, so it keeps its place.
                 let hour = await provider.points(of: core, since: now.addingTimeInterval(-SystemTails.hour))
                 guard let first = hour.first, first.time <= now else { continue }

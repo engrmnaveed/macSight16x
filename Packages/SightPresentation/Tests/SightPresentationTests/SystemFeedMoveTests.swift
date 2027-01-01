@@ -108,6 +108,50 @@ struct SystemFeedMoveTests {
 
     // MARK: - Nothing begun for the page left is shown
 
+    @Test func `a stuck core list releases the feed and makes no lookups after close`() async throws {
+        let held: SystemFeedDeadlineTests.Held
+        let provider: ScriptedProvider
+        let read: Task<Void, Never>
+        do {
+            let world = await World.make()
+            provider = world.provider
+            await world.record(from: -60)
+            await provider.hold(.metrics)
+            world.feed.setPage(.cpu)
+            await provider.waitUntilHeld()
+            read = try #require(world.feed.worker)
+            for _ in 1 ... 12 {
+                world.feed.setPage(.cpu)
+                #expect(world.feed.worker == read)
+                await world.show(.overview)
+                #expect(world.overview != nil)
+            }
+            held = SystemFeedDeadlineTests.Held(world.feed)
+            world.feed.close()
+            await world.board.settle()
+        }
+        #expect(held.feed == nil)
+        await provider.forgetPointReads()
+        await provider.release()
+        await read.value
+        #expect(await provider.pointReads.isEmpty)
+    }
+
+    @Test func `a return visit starts once the cancelled lookup returns`() async throws {
+        let world = await World.make()
+        await world.provider.hold(.points)
+        world.feed.setPage(.cpu)
+        await world.provider.waitUntilHeld()
+        let old = try #require(world.feed.worker)
+        world.feed.setPage(nil)
+        world.feed.setPage(.cpu)
+        #expect(world.feed.worker == old)
+        await world.provider.release()
+        await world.feed.settle()
+        #expect(world.feed.detailsBuilt == 1)
+        #expect(await world.provider.pointReads.filter { $0.metric == SystemLine.cpuUsage.metric }.count == 2)
+    }
+
     /// Only the CPU detail reads the list of cores. Its read ignores cancellation, so the overview must be
     /// able to start and finish rounds while the old one is still held.
     @Test func `a hung core read leaves the overview free to work`() async throws {
@@ -179,16 +223,12 @@ struct SystemFeedMoveTests {
         await world.record(from: -3599)
         world.feed.setPage(.overview)
         await entered.wait()
+        let old = world.feed.worker
         await world.show(.cpu)
         #expect(world.feed.detailsBuilt == 1)
         gate.fire()
-        // The overview's begin subscribes to the passes last of all, and lets go of that subscription as it ends,
-        // having changed nothing: only the CPU detail listens then. One that took effect keeps it, and has a detail
-        // built.
-        await world.processes?.waitForSubscriptions(2)
-        while !Task.isCancelled, await world.processes?.subscribers != 1, world.feed.detailsBuilt == 1 {
-            await Task.yield()
-        }
+        await old?.value
+        #expect(await world.provider.pointReadsBeforeUpdates.count == 1)
         await world.feed.settle()
         #expect(await world.processes?.subscribers == 1)
         #expect(world.feed.detailsBuilt == 1)
