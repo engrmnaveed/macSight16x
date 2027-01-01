@@ -15,20 +15,6 @@ import Sparkle
 /// driver's hears of it only when a person asked.
 @MainActor
 final class UpdateConversation: NSObject {
-    /// A release that the library found, with what it waits to hear.
-    struct Found {
-        /// The version and the build number, as the list has them.
-        let version: String
-        let build: String
-        /// What changed, where the list has it as plain text.
-        let notes: String?
-        /// Whether it can only be read about, and not fetched.
-        let isOnlyNews: Bool
-        /// Whether its installation has begun already, in an earlier run.
-        let isReady: Bool
-        let reply: (SPUUserUpdateChoice) -> Void
-    }
-
     private let address: URL
     /// The preferences of the app that is updated.
     private let storage: any SettingsStorage
@@ -42,7 +28,11 @@ final class UpdateConversation: NSObject {
 
     private(set) var phase = UpdatePhase.checking
     private var isClosed = false
-    private(set) var isInCheck = false
+    private var check: SPUUpdateCheck?
+    var isInCheck: Bool {
+        check != nil
+    }
+
     private(set) var expired = false
     var limit: CheckLimit?
     /// For how long no list has been signed.
@@ -96,6 +86,11 @@ final class UpdateConversation: NSObject {
     }
 
     // MARK: - A check the person asked for
+
+    /// Sparkle can ask permission several turns after the call. From the call on, only Sparkle can end the check.
+    func asked() {
+        check = .updates
+    }
 
     /// An answer can be first on the main actor after a wake. Check the clock there too. At the limit the wait
     /// wins, even if its task hasn't run. Take the cancellation away before calling back into the library.
@@ -207,7 +202,7 @@ final class UpdateConversation: NSObject {
         guard !isRefused, !(isClosed && expired) else { return }
         limit = nil
         pending = nil
-        isInCheck = false
+        check = nil
         UpdatePreferences.clean(storage)
         isListRefused = false
         listed = nil
@@ -251,9 +246,10 @@ extension UpdateConversation: SPUUpdaterDelegate {
     func updater(_: SPUUpdater, mayPerform check: SPUUpdateCheck) throws {
         phase = .checking
         let isThePersons = check == .updates
-        isRefused = isClosed || expired || !(isThePersons || (check == .updatesInBackground && isAutomatic()))
+        // Even if the limit fell after we asked, let Sparkle hand over the cancellation and report the end.
+        isRefused = isClosed || !(isThePersons || (!expired && check == .updatesInBackground && isAutomatic()))
         guard !isRefused else { throw Refusal() }
-        isInCheck = true
+        self.check = check
         guard !isThePersons else { return }
         limit = nil
         report(.began)

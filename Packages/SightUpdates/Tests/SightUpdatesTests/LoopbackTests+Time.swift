@@ -67,6 +67,51 @@ extension LoopbackTests {
             }
         }
 
+        @Test func `the limit in the turn of the question still ends the check`() async throws {
+            try await withMadeUpApp(.same) { app, _ in
+                app.updater.start()
+                try await Self.wait { app.updater.canAsk }
+                let first = try #require(app.updater.conversation)
+                app.updater.check()
+                app.advance(by: .seconds(120))
+                #expect(!first.isInTime())
+                #expect(app.reports == [.failed(.noAnswer)])
+                try await Self.wait { app.reports.contains(.ended) }
+                #expect(app.takeReports() == [.failed(.noAnswer), .ended])
+                try #require(app.updater.conversation !== first)
+                app.updater.check()
+                try await Self.wait { app.reports.contains(.ended) }
+                let answered = app.reports.contains(where: \.isNothingNewer)
+                #expect(answered)
+            }
+        }
+
+        @Test func `the next updater inherits the days without a signed list`() async throws {
+            let stalls = Mutex(false)
+            let answers = MadeUpAnswers { lists in
+                stalls.withLock { $0 } ? .never : WrongAnswer.unsigned.answers.list(lists)
+            }
+            try await withMadeUpApp(answers) { app, server in
+                app.updater.start()
+                let first = try #require(app.updater.conversation)
+                let start = app.updater.checkTime
+                let refused = try await app.check()
+                try #require(refused == [.failed(.listNotSigned), .ended])
+                stalls.withLock { $0 = true }
+                app.run(forDays: 10)
+                app.updater.check()
+                try await Self.wait { server.requests.count == 2 }
+                app.advance(by: .seconds(120))
+                try await Self.wait { app.reports.contains(.ended) }
+                try #require(app.updater.conversation !== first)
+                var days = try #require(app.updater.conversation?.unsigned)
+                let last = start + UnsignedLists.wait
+                let early = days.sawUnsigned(at: last - .seconds(1))
+                let ready = days.sawUnsigned(at: last)
+                #expect(!early && ready)
+            }
+        }
+
         /// The first connection has to close at the client's end. The very next press gets a signed answer, even
         /// when it comes before the server has noticed the hangup. One large answer at a time.
         @Test(arguments: StalledReply.allCases)
@@ -97,11 +142,15 @@ extension LoopbackTests {
                 case .large: 1
                 }
                 try await Self.wait { !server.requests.isEmpty && server.pieces >= pieces }
+                let first = try #require(app.updater.conversation)
                 app.advance(by: .seconds(119))
                 updates.pressSettingsRow()
                 #expect(updates.model.session == .checking && server.hangups == 0)
                 app.advance(by: .seconds(1))
+                try await Self.wait { failed != nil }
+                #expect(first.expired)
                 try await Self.wait { updates.model.session == .none && server.hangups > 0 }
+                #expect(app.updater.conversation !== first)
                 let fault = try #require(failed)
                 #expect(fault.settingsRow(now: .now, formatter: Self.formatter).text == "Couldn't check.")
                 if reply == .trickle {
@@ -170,8 +219,11 @@ extension LoopbackTests {
             }
         }
 
-        private static func wait(until done: () -> Bool) async throws {
+        /// Fail a missing cancellation or retry before the system's own minute of silence could end the check.
+        static func wait(until done: () -> Bool) async throws {
+            let limit = ContinuousClock.now + .seconds(30)
             while !done() {
+                try #require(ContinuousClock.now < limit, "No progress in 30 seconds")
                 try await Task.sleep(for: .milliseconds(10))
             }
         }

@@ -49,8 +49,34 @@ struct UpdateConversationTests {
             delegate: talk.conversation
         )
     }
+}
 
-    // MARK: - The time for a check
+// MARK: - The time for a check
+
+extension UpdateConversationTests {
+    @Test func `a cancellation handed over after the limit is used at once`() throws {
+        let talk = Talk()
+        let updater = Self.updater(for: talk)
+        talk.conversation.limit = CheckLimit(since: talk.time, sleep: { _ in }, wake: {})
+        talk.conversation.asked()
+        talk.time += .seconds(120)
+        #expect(!talk.conversation.isInTime())
+        #expect(talk.reports == [.failed(.noAnswer)])
+        try talk.conversation.updater(updater, mayPerform: .updates)
+        talk.conversation.showUserInitiatedUpdateCheck { talk.cancellations += 1 }
+        #expect(talk.cancellations == 1)
+        talk.conversation.updater(updater, didFinishUpdateCycleFor: .updates, error: nil)
+        #expect(talk.reports == [.failed(.noAnswer), .ended])
+    }
+
+    @Test func `a daily check that answers a waiting press takes away its limit`() throws {
+        let talk = Talk()
+        talk.conversation.limit = CheckLimit(since: talk.time, sleep: { _ in }, wake: {})
+        try talk.conversation.updater(Self.updater(for: talk), mayPerform: .updatesInBackground)
+        talk.time += .seconds(3600)
+        #expect(talk.conversation.isInTime())
+        #expect(talk.reports == [.began])
+    }
 
     /// A reply at the limit can run before the alarm, especially after sleep. Even a signed list that the
     /// library mentioned before that reply must not reset the count of days or change the newest known version.
@@ -96,9 +122,11 @@ struct UpdateConversationTests {
         talk.conversation.close()
         #expect(talk.cancellations == 10)
     }
+}
 
-    // MARK: - A release that was found
+// MARK: - A release that was found
 
+extension UpdateConversationTests {
     @Test func `putting off leaves the version to be found again`() {
         let talk = Talk()
         talk.find()
