@@ -50,7 +50,7 @@ struct SettingsQuestionView: View {
             }
             .buttonStyle(.sightPlain)
             .frameProbe("question.confirm")
-            SettingsCancelAnswer(label: question.cancel, cancel: cancel)
+            SettingsCancelAnswer(label: question.cancel, cancel: cancel, startsFocused: true)
                 .frameProbe("question.cancel")
         }
         .padding(SettingsLayout.sheetInset)
@@ -61,12 +61,23 @@ struct SettingsQuestionView: View {
 struct SettingsCancelAnswer: View {
     let label: String
     let cancel: @MainActor () -> Void
+    /// Whether the keyboard focus starts here. With Keyboard navigation on, the first button would take it, and Space
+    /// would say yes.
+    var startsFocused = false
+
+    @FocusState private var isFocused: Bool
 
     var body: some View {
         Button(label, action: cancel)
             .buttonStyle(.sightProminent)
             .keyboardShortcut(.cancelAction)
+            .focused($isFocused)
             .background { returnKey }
+            .task {
+                guard startsFocused else { return }
+                try? await Task.sleep(for: .milliseconds(100))
+                isFocused = true
+            }
     }
 
     /// A button has one key, so Return has a button of its own, which nobody sees, hears of or can reach otherwise.
