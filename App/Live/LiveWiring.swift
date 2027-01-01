@@ -17,6 +17,7 @@ actor LiveWiring<Parts: LiveParts> {
     nonisolated let browserSessions = BrowserSessions()
     var deletion: Task<EraseFailure?, Never>?
     private var deletions = 0
+    private var deletionsAtStart = 0
     var assembling = false
     var applying = false
     var recordChanged: (@Sendable () -> Void)?
@@ -129,6 +130,7 @@ actor LiveWiring<Parts: LiveParts> {
 
     /// No sampler starts until the list identifies the browsers whose destinations must stay out of the record.
     private func look(in store: Parts.Store, listsWithin limit: Duration?) async -> LiveStanding {
+        deletionsAtStart = deletions
         defer { assembling = false }
         guard let newest = await lists(in: store, within: limit) else { return .noLists }
         let lists = newest.lists
@@ -383,7 +385,7 @@ extension LiveWiring {
                     report.days = nil
                 }
                 report.standing = standing
-                report.deleting = deletions > 0 && (standing == .starting || standing == .opening)
+                report.deleting = deletions > deletionsAtStart && (standing == .starting || standing == .opening)
                 report.failure = failure
                 report.hasStore = started.store != nil
                 report.hasPlace = started.place != nil

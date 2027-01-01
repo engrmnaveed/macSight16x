@@ -5,9 +5,44 @@ import SightActorsSessions
 import SightExplain
 @testable import SightPresentation
 @testable import SightUI
+import Synchronization
 import Testing
 
 extension RecordingPagesTests {
+    @Test func `the first runs after the lists return do not inherit a past deletion`() async throws {
+        let rig = try RecordingRig()
+        rig.apps.answers.withLock { $0.registry = false }
+        let run = Run(rig)
+        await run.owner.start()
+        try await rig.wait { await run.owner.firstMinuteEnded }
+        try #require(await run.owner.standing == .noLists)
+        let deleting = run.pages.privacy.deleting
+        await deleting.refresh()
+        try #require(deleting.canAsk)
+        deleting.ask()
+        deleting.confirm()
+        await deleting.task?.value
+        try #require(deleting.failure == nil)
+        try await rig.wait { run.pages.report.standing == .noLists }
+
+        rig.apps.answers.withLock { $0.registry = true }
+        await run.owner.lookAgain()
+        let standing = await run.owner.standing
+        guard standing == .opening else {
+            await run.stop()
+            Issue.record("Expected the first opening, got \(standing)")
+            return
+        }
+        await run.owner.tellPages()
+        try await rig.wait { run.pages.report.standing == .opening }
+        #expect(!run.pages.report.deleting)
+        #expect(run.pages.report.notice == .opening)
+        let opening = Task { await run.owner.openRuns() }
+        try await rig.advance { run.pages.report.standing == .recording }
+        await opening.value
+        await run.stop()
+    }
+
     @Test(arguments: [0, 30])
     func `the deletion notice lasts until the replacement runs open`(seconds: Int) async throws {
         let rig = try RecordingRig()
