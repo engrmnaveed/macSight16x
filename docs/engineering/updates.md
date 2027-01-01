@@ -64,7 +64,7 @@ The other three are mended only in newer releases, 2.11.0 (December 13) and 2.11
 2. Compute the SHA-256 of the new archive from the file, and compare it with the one in Sparkle's `Package.swift` at the tag.
 3. Change the address and the digest in `Packages/SightUpdates/Package.swift` and in `Scripts/check-imports.swift`, the version in `UpdateLibraryTests`, the version and any changed license text in `NOTICE`, and the tables of §2 and §2.2.
 4. `UpdateLibraryTests` fails if the archive holds another release than the one named, or a program that is not in the table below. Look at what is new before you add it there.
-5. Repeat the cancellation trial in §4.4 with the new release. Check that cancelling a large download of the list still stops the transfer and frees its memory, several times in a row. Record the connection order separately.
+5. Repeat the cancellation trial in §4.4 with the new release. Check that cancelling a large download of the list still stops the transfer and frees its memory, several times in a row. Record the connection order separately. Check too that Sparkle still says what it found in the same call that hands over the list (§4.5). If it doesn't, a list that isn't signed and arrives while an uninstall is open must be remembered as refused until the check is rejoined.
 
 With each new Xcode, repeat the trial of §2.1 with one character of the digest changed. Only that trial shows that SwiftPM and Xcode still refuse another archive; no check does.
 
@@ -321,6 +321,13 @@ An error of the library's is a fault by where the check or the update was when i
 Nothing of it is saved. The library writes down a version to skip when a release that was found ready is given up, and that is removed again before the end is told. The person's setting stays as it was.
 
 **If the uninstall is called off** while a daily check is still running, Settings shows “Checking…” again and “Check now” waits for that same answer. If the check ended meanwhile, Sight starts a fresh updater.
+
+**A list that arrives while an uninstall is open is ignored,** and nothing of it is shown later. Sparkle 2.10.1 says what it found in the same call that hands over the list, so an uninstall can't be called off in between. That was measured on 1 January 2027 with lists that weren't signed and is no promise of Sparkle's.
+
+**Two rare limits.**
+
+- If Sparkle never reports the end of a cancelled check and the Mac then sleeps for more than two minutes, a second press counts from the first. The person reads “Couldn't check.” without a new request, and the next press works.
+- If an uninstall is called off within a few milliseconds of the daily answer, that answer is lost. The page says “Couldn't check.”, and “Check now” works.
 
 ### 4.6 What is tried, and what is not
 
