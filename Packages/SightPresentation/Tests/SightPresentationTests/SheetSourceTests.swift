@@ -48,12 +48,26 @@ struct SheetSourceTests {
         "SettingsQuestionView.swift", "PrivacyAndDataView.swift", "BrowserListView.swift", "AdvancedSettingsView.swift",
     ]
 
+    /// SettingsCancelAnswer moves keyboard focus to Cancel a tenth of a second after the button appears.
+    /// This task ends with the sheet. It does none of the work an answer begins.
+    private static let cancelFocus = [
+        "            .task {",
+        "                guard startsFocused else { return }",
+        "                try? await Task.sleep(for: .milliseconds(100))",
+        "                isFocused = true",
+        "            }",
+    ].joined(separator: "\n")
+
     /// Its view only tells the app which answer was given. So a quit while it stands leaves nothing begun, and what an
     /// answer begins is never the sheet's own, to end with it: `DeleteEverythingModelTests` and `BrowserListModelTests`
     /// hold both of the models.
     @Test(arguments: asking)
     func `a sheet that asks begins nothing itself`(name: String) throws {
-        let code = try ProductSources.file("Packages/SightUI/Sources/SightUI/Settings/\(name)").text
+        let source = try ProductSources.file("Packages/SightUI/Sources/SightUI/Settings/\(name)").text
+        let parts = source.components(separatedBy: "\n\(Self.cancelFocus)\n")
+        let expected = name == "SettingsQuestionView.swift" ? 1 : 0
+        try #require(parts.count - 1 == expected, "\(name) must have \(expected) Cancel focus tasks")
+        let code = parts.joined(separator: "\n")
             .split(separator: "\n").filter { !$0.trimmingCharacters(in: .whitespaces).hasPrefix("//") }
             .joined(separator: "\n")
         #expect(code.contains("cancel"), "the file asks nothing")
