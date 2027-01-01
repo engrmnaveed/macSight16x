@@ -1071,6 +1071,8 @@ Each connection follows the list by its own program, and one of a session by the
 
 On a busy Mac (load 18, store at `877b55fa8`, tests at `aa4ddc5cf` before the extra checks during replay), the 10,000 took 1.789 seconds, 1.474 of CPU, from opening the store to stopping the pipeline, including the jobs. The process wrote 94,380,032 bytes. The log held 4,449,632 bytes before the final checkpoint and the database 2,621,440 bytes after it (262 bytes per connection including the schema). Allocated memory rose from 21,981,328 bytes at minute 10 to 23,245,056 at minute 60, a gain of 1,263,728 bytes. Making the hour, checking the result and the final checkpoint fell outside that timing.
 
+On 1 January 2027 on the development Mac at load 2, the same made-up hour of **10,000 connections** took **1.486 seconds**, including **1.414 seconds of CPU** (SightStore at `4e6be5cf8`, Release with testing enabled). Spread over the simulated hour that is **0.039% of one core**, within M2-07's limit of 0.05% for this work. The process wrote 94,355,456 bytes. After the checkpoint the database held 2,613,248 bytes, or 261.3 bytes per connection. [Architecture §17.7](architecture.md#177-the-cost-of-recording) gives the cost of the whole app recording on the same Mac.
+
 ### 15.10 The jobs: the roll-ups
 
 `FlowStore.runJobs(at:)` does the work that keeps the flow tables: it makes the roll-ups, and once a day it deletes what is past its time (§15.11). The live owner calls it once a minute with store time (`SightDatabase.storeTime`), whether or not anything is watched. It waits for settled store time (§7) and this start's first successful clearing by list. During a later hold the sums and deletions go on, and the daily search waits.

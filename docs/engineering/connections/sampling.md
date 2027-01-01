@@ -49,7 +49,7 @@ The process stream is sampled the same way: a process that starts and exits betw
 
 ## 3. What it costs, as measured
 
-On the development Mac, release builds, counts and times only (architecture §16.9 has every run):
+These earlier measurements on the development Mac predate the reads of the program's identifier and the larger first pass over signatures (Release builds, architecture §16.9). See §8 for the runs with both changes.
 
 | What | Figure |
 |---|---|
@@ -59,9 +59,9 @@ On the development Mac, release builds, counts and times only (architecture §16
 | The fork watch, with nothing forking | The same as without it, within noise |
 | The fork watch, a focus process forking without end | Bounded by its budget: at most 9,000 reads in any one second and 800 a second after; measured, at most 9.5% of a core in the worst second, and 0.8 to 1.6% added over the worst ten seconds (a review on a busier Mac measured up to about 2.3% added, against a high baseline); in S7's load, 0.9 to 6.4 ms of CPU a fork. All of it with the polls of before M2-42, every 2 ms and then every 10. It polls less now (§4): in one run of S7's load since, 1.0 to 3.4 ms of CPU a fork; the rest is still to be measured |
 
-**Against NFR-1** ([`../../product/PRD.md`](../../product/PRD.md): under 1% of a core idle with the menu bar updating every second, under 0.5% at five seconds): the menu bar meter at one second and this provider at five come to about 0.49 to 0.81%, inside the 1%. The five-second clause is tight: the meter and the provider at five seconds come to about 0.36 to 0.53% against 0.5%. The one-second rate runs only while a connections view is open, which is not NFR-1's idle case, and the PRD has no figure for it. All of these are for the test Mac (M1-17).
+**Against [NFR-1](../../product/PRD.md).** With recording on and the window closed, the live app exceeded both CPU limits on this Mac (§8). The meter can update every second while the provider still looks every five seconds. Only a visible page that needs it brings the provider to one second.
 
-**Not yet in these figures: the program's identifier** (M6-13), read for each of the person's processes at every whole scan, so every five seconds at both rates. Worked out from the vitals' own measurement of the same call and not measured over a look, it adds about 1 to 3 ms of CPU a whole scan, 0.02 to 0.06% of a core (architecture §16.9). That makes the five-second clause tighter: the meter and the provider would come to about 0.38 to 0.59% against 0.5%.
+A whole scan now reads the program's identifier for each of the person's processes (M6-13). The measurement in §8 includes that work. How much the identifier alone adds has yet to be measured.
 
 ## 4. What it cannot see
 
@@ -177,7 +177,7 @@ The first ticket that shows connections starts the sampler, in a service of the 
 - **Status.** Ask for `status` whenever the screen needs it, as often as once a second: it reads what the provider holds and the clock, nothing else, and never waits on a look. Show off, stuck, behind, not observing, behind a cap, starting and quiet as §5's table says, the first that holds: `status.reading` computes it, and reads a late look under way as behind, though that look is not overdue by its own time. The words are in `SightExplain`, as proposals ([`../views.md`](../views.md) §13.15). The activity timeline must say that a gap which has started is still open before a live source can send one ([`../views.md`](../views.md) §13, the gap line): for the sampler, such a gap is under way in every state of §5's table but quiet, and behind a cap where no list of processes was cut, once a look has completed (before the first, none comes), and starts no earlier than the latest moment the stream reported (at the begin of a stuck look, if that look completes). The late look that owes a gap for lateness reads behind while it is itself under way (`lookUnderWayIsLate`), until it completes and sends that gap.
 - **What to store of the status.** Give the flow pipeline `watchLimited` and `lookLimited` as they are (`FlowSourceStatus`), each time it asks. Nothing else tells it, so neither has a default: a service that gave `nil` would store days that say nothing of what was missed then. **"Behind a cap" is not stored as a look overdue** (`CoverageState.overdue`): no look was late, and the minute was looked at. What was not read in it is what the two spans say.
 - **Counts.** "Could not be read" is to use `unreadableProcesses` (decision #33's pattern), on a page that does not have the row yet; sockets passed over and exits dropped sit beside it for those who look closer. `unreadableProcesses`, `unidentifiedProcesses` and `socketsPassedOver` are present figures of the latest completed look, and they stand while the provider is off. `exitsDropped` and the fork watch's counts are totals since the provider started, except the fork watch's `overWatchLimit`, a present figure of the latest look that a switch-off sets back to zero; the time notices were held back counts up to the switch-off when the provider is turned off while they wait.
-- **Cost.** At five seconds it fits NFR-1 with the meter; at one second, only while a view is open (§3). Signature checks queue after launch and clear at about one process a second, the focus processes and the holders of sockets first.
+- **Cost.** The live app used 1.24% of a core with the meter updating every second and 0.96% every five seconds (§8). The first pass allows 30 signature checks per second of the interval between looks.
 - **Not yet in the copy guide.** The coverage lines for this tier, the word for a subscriber that fell behind, and the sentences for each state of §5's table but quiet. The sentences for the states are written, as proposals for the owner ([`../views.md`](../views.md) §13.15), and no page shows them yet.
 
 ## 7. Measurements
@@ -208,10 +208,17 @@ SIGHT_MEASURE=<name> swift test -c release -Xswiftc -enable-testing \
 
 Seen on the development Mac (architecture §16.9 says how): both start-time calls give the same microseconds; a parent's start time is earlier than its child's; `exec` keeps the start time; an orphan has pid 1 as its parent by the time its parent is a zombie; Apple's own programs pass `anchor apple generic`; one validity call tells "valid, not Apple's" from "Apple's"; a program whose file was removed has no path but still has its identifier, and one run in its place under the same short name has another; an IPv6 socket to an IPv4-mapped address says IPv4; one socket held by two processes has the same handle in both; a closed TCP socket says no address version; Dispatch merges a process source's events while its handler is busy, and a suspended source gives one event once resumed.
 
+**Measured on 1 January 2027 on the quiet development Mac.** With 982 to 983 processes, no window open and recording on, the live app used **1.24% of one core** with the meter updating every second (NFR-1 asks for under 1%) and **0.96%** every five seconds (under 0.5%). Peak footprint was **38.7 MB** against NFR-2's 150 MB. This was an unsigned Release build of `ec7f34ec2` with `ENABLE_HARDENED_RUNTIME=NO`. [Views §6.3](../views.md#63-menu-bar-meter-m1-10) shows how the timings account for startup.
+
+Two separate measurements used SightSampling at `4e6be5cf8`, built for Release with testing enabled.
+
+- **Whole process scans** (`SIGHT_MEASURE=scan-cost`). Of 983 processes listed, 975 were identified and 694 belonged to the person. Sight read all 694 working folders. Back to back, a scan took 8.16 ms of CPU with the folders and 5.44 ms without. At real intervals it took 19.7 ms. A whole scan every five seconds used **0.426% of a core** and one every second **2.016%**. The latter test ran a whole scan each time. In the app the looks between whole scans use the cheaper comparison.
+- **Signatures.** Of 982 processes listed, 971 had a path. All 971 were signed and all their signatures were read. The launch queue used 0.53 ms of CPU per check. At 30 checks a second that works out to about **1.6% of one core for 32 seconds**. A warm check used 0.47 ms of CPU. Elapsed time was 0.58 ms at the median and 1.69 ms at the 95th percentile.
+
 Still to verify, on the test Mac unless said otherwise:
 
 - macOS 26, and a second logged-in user.
-- The cost inside the built app, against NFR-1's five-second clause (M1-17), and the one-second figure for the owner.
+- Both meter intervals in the built app on the test Mac (M1-17). The figures above are for the development Mac.
 - What reading the program's identifier adds to a whole scan (§3): `scan-cost` with it and on the commit before it, the runs at five seconds and at one compared, not the back-to-back run.
 - Gaps from sleep and App Nap, and what the status says in the moments after a wake, before the late look begins.
 - The fork watch's budget (800 reads a second, a burst of 9,000, a reserve of 250, 13 a round) and S7's load at the default priority, quiet and busy, with a poll every 10 ms and then every 20 (M2-42): 40 of 40 at 20, 100 and 300 ms holds is what a quiet Mac must give, and what the development Mac gave in the one run made since. With a poll every 2 ms and then every 10, it was 40 of 40 there at all three when quiet; 37 to 40 at 20 ms and 39 to 40 at 300 ms when busy.
