@@ -467,7 +467,7 @@ After the four steps, on the very app that they looked at:
 
 **If you lose your copy**, download the last published list yourself and pass the file unchanged with `--previous`. The command takes no list address, never looks one up and checks the file’s signature and release history before trusting it.
 
-**If the command stops**, close any image still mounted and make sure the signing tool has stopped. A hard stop can leave a child and a private `work-list-*` folder under `.build/releases`, including signed files. Discard that run’s unfinished work. Only the final rename makes a complete folder. Check for it before retrying. An existing finished list stays intact.
+**If the command stops**, make sure the signing tool has stopped. A hard stop can leave the disk image mounted but hidden in Finder. Restarting the Mac closes it. A private `work-list-*` folder under `.build/releases` can hold signed files. Discard that run’s unfinished work after the image is closed. Only the final rename makes a complete folder. Check for it before retrying. An existing finished list stays intact.
 
 **A listed release stays on the list.** An app that has seen a signed list refuses a later one whose newest release is older ([updates.md](updates.md) §4.4). Taking the newest release off would block checks until a newer one appeared. The command authenticates your previous list, preserves its entries byte for byte and adds one higher build.
 
