@@ -9,9 +9,6 @@ import Foundation
 /// when the Mac's clock is set back. Its storage grows as it fills, up to `capacity`, so a metric read less often
 /// takes less memory.
 struct MetricRing: Sendable {
-    /// An hour of points at one a second.
-    static let oneHourAtOneSecond = 3600
-
     /// The most points the ring keeps.
     let capacity: Int
 
@@ -20,7 +17,7 @@ struct MetricRing: Sendable {
     private(set) var count = 0
 
     /// Makes an empty ring that keeps at most `capacity` points, and at least one.
-    init(capacity: Int = oneHourAtOneSecond) {
+    init(capacity: Int = Int(MetricHistory.span)) {
         self.capacity = Swift.max(1, capacity)
     }
 
@@ -32,6 +29,11 @@ struct MetricRing: Sendable {
     /// How many points the ring has room for before it grows again. For tests of its size.
     var storedCount: Int {
         storage.count
+    }
+
+    /// Bytes reserved for the points, including spare slots, for size measurements.
+    var reservedBytes: Int {
+        storage.capacity * MemoryLayout<MetricPoint>.stride
     }
 
     /// Adds a point as the newest. Points at or after its time are dropped first, so the ring stays in time order, and

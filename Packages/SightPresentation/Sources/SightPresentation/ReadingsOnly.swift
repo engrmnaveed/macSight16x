@@ -40,6 +40,14 @@ struct ReadingsOnly: VitalsProvider {
         await source.gaps(of: id, since: date)
     }
 
+    func chartPoints(of metric: MetricID, startingAt start: Date) async -> [MetricPoint] {
+        await source.chartPoints(of: metric, startingAt: start)
+    }
+
+    func chartGaps(of id: MetricSourceID, startingAt start: Date) async -> [ObservationGap] {
+        await source.chartGaps(of: id, startingAt: start)
+    }
+
     func facts<Facts: VitalsFacts>(_ type: Facts.Type) async -> Observed<Facts> {
         await source.facts(type)
     }

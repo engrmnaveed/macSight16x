@@ -37,25 +37,25 @@ struct MetricHistoryTests {
         #expect(history.latest(of: MetricID(StandIn.other)) == nil)
     }
 
-    @Test func `points more than an hour older than the newest are dropped`() {
+    @Test func `the ring expires points after the hour and its five minute allowance`() {
         var history = MetricHistory()
-        for step in 0 ... 720 {
+        for step in 0 ... 780 {
             history.record(Self.sample(Double(step * 5), [Self.core0: .known(1)]))
         }
         let points = history.points(of: Self.core0, since: .distantPast)
         #expect(points.first?.time == Self.at(5))
-        #expect(points.last?.time == Self.at(3600))
-        #expect(points.count == 720)
+        #expect(points.last?.time == Self.at(3900))
+        #expect(points.count == 780)
     }
 
-    @Test func `a metric that stops appearing is dropped once its newest point is an hour old`() {
+    @Test func `a metric that stops appearing is dropped once the extra minutes expire`() {
         var history = MetricHistory()
         history.record(Self.sample(0, [Self.core0: .known(1), Self.core1: .known(1)]))
-        for minute in 1 ... 59 {
+        for minute in 1 ... 64 {
             history.record(Self.sample(Double(minute * 60), [Self.core0: .known(1)]))
         }
         #expect(history.latest(of: Self.core1) != nil)
-        history.record(Self.sample(3600, [Self.core0: .known(1)]))
+        history.record(Self.sample(3900, [Self.core0: .known(1)]))
         #expect(history.latest(of: Self.core1) == nil)
         #expect(history.metrics == [Self.core0])
     }
@@ -87,7 +87,7 @@ struct MetricHistoryTests {
         #expect(history.metrics(of: Self.cpu) == [Self.core0, Self.core1])
         // Once its only point is an hour old, it is among them no more, whether or not it has been swept.
         #expect(history.metrics(of: Self.cpu, after: Self.at(60)) == [Self.core0])
-        history.record(Self.sample(3660, [Self.core0: .known(1)]))
+        history.record(Self.sample(3960, [Self.core0: .known(1)]))
         #expect(history.metrics(of: Self.cpu) == [Self.core0])
     }
 
@@ -145,11 +145,13 @@ struct MetricHistoryTests {
         #expect(history.gaps(of: Self.cpu, since: .distantPast, after: cutoff).isEmpty)
     }
 
-    @Test func `gaps that ended more than an hour ago are dropped`() {
+    @Test func `gaps expire with their readings`() {
         var history = MetricHistory()
         history.record(Self.gap(1, 2, .notRunning), of: Self.cpu)
         history.record(Self.sample(3, [Self.core0: .known(1)]))
         history.record(Self.sample(3603, [Self.core0: .known(1)]))
+        #expect(history.gaps(of: Self.cpu, since: .distantPast).count == 1)
+        history.record(Self.sample(3903, [Self.core0: .known(1)]))
         #expect(history.gaps(of: Self.cpu, since: .distantPast).isEmpty)
     }
 }

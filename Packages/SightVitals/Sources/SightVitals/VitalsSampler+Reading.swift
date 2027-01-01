@@ -58,11 +58,23 @@ public extension VitalsSampler {
     func gaps(of source: MetricSourceID, since date: Date) -> [ObservationGap] {
         history.gaps(of: source, since: date, after: historyCutoff())
     }
+
+    func chartPoints(of metric: MetricID, startingAt start: Date) async -> [MetricPoint] {
+        history.points(of: metric, since: start.addingTimeInterval(-MetricHistory.allowance), after: chartCutoff())
+    }
+
+    func chartGaps(of source: MetricSourceID, startingAt start: Date) async -> [ObservationGap] {
+        history.gaps(of: source, since: start.addingTimeInterval(-MetricHistory.allowance), after: chartCutoff())
+    }
 }
 
 extension VitalsSampler {
     /// Points at or before this date are more than an hour old.
     private func historyCutoff() -> Date {
+        clock.date(at: clock.now).addingTimeInterval(-MetricHistory.hour)
+    }
+
+    private func chartCutoff() -> Date {
         clock.date(at: clock.now).addingTimeInterval(-MetricHistory.span)
     }
 }

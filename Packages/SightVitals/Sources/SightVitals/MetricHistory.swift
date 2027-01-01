@@ -3,13 +3,13 @@
 import Foundation
 import SightCore
 
-/// The last hour of every metric and of every source's gaps, in memory.
-///
-/// A point is kept while it is newer than an hour before the newest point recorded. A metric that stops appearing is
-/// dropped once its newest point is that old; the check runs at most once a minute.
+/// The last hour of every metric and source's gaps, plus room for the hour chart's preceding read.
 struct MetricHistory: Sendable {
-    /// How far back the history reaches.
-    static let span: TimeInterval = 3600
+    static let hour: TimeInterval = 3600
+    /// A fresh chart needs the read just before its left edge, even after a change of pace. Five minutes
+    /// exceeds twice the slowest chart interval (60 seconds) with room for late wakeups and read time.
+    static let allowance: TimeInterval = 5 * 60
+    static let span = hour + allowance
 
     /// How often metrics that stopped appearing are looked for.
     static let sweepInterval: TimeInterval = 60

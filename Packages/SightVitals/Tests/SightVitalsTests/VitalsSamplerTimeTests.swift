@@ -111,6 +111,10 @@ struct VitalsSamplerTimeTests {
         #expect(await run.sampler.points(of: StandIn.metric, last: 10).isEmpty)
         #expect(await run.sampler.points(of: StandIn.metric, since: .distantPast).isEmpty)
         #expect(await run.sampler.latestSample(of: "power") == nil)
+        let provider: any VitalsProvider = run.sampler
+        #expect(await provider.chartPoints(of: StandIn.metric, startingAt: run.clock.date(0)).count == 1)
+        await run.sampler.eraseHistory()
+        #expect(await provider.chartPoints(of: StandIn.metric, startingAt: run.clock.date(0)).isEmpty)
         await run.stop()
     }
 
