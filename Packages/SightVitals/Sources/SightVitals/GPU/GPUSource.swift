@@ -89,4 +89,9 @@ public actor GPUSource: MetricSource {
             installedMemory: installedMemory
         )
     }
+
+    public func discardAnswer() async {
+        latest.forget()
+        answeredAvailableThisRun = false
+    }
 }

@@ -22,7 +22,7 @@ public actor VitalsSampler<SamplerClock: VitalsClock>: VitalsProvider {
         1024
     }
 
-    /// How often a source that is unavailable, or whose last read failed, is asked again what it can tell.
+    /// How often an unavailable source, one whose last read failed or one whose request timed out is asked again.
     public static var unavailableRecheck: Duration {
         .seconds(CapabilityAsks.recheckSeconds)
     }
@@ -88,6 +88,8 @@ public actor VitalsSampler<SamplerClock: VitalsClock>: VitalsProvider {
     /// and kept only for the tests and measurements that count the sampler's wakeups.
     var arrivalsServed = 0
     var requestTakes = 0
+    /// Count actual passes. A sleep can be extended when a source answers before its deadline.
+    var passes = 0
     /// Callers of the refresh calls, each waiting for the requests it noted: of which kind, and by source, the number
     /// of the request.
     var answerWaiters: [Int: AnswerWaiter] = [:]
@@ -108,14 +110,27 @@ public actor VitalsSampler<SamplerClock: VitalsClock>: VitalsProvider {
 
     var attention = VitalsAttention.background
     var schedule = SamplingSchedule()
-    /// The slots each source skipped while its read ran: from the start of the first to the end of the last.
-    private var pendingMisses: [MetricSourceID: (from: Int64, until: Int64)] = [:]
+    /// A watch can end before the read that held up its slots returns.
+    enum Miss {
+        case slots(Range<Int64>)
+        case end(slept: Bool)
+    }
+
+    var pendingMisses: [MetricSourceID: [Miss]] = [:]
 
     var isRunning = false
     var runWaiters: [Int: CheckedContinuation<Void, Never>] = [:]
     var nextRunWaiter = 0
     var origin: SamplerClock.Instant?
+    var clockOffset: Duration?
+    var observed: Duration = .zero
+    var slept: Set<MetricSourceID> = []
+    var failedThrough: [MetricSourceID: Duration] = [:]
+    var sleepLimit: Duration?
     var nap: (task: Task<Void, Never>, until: SamplerClock.Instant)?
+    var pending: [Call: Pending] = [:]
+    /// A successful sample cannot answer a request that timed out. Keep asking at the minute until an answer comes.
+    var timedOutAsks: Set<MetricSourceID> = []
 
     /// Makes a sampler for these sources on this clock. Of two sources with the same identifier, the first is kept and
     /// the second is never read.
@@ -144,36 +159,43 @@ public actor VitalsSampler<SamplerClock: VitalsClock>: VitalsProvider {
     public func run() async {
         guard await takeOverRunning() else { return }
         defer { endRunning() }
+        clockOffset = nil
+        slept = []
         let start = clock.now
         recordRestart(at: clock.date(at: start))
         origin = start
         schedule = SamplingSchedule()
         pendingMisses = [:]
+        failedThrough = [:]
         let line = beginAsking()
 
         await withDiscardingTaskGroup { group in
             group.addTask { await self.serveRequests(on: line) }
             while !Task.isCancelled {
-                let now = start.duration(to: clock.now)
+                passes += 1
+                let awake = observeWake()
+                let now = observed
                 takeRequestsIfDue(at: now)
                 startLettingGo(at: now, in: &group)
-                startAsks(at: now, in: &group)
+                startAsks(at: now)
                 startFactReads(at: now, in: &group)
                 for step in schedule.steps(at: now) {
                     switch step {
                     case let .read(id, slot):
                         // The slot ends where the next one starts, at the interval in force now. A source that is
                         // read always has an interval; the grid's one second stands in, so no gap can be empty.
-                        startRead(of: id, standingFor: slot ..< slot + (schedule.interval(of: id) ?? 1), in: &group)
+                        startRead(of: id, standingFor: slot ..< slot + (schedule.interval(of: id) ?? 1))
                     case let .extraRead(id, from, until):
-                        startRead(of: id, standingFor: from ..< until, in: &group)
+                        startRead(of: id, standingFor: from ..< until)
                     case let .missed(id, from, until, reason):
                         missed(id, from: from, until: until, reason: reason)
                     }
                 }
-                let deadline = nextWake().map { start.advanced(by: .seconds($0)) }
+                // Include any slot skipped on this pass in the gap of a read whose time is up.
+                expireCalls(at: awake)
+                let scheduled = nextWake().map { start.advanced(by: .seconds($0)) }
                     ?? clock.now.advanced(by: Self.idleWait)
-                await sleep(until: deadline)
+                let deadline = await sleep(until: scheduled)
                 let late = deadline.duration(to: clock.now)
                 if late > Self.lateWake {
                     // The Mac slept, or the process was held: what a source can tell may have changed meanwhile.
@@ -181,9 +203,9 @@ public actor VitalsSampler<SamplerClock: VitalsClock>: VitalsProvider {
                     askEverySource()
                 }
             }
-            // Cancelled: nothing more is asked or applied, and callers waiting for answers go on, while the reads and
-            // requests in progress are let to return.
+            // Release refresh callers before waiting for reads and requests to return.
             stopAsking()
+            await cancelCalls()
         }
         await letGoOfAll()
     }
@@ -192,9 +214,11 @@ public actor VitalsSampler<SamplerClock: VitalsClock>: VitalsProvider {
     /// only while watched is used from now on, or let go of soon.
     public func setAttention(_ attention: VitalsAttention) {
         self.attention = attention
-        guard let now = elapsed() else { return }
+        guard origin != nil else { return }
+        observeWake()
+        let now = observed
         for source in schedule.setWatched(attention.watched, at: now) {
-            history.closeGap(of: source)
+            closeGap(of: source)
         }
         followAttention(at: now)
         wakeIfSooner()
@@ -215,104 +239,72 @@ public actor VitalsSampler<SamplerClock: VitalsClock>: VitalsProvider {
         ]
         .compactMap(\.self).min()
     }
+}
 
-    // MARK: - Steps
+// MARK: - Steps
 
+extension VitalsSampler {
     /// Starts a read of a source in its own task of the run. `slots` is what a failure stands for, in seconds since
     /// the run started.
-    private func startRead(
-        of id: MetricSourceID,
-        standingFor slots: Range<Int64>,
-        in group: inout DiscardingTaskGroup
-    ) {
+    private func startRead(of id: MetricSourceID, standingFor slots: Range<Int64>) {
         guard let source = sources[id] else { return }
+        extend(id, endingAt: observed)
         let continuity = schedule.continuity(of: id)
         let context = SampleContext(
             time: clock.date(at: clock.now),
             sincePrevious: continuity?.sincePrevious,
             isContinuous: continuity?.isContinuous ?? false
         )
-        let start = ReadStart(time: context.time, letGos: letGoCount[id], erases: eraseCount)
-        group.addTask {
-            let result = await Self.read(source, context)
-            await self.finish(id, slot: slots, startedAt: start, with: result)
-        }
-    }
-
-    /// When a read began, and how often its source had been told to let go, and what was recorded been erased, by then.
-    private struct ReadStart {
-        let time: Date
-        let letGos: Int?
-        let erases: Int
-    }
-
-    private static func read(
-        _ source: any MetricSource,
-        _ context: SampleContext
-    ) async -> Result<MetricReadings, SampleFailure> {
-        do {
-            return try await .success(source.sample(context: context))
-        } catch {
-            return .failure(error)
-        }
-    }
-
-    /// Records what a read returned. A read that failed is a gap over what it stood for, `slot`, in seconds since the
-    /// run started: its slot, or for an extra read the rest of the slot it fell in. So a gap is never of zero
-    /// length, and it ends where the next read was due when it was recorded. A read that comes sooner, one a source
-    /// asked for or one after a change of rate, ends the gap there; the gap already published is not rewritten.
-    private func finish(
-        _ id: MetricSourceID,
-        slot: Range<Int64>,
-        startedAt start: ReadStart,
-        with result: Result<MetricReadings, SampleFailure>
-    ) {
-        let now = elapsed()
-        switch result {
-        case let .success(readings):
-            schedule.finishedReading(id, succeeded: true, at: now)
-            if let allowed = allowed(readings, of: id) {
-                // Only a sample that is kept shows the source is well. One that came back after the source became
-                // unavailable changes nothing: the source is still asked again at the minute.
-                capabilityAsks.setStruggling(id, false)
-                // A read from before an erase is of what was erased.
-                if start.erases == eraseCount {
-                    let sample = MetricSample(source: id, time: start.time, readings: allowed)
-                    history.record(sample)
-                    latestSamples[id] = sample
-                    publish(.sampled(sample))
+        let task = Task { [letGos = letGoCount[id], erases = eraseCount] in
+            defer {
+                pending[.read(id)] = nil
+                wakeIfSooner()
+            }
+            let result: Result<MetricReadings, SampleFailure>
+            do throws(SampleFailure) {
+                result = try await .success(source.sample(context: context))
+            } catch {
+                result = .failure(error)
+            }
+            let timely = returnedInTime(.read(id))
+            let current = timely && letGos == letGoCount[id] && erases == eraseCount
+                && sourceCapabilities[id]?.isAvailable == true
+            if current, case let .success(readings) = result, let table = sourceCapabilities[id] {
+                schedule.finishedReading(id, succeeded: true, at: elapsed())
+                slept.remove(id)
+                capabilityAsks.setStruggling(id, timedOutAsks.contains(id))
+                let values = allowed(readings, of: id, under: table)
+                let sample = MetricSample(source: id, time: context.time, readings: values)
+                history.record(sample)
+                latestSamples[id] = sample
+                publish(.sampled(sample))
+            } else {
+                if timely, case let .failure(error) = result {
+                    recordGap(id, slots, .sourceFailed)
+                    capabilityAsks.setStruggling(id, true)
+                    if current, case let .unavailable(reason) = error {
+                        apply(.unavailable(reason), to: id, ask: nextAsk(), at: elapsed())
+                    }
                 }
+                if !current {
+                    await source.discardAnswer()
+                    if sourceCapabilities[id]?.isAvailable == true {
+                        capabilityAsks.want(id)
+                    }
+                }
+                schedule.finishedReading(id, succeeded: false, at: elapsed())
             }
-        case .failure(.readFailed):
-            schedule.finishedReading(id, succeeded: false, at: now)
-            capabilityAsks.setStruggling(id, true)
-            recordGap(of: id, from: slot.lowerBound, until: slot.upperBound, reason: .sourceFailed)
-        case let .failure(.unavailable(reason)):
-            schedule.finishedReading(id, succeeded: false, at: now)
-            recordGap(of: id, from: slot.lowerBound, until: slot.upperBound, reason: .sourceFailed)
-            // Said by a read from before the source was told to let go, this is void, as an answer from before is: the
-            // source is asked anew, or has been by now.
-            if letGoCount[id] == start.letGos {
-                apply(.unavailable(reason), to: id, ask: nextAsk(), at: elapsed())
-            }
+            flushMisses(of: id, reason: .fellBehind)
         }
-        if let skipped = pendingMisses.removeValue(forKey: id) {
-            recordGap(of: id, from: skipped.from, until: skipped.until, reason: .fellBehind)
-        }
-        // An extra read asked for while this one ran is now due.
-        wakeIfSooner()
+        track(.read(id), task: task, slots: slots)
     }
 
     /// The readings of a source that the capabilities applied now allow, so that nothing recorded or published
     /// contradicts that table, which was published before it: a value for a metric the table says the source cannot
-    /// know is left out, and so is `notCovered` for a metric it covers. `nil` when the source is unavailable by now,
-    /// and nothing of the sample is kept. A reading left out is a reason to ask the source again: it is out of step
-    /// with its table.
-    private func allowed(_ readings: MetricReadings, of id: MetricSourceID) -> MetricReadings? {
-        guard let table = sourceCapabilities[id], table.isAvailable else {
-            Self.log.notice("Dropped \(readings.count, privacy: .public) readings: \(id.text) is unavailable")
-            return nil
-        }
+    /// know is left out, and so is `notCovered` for a metric it covers.
+    private func allowed(_ readings: MetricReadings, of id: MetricSourceID, under table: SourceCapabilities)
+        -> MetricReadings
+    {
         // The usual case: every reading is allowed, and nothing is copied.
         if readings.allSatisfy({ table.allows($0.value, for: $0.key.name) }) {
             return readings
@@ -322,26 +314,18 @@ public actor VitalsSampler<SamplerClock: VitalsClock>: VitalsProvider {
         if let now = elapsed(), capabilityAsks.wantAfterDrop(id, at: now) {
             let dropped = readings.count - kept.count
             Self.log.notice("Dropped \(dropped, privacy: .public) readings the table of \(id.text) does not allow")
-            wakeIfSooner()
         }
         return kept
     }
 
-    /// Takes note of slots that passed without a read. They end at `until`, the start of the slot after the last.
-    private func missed(_ id: MetricSourceID, from: Int64, until: Int64, reason: GapReason) {
-        if reason == .fellBehind {
-            // Recorded when the read in progress ends, so the source's updates stay in time order.
-            let earlier = pendingMisses[id]
-            pendingMisses[id] = (min(earlier?.from ?? from, from), max(earlier?.until ?? until, until))
-        } else {
-            recordGap(of: id, from: from, until: until, reason: reason)
-        }
-    }
-
-    /// Records the gap that slots without a reading stand for: from the start of the first to the start of the slot
-    /// after the last, both in seconds since the run started.
-    private func recordGap(of id: MetricSourceID, from: Int64, until: Int64, reason: GapReason) {
-        guard let gap = gap(from: from, until: until, reason: reason) else { return }
+    /// Clip at the last erase before converting to wall time. Sleep makes the whole unreported span uncertain.
+    func writeGap(_ id: MetricSourceID, _ from: Duration, _ until: Duration, _ reason: GapReason) {
+        guard let origin else { return }
+        let start = max(origin.advanced(by: from), erasedAt ?? origin)
+        let end = origin.advanced(by: until)
+        guard start < end,
+              let gap = ObservationGap(from: clock.date(at: start), to: clock.date(at: end), reason: reason)
+        else { return }
         record(gap, of: id)
     }
 

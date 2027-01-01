@@ -176,7 +176,7 @@ struct TemperatureSamplerTests {
         await run.clock.waitForSleepers(until: [2])
         sensors.replace(with: nil)
         run.clock.advance(to: 2)
-        #expect(await run.next(1) == [.missed(Self.id, VitalsSamplerTests.gap(run.clock, 2, 4, .sourceFailed))])
+        await run.untilFailed(Self.id, at: 2)
         await Self.answered(2, by: run)
         #expect(sensors.asked.matching.count == 1 + TemperatureSource.attempts)
 
@@ -186,19 +186,21 @@ struct TemperatureSamplerTests {
         // The sampler looks once more, a second later, for what sources ask of it.
         await run.clock.waitForSleepers(until: [3])
         run.clock.advance(to: 3)
-        for second in stride(from: 4.0, through: 62, by: 2) {
+        for second in stride(from: 4.0, through: 60, by: 2) {
             await run.clock.waitForSleepers(until: [second])
             run.clock.advance(to: second)
-            let update = await run.next(1)
+            let gap = VitalsSamplerTests.gap(run.clock, second - 2, second, .sourceFailed)
+            #expect(await run.next(1) == [.missed(Self.id, gap)])
             if second < 60 {
-                let gap = VitalsSamplerTests.gap(run.clock, second, second + 2, .sourceFailed)
-                #expect(update == [.missed(Self.id, gap)])
-            } else if second == 60 {
-                await Self.answered(3, by: run)
-            } else {
-                #expect(update == [Self.sampled(run, at: 62)])
+                await run.untilFailed(Self.id, at: second)
             }
         }
+        await Self.answered(3, by: run)
+        while !Task.isCancelled, await run.sampler.schedule.continuity(of: Self.id) != nil {
+            await Task.yield()
+        }
+        run.clock.advance(to: 62)
+        #expect(await run.next(2).last == Self.sampled(run, at: 62))
         await run.stop()
     }
 

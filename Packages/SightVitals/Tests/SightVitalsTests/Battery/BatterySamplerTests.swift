@@ -72,7 +72,7 @@ struct BatterySamplerTests {
             await Task.yield()
         }
         reads.reader.expireCurrentRead()
-        let refusal = await run.next(2)
+        let refusal = await run.next(1)
         guard case let .capabilitiesChanged(refused, _)? = refusal.first else {
             Issue.record("No source reported its capabilities once its request was refused")
             stuck.release()
@@ -80,10 +80,8 @@ struct BatterySamplerTests {
             return
         }
         let held: MetricSourceID = refused == Self.battery ? PowerMetric.source : Self.battery
-        #expect(refusal == [
-            .capabilitiesChanged(refused, Self.promised(refused)),
-            .missed(refused, VitalsSamplerTests.gap(run.clock, 0, 5, .sourceFailed)),
-        ])
+        #expect(refusal == [.capabilitiesChanged(refused, Self.promised(refused))])
+        await run.untilFailed(refused, at: 0)
 
         // The slow read returns, and the source that made it reports all that the snapshot shows.
         stuck.release()
@@ -98,7 +96,8 @@ struct BatterySamplerTests {
         await run.clock.waitForSleepers(until: [5])
         run.clock.advance(to: 5)
         let full = await Self.answer(of: refused, to: snapshot)
-        let atFive = await run.next(3)
+        let atFive = await run.next(4)
+        #expect(atFive.contains(.missed(refused, VitalsSamplerTests.gap(run.clock, 0, 5, .sourceFailed))))
         #expect(atFive.contains(.capabilitiesChanged(refused, full)))
         let first = Self.samples(atFive).first { $0.source == refused }
         #expect(first != nil && first?.readings[Self.beyondPromised(refused)] == nil)
@@ -164,15 +163,17 @@ struct BatterySamplerTests {
         isPresent.withLock { $0 = false }
         for slot in stride(from: 5.0, through: 55.0, by: 5.0) {
             run.clock.advance(to: slot)
-            #expect(await run.next(1) == [
-                .missed(Self.battery, VitalsSamplerTests.gap(run.clock, slot, slot + 5, .sourceFailed)),
-            ])
+            await run.untilFailed(Self.battery, at: slot)
+            if slot > 5 {
+                let gap = VitalsSamplerTests.gap(run.clock, slot - 5, slot, .sourceFailed)
+                #expect(await run.next(1) == [.missed(Self.battery, gap)])
+            }
             await run.clock.waitForSleepers(until: [slot + 5])
         }
         #expect(await run.sampler.capabilities(of: Self.battery)?.isAvailable == true)
         run.clock.advance(to: 60)
         let lost = await run.next(2)
-        #expect(lost.contains(.missed(Self.battery, VitalsSamplerTests.gap(run.clock, 60, 65, .sourceFailed))))
+        #expect(lost.contains(.missed(Self.battery, VitalsSamplerTests.gap(run.clock, 55, 60, .sourceFailed))))
         #expect(lost.contains(.capabilitiesChanged(Self.battery, .unavailable(.hardwareAbsent))))
 
         // Nothing is read now. The sampler sleeps until the minute: at once, or after the wakeup it had set for the

@@ -134,11 +134,15 @@ struct VitalsSamplerTests {
         for second in [1.0, 2.0] {
             await run.clock.waitForSleepers(until: [second])
             run.clock.advance(to: second)
-            #expect(await run.next(1) == [.missed("disk", Self.gap(run.clock, second, second + 1, .sourceFailed))])
+            await run.untilFailed("disk", at: second)
         }
         await run.clock.waitForSleepers(until: [3])
         run.clock.advance(to: 3)
-        #expect(await run.next(1) == [run.sampled("disk", at: 3, value: 4)])
+        #expect(await run.next(3) == [
+            .missed("disk", Self.gap(run.clock, 1, 2, .sourceFailed)),
+            .missed("disk", Self.gap(run.clock, 2, 3, .sourceFailed)),
+            run.sampled("disk", at: 3, value: 4),
+        ])
 
         #expect(await run.sampler.gaps(of: "disk", since: .distantPast) == [Self.gap(run.clock, 1, 3, .sourceFailed)])
         await run.stop()
@@ -151,20 +155,23 @@ struct VitalsSamplerTests {
         #expect(await run.next(2).last == run.sampled("power", at: 0, value: 1))
         await run.clock.waitForSleepers(until: [5])
         run.clock.advance(to: 5)
-        #expect(await run.next(1) == [.missed("power", Self.gap(run.clock, 5, 10, .sourceFailed))])
+        await run.untilFailed("power", at: 5)
 
         await run.clock.waitForSleepers(until: [10])
         run.clock.advance(to: 7)
         await run.sampler.setAttention(.background)
+        #expect(await run.next(1) == [.missed("power", Self.gap(run.clock, 5, 7, .sourceFailed))])
         run.clock.advance(to: 10)
         // Nothing is read now. The source's last read failed, so the sampler wakes at the minute to ask it again.
         await run.clock.waitForSleepers(until: [60])
         run.clock.advance(to: 1800)
         await run.sampler.setAttention(VitalsAttention(watched: ["power"]))
+        await run.untilFailed("power", at: 1800)
+        run.clock.advance(to: 1805)
         #expect(await run.next(1) == [.missed("power", Self.gap(run.clock, 1800, 1805, .sourceFailed))])
 
         #expect(await run.sampler.gaps(of: "power", since: .distantPast) == [
-            Self.gap(run.clock, 5, 10, .sourceFailed),
+            Self.gap(run.clock, 5, 7, .sourceFailed),
             Self.gap(run.clock, 1800, 1805, .sourceFailed),
         ])
         await run.stop()
@@ -177,12 +184,13 @@ struct VitalsSamplerTests {
         await run.clock.waitForSleepers(until: [1])
         await source.setFailsReads(true)
         run.clock.advance(to: 1)
-        #expect(await run.next(1) == [.missed("gpu", Self.gap(run.clock, 1, 2, .sourceFailed))])
+        await run.untilFailed("gpu", at: 1)
 
         await run.clock.waitForSleepers(until: [2])
         run.clock.advance(to: 1.5)
         await source.setAvailable(false)
         await run.sampler.refreshCapabilities(of: "gpu")
+        #expect(await run.next(1) == [.missed("gpu", Self.gap(run.clock, 1, 1.5, .sourceFailed))])
         #expect(await run.next(1) == [.capabilitiesChanged("gpu", .unavailable(.interfaceMissing))])
         #expect(await run.sampler.latestSample(of: "gpu") == nil)
         run.clock.advance(to: 2)
@@ -194,10 +202,12 @@ struct VitalsSamplerTests {
         #expect(await run.next(1) == [.capabilitiesChanged("gpu", StandIn.coverage())])
         await run.clock.waitForSleepers(until: [4])
         run.clock.advance(to: 4)
+        await run.untilFailed("gpu", at: 4)
+        run.clock.advance(to: 5)
         #expect(await run.next(1) == [.missed("gpu", Self.gap(run.clock, 4, 5, .sourceFailed))])
 
         #expect(await run.sampler.gaps(of: "gpu", since: .distantPast) == [
-            Self.gap(run.clock, 1, 2, .sourceFailed),
+            Self.gap(run.clock, 1, 1.5, .sourceFailed),
             Self.gap(run.clock, 4, 5, .sourceFailed),
         ])
         await run.stop()
@@ -231,9 +241,9 @@ struct VitalsSamplerTests {
         var run = await SamplerRun.start([disk], watched: ["disk"])
         #expect(await run.next(2).last == run.sampled("disk", at: 0, value: 1))
         await run.clock.waitForSleepers(until: [1])
-        run.clock.advance(to: 1)
+        run.clock.advance(to: 1.25)
         #expect(await run.next(2) == [
-            .missed("disk", Self.gap(run.clock, 1, 2, .sourceFailed)),
+            .missed("disk", Self.gap(run.clock, 1, 1.25, .sourceFailed)),
             .capabilitiesChanged("disk", .unavailable(.interfaceMissing)),
         ])
         #expect(await run.sampler.latestSample(of: "disk") == nil)
@@ -280,17 +290,17 @@ struct VitalsSamplerTests {
         // Meanwhile a read finds the source cannot be read: a newer answer, which is applied.
         await gpu.setReadsUnavailable(.interfaceMissing)
         await clock.waitForSleepers(until: [2, 4])
-        clock.advance(to: 2)
+        clock.advance(to: 2.25)
         #expect(await run.next(2) == [
-            .missed("gpu", Self.gap(clock, 2, 3, .sourceFailed)),
+            .missed("gpu", Self.gap(clock, 2, 2.25, .sourceFailed)),
             .capabilitiesChanged("gpu", .unavailable(.interfaceMissing)),
         ])
 
         // The older answer, available, comes at four and changes nothing. The sampler, which had planned a read at
-        // three, finds nothing to do then and sleeps until the minute.
+        // three, finds nothing to do then and sleeps until the request's deadline.
         await clock.waitForSleepers(until: [3, 4])
         clock.advance(to: 3)
-        await clock.waitForSleepers(until: [4, 60])
+        await clock.waitForSleepers(until: [4, 16])
         clock.advance(to: 4)
         await refresh.wait()
         #expect(refresh.hasReturned)

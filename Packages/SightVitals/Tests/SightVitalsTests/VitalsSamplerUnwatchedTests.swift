@@ -67,15 +67,19 @@ struct VitalsSamplerUnwatchedTests {
     /// The other tests see a call only if it comes while they look, and one made in a task of its own can come later.
     /// So the code is read as well: a source is called from these lines and no other, each of them a step of the run
     /// that the other tests hold to the rules. A new line fails this, wherever in the package it is.
-    @Test func `the run makes every call on a source, from six lines, and no other code makes one`() throws {
+    @Test func `the run makes every call on a source, from eight lines, and no other code makes one`() throws {
         let calls = try DeviceRegistryTests.lines { line in
             let call = /(\b(?:capabilities\(\)|readFacts\(\)|letGo\(\)|sample\(context:)|\bsource\.connect\()/
-            return !line.contains("func ") && !DeviceRegistryTests.names(call, in: line).isEmpty
+            return !line.contains("func ")
+                && (line.contains("source.discardAnswer(") || !DeviceRegistryTests.names(call, in: line).isEmpty)
         }
         #expect(calls == [
-            "VitalsSampler.swift": ["return try await .success(source.sample(context: context))"],
+            "VitalsSampler.swift": [
+                "result = try await .success(source.sample(context: context))", "await source.discardAnswer()",
+            ],
             "VitalsSampler+Asking.swift": [
                 "await source.connect(requests)", "let capabilities = await source.capabilities()",
+                "await source.discardAnswer()",
             ],
             "VitalsSampler+Facts.swift": ["return try await .success(source.readFacts())"],
             "VitalsSampler+Resting.swift": ["await source.letGo()", "await sources[id]?.letGo()"],

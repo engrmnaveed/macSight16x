@@ -226,7 +226,7 @@ struct VitalsSamplerRestingTests {
         await source.setAsksHeld(from: 1)
         var run = await SamplerRun.start([source], watched: ["sensors"])
         await Asking.until(source, askedTimes: 1)
-        await run.clock.waitForSleepers(until: [3600])
+        await run.clock.waitForSleepers(until: [15])
         await run.sampler.setAttention(.background)
         await run.clock.waitForSleepers(until: [10])
         run.clock.advance(to: 10)

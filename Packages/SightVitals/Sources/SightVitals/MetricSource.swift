@@ -37,6 +37,9 @@ public protocol MetricSource: Sendable {
     /// previous one, so a source can turn counters into rates without a clock of its own.
     func sample(context: SampleContext) async throws(SampleFailure) -> MetricReadings
 
+    /// Forget comparisons and fallback answers after the sampler discards a read or capabilities request.
+    func discardAnswer() async
+
     /// The source's facts, read now, or `nil` when it has none, which is the default. The sampler reads them after
     /// each answer that says the source is available, and when the source says they changed; it keeps them, so a
     /// screen never reads the system for them (docs/engineering/architecture.md §6.4). A read that can block goes
@@ -58,6 +61,8 @@ public protocol MetricSource: Sendable {
 }
 
 public extension MetricSource {
+    func discardAnswer() async {}
+
     /// Is asked at the start of a run, whether watched or not.
     var isUsedOnlyWhileWatched: Bool {
         false

@@ -16,6 +16,11 @@ struct LatestCapabilities: Sendable {
     /// What the newest answered request reported, or `nil` when none has been answered.
     private(set) var reported: SourceCapabilities?
 
+    /// Keep the ordering of requests still under way.
+    mutating func forget() {
+        reported = nil
+    }
+
     /// The coverage table readings are held to: the newest answer's, or `nil` when it was unavailable or there is
     /// none.
     var table: [MetricName: Coverage]? {

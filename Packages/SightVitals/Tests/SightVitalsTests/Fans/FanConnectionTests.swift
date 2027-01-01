@@ -38,6 +38,51 @@ struct FanConnectionTests {
         await controller.untilOpen(0)
     }
 
+    @Test func `a discarded fan refresh gets one new count before the next sample`() async {
+        let clock = ManualClock()
+        let controller = ScriptedController(FanFixtures.turning)
+        let stuck = StuckRead()
+        let reader = OffPoolReader(label: "test", patience: .seconds(3600))
+        let open: SMCConnection.Opener = { name throws(SMCFailure) in
+            let send = try controller.open(name)
+            return { block throws(SMCFailure) in
+                if clock.now.offset == .seconds(1) {
+                    stuck.block()
+                }
+                return try send(block)
+            }
+        }
+        var run = await SamplerRun.start([FanSource(open: open, reads: reader)], clock: clock)
+        let sampler = run.sampler
+        _ = await run.next(2)
+        while !Task.isCancelled, await !sampler.factAsks.hasEnded(1, to: Self.id) {
+            await Task.yield()
+        }
+        clock.advance(to: 1)
+        let refresh = BackgroundCall { await sampler.refreshCapabilities(of: Self.id) }
+        await stuck.untilStarted()
+        reader.expireCurrentRead()
+        for slot in [5.0, 10, 15] {
+            clock.advance(to: slot)
+            await run.untilFailed(Self.id, at: slot)
+        }
+        await clock.waitForSleepers(until: [16])
+        clock.advance(to: 16.001, waking: false)
+        stuck.release()
+        await refresh.wait()
+        clock.advance(to: 17)
+        await clock.waitForSleepers(until: [20])
+        await VitalsSamplerLettingGoTests.untilAnswered(sampler, of: Self.id)
+        clock.advance(to: 20)
+        await clock.waitForSleepers(until: [25])
+        while !Task.isCancelled, await sampler.schedule.continuity(of: Self.id) != nil {
+            await Task.yield()
+        }
+        #expect(await sampler.latestSample(of: Self.id)?.time == clock.date(20))
+        #expect(controller.asked.keys(FanSourceTests.value).filter { $0 == "FNum" }.count == 3)
+        await run.stop()
+    }
+
     @Test func `a connection opened by a look that ends after the source let go is closed`() async {
         let controller = ScriptedController(FanFixtures.turning)
         let stuck = StuckRead()

@@ -204,7 +204,7 @@ struct ComponentPowerSamplerTests {
         run.clock.advance(to: 10)
         await run.clock.waitForSleepers(until: [15])
         run.clock.advance(to: 15)
-        await run.clock.waitForSleepers(until: [3615])
+        await run.clock.waitForSleepers(until: [20])
 
         // Someone looks again, and only then does the read end. Its subscription goes with it.
         run.clock.advance(to: 16.5)
@@ -239,7 +239,7 @@ struct ComponentPowerSamplerTests {
         reports.refuse(.refused)
         reports.setMakesReports(false)
         run.clock.advance(to: 5)
-        #expect(await run.next(1) == [.missed(Self.id, VitalsSamplerTests.gap(run.clock, 5, 10, .sourceFailed))])
+        await run.untilFailed(Self.id, at: 5)
         // Asked again at once, the source looks three times beside the one at launch, and finds nothing.
         while !Task.isCancelled, await !run.sampler.capabilityAsks.hasEnded(2, to: Self.id) {
             await Task.yield()
@@ -252,25 +252,26 @@ struct ComponentPowerSamplerTests {
         // The sampler looks once more, a second later, for what sources ask of it.
         await run.clock.waitForSleepers(until: [6])
         run.clock.advance(to: 6)
-        for second in stride(from: 10.0, through: 70, by: 5) {
+        for second in stride(from: 10.0, through: 60, by: 5) {
             await run.clock.waitForSleepers(until: [second])
             run.clock.advance(to: second)
-            let update = await run.next(1)
-            switch second {
-            case ..<60:
-                let gap = VitalsSamplerTests.gap(run.clock, second, second + 5, .sourceFailed)
-                #expect(update == [.missed(Self.id, gap)])
-            case 60:
-                // The read at the minute itself can come before the answer or after it.
-                while !Task.isCancelled, await !run.sampler.capabilityAsks.hasEnded(3, to: Self.id) {
-                    await Task.yield()
-                }
-            case 70:
-                #expect(update == [Self.sampled(run, at: 70)])
-            default:
-                break
+            let gap = VitalsSamplerTests.gap(run.clock, second - 5, second, .sourceFailed)
+            #expect(await run.next(1) == [.missed(Self.id, gap)])
+            if second < 60 {
+                await run.untilFailed(Self.id, at: second)
             }
         }
+        // The read at the minute itself can come before the answer or after it.
+        while !Task.isCancelled, await !run.sampler.capabilityAsks.hasEnded(3, to: Self.id) {
+            await Task.yield()
+        }
+        while !Task.isCancelled, await run.sampler.schedule.continuity(of: Self.id) != nil {
+            await Task.yield()
+        }
+        run.clock.advance(to: 65)
+        _ = await run.next(2)
+        run.clock.advance(to: 70)
+        #expect(await run.next(1) == [Self.sampled(run, at: 70)])
         await run.stop()
     }
 }

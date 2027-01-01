@@ -17,9 +17,9 @@ import Synchronization
 /// - A read that has begun cannot be stopped: it finishes on the queue and, if its caller has gone, its result is
 ///   dropped.
 ///
-/// The caller whose own read is the stuck one is not let go by the reader: it returns when its task is cancelled, as
-/// the sampler cancels its reads when it stops. Whoever starts a read outside the sampler's schedule gives it a limit
-/// of its own by cancelling it, as the network source does.
+/// The caller whose own read is stuck returns when its task is cancelled. The sampler cancels a sample or
+/// capabilities request at its deadline and cancels all calls when it stops. Whoever starts a read outside the
+/// sampler's schedule gives it a limit of its own by cancelling it, as the network source does.
 ///
 /// Sources that ask the same service share one reader, as the battery and power sources do. A stuck call then holds
 /// one thread for all of them, and none waits behind another for longer than `patience`.

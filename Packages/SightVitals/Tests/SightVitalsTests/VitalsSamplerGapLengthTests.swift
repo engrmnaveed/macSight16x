@@ -27,6 +27,10 @@ struct VitalsSamplerGapLengthTests {
         #expect(await run.next(2).last == run.sampled("disk", at: 0, value: 1))
         await run.clock.waitForSleepers(until: [slot])
         run.clock.advance(to: slot)
+        await run.untilFailed("disk", at: slot)
+        #expect(await run.sampler.gaps(of: "disk", since: .distantPast).isEmpty)
+        await run.clock.waitForSleepers(until: [2 * slot])
+        run.clock.advance(to: 2 * slot)
 
         let gap = Sampler.gap(run.clock, slot, 2 * slot, .sourceFailed)
         #expect(await run.next(1) == [.missed("disk", gap)])
@@ -34,8 +38,6 @@ struct VitalsSamplerGapLengthTests {
         #expect(await run.sampler.gaps(of: "disk", since: .distantPast) == [gap])
 
         // The next read is at the gap's end.
-        await run.clock.waitForSleepers(until: [2 * slot])
-        run.clock.advance(to: 2 * slot)
         #expect(await run.next(1) == [run.sampled("disk", at: 2 * slot, value: 3)])
         await run.stop()
     }
@@ -79,10 +81,13 @@ struct VitalsSamplerGapLengthTests {
         run.clock.advance(to: 4.5)
         #expect(await run.next(2) == [
             .missed("disk", Sampler.gap(run.clock, 1, 4, .notRunning)),
-            .missed("disk", Sampler.gap(run.clock, 4, 5, .sourceFailed)),
+            .missed("disk", Sampler.gap(run.clock, 4, 4.5, .sourceFailed)),
         ])
         await run.clock.waitForSleepers(until: [5])
         run.clock.advance(to: 5)
+        #expect(await run.next(1) == [.missed("disk", Sampler.gap(run.clock, 4.5, 5, .sourceFailed))])
+        await run.untilFailed("disk", at: 5)
+        run.clock.advance(to: 6)
         #expect(await run.next(1) == [.missed("disk", Sampler.gap(run.clock, 5, 6, .sourceFailed))])
 
         #expect(await run.sampler.gaps(of: "disk", since: .distantPast) == [

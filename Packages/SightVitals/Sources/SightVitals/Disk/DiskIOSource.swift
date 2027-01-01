@@ -75,4 +75,8 @@ public actor DiskIOSource: MetricSource {
     public func drives() throws(SampleFailure) -> [DiskDrive] {
         try DiskIOReadings.drives(in: read())
     }
+
+    public func discardAnswer() async {
+        previous = nil
+    }
 }

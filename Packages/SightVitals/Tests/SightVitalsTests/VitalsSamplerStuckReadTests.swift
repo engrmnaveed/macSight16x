@@ -81,14 +81,15 @@ struct VitalsSamplerStuckReadTests {
             await Task.yield()
         }
         reader.expireCurrentRead()
-        #expect(await run.next(1) == [.missed("second", Self.gap(clock, 2, 4, .sourceFailed))])
+        await run.untilFailed("second", at: 2)
 
         // At 4 s its read fails at once, without waiting.
         await clock.waitForSleepers(until: [3])
         clock.advance(to: 3)
         await clock.waitForSleepers(until: [4])
         clock.advance(to: 4)
-        #expect(await run.next(1) == [.missed("second", Self.gap(clock, 4, 6, .sourceFailed))])
+        #expect(await run.next(1) == [.missed("second", Self.gap(clock, 2, 4, .sourceFailed))])
+        await run.untilFailed("second", at: 4)
         #expect(reader.waitingCallers == 0)
 
         // The stuck read returns: its sample is kept with the slots it missed, and both sources read again.
@@ -102,6 +103,7 @@ struct VitalsSamplerStuckReadTests {
         #expect(await run.next(1) == [run.sampled("first", at: 5, value: 3)])
         await clock.waitForSleepers(until: [6])
         clock.advance(to: 6)
+        #expect(await run.next(1) == [.missed("second", Self.gap(clock, 4, 6, .sourceFailed))])
         let resumed = await run.next(2)
         #expect(resumed.contains { update in
             guard case let .sampled(sample) = update else { return false }

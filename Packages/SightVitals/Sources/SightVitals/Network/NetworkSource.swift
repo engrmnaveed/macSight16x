@@ -215,4 +215,8 @@ public actor NetworkSource: MetricSource {
             requests?.factsChanged()
         }
     }
+
+    public func discardAnswer() async {
+        previous = nil
+    }
 }

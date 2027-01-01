@@ -67,4 +67,8 @@ public actor CPUSource: MetricSource {
         }
         return SourceCapabilities(coverage: Dictionary(uniqueKeysWithValues: names.map { ($0, .exact) }))
     }
+
+    public func discardAnswer() async {
+        previous = nil
+    }
 }

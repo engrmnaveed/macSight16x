@@ -162,4 +162,12 @@ public actor BatterySource: MetricSource {
         readsWithoutBattery = 0
         firstWithoutBattery = nil
     }
+
+    public func discardAnswer() async {
+        latest.forget()
+        answeredAvailableThisRun = false
+        hasSeenBattery = false
+        readsWithoutBattery = 0
+        firstWithoutBattery = nil
+    }
 }
