@@ -50,6 +50,8 @@ public enum DeleteEverythingText {
             return Words.opening
         case .notOpen:
             return Words.notOpen
+        case .anotherCopy:
+            return RecordingNotice.anotherCopy.line
         case let .open(deleted, leftovers):
             let time = deleted.flatMap { moment($0, now: now, formatter) }.map(Words.lastDeleted)
             let sentences = [time, leftovers.map(Words.leftovers)].compactMap(\.self)

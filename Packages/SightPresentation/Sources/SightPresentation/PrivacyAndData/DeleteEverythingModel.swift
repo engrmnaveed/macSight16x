@@ -101,6 +101,10 @@ public final class DeleteEverythingModel {
         failure = nil
     }
 
+    var isSecondCopy: Bool {
+        eraser?.standing == .anotherCopy
+    }
+
     private var isOpen: Bool {
         guard case .open? = eraser?.standing else { return false }
         return true
