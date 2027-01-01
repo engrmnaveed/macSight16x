@@ -7,7 +7,7 @@ import Testing
 
 /// Just the JSON Schema keywords in agents.schema.json. Read the instance as JSON, without asking the
 /// registry which fields, values or combinations it allows.
-private final class Schema: Decodable {
+private final class Schema: Codable {
     let type: String
     let properties: [String: Schema]?
     let required: [String]?
@@ -83,10 +83,50 @@ private final class Schema: Decodable {
 }
 
 struct RegistrySchemaTests {
-    @Test func `the schema and the registry agree on the shipped file and changes to each kind of object`() throws {
-        let root = (0 ..< 5).reduce(URL(filePath: #filePath)) { url, _ in url.deletingLastPathComponent() }
-        let data = try Data(contentsOf: root.appending(path: "Resources/Registry/agents.schema.json"))
+    static let root = (0 ..< 5).reduce(URL(filePath: #filePath)) { url, _ in url.deletingLastPathComponent() }
+
+    static func schemaData() throws -> Data {
+        try Data(contentsOf: root.appending(path: "Resources/Registry/agents.schema.json"))
+    }
+
+    /// Decoding alone silently drops unknown keywords. Only the three annotations may disappear.
+    @Test func `every schema keyword survives the test reader`() throws {
+        let data = try Self.schemaData()
+        var original = try #require(JSONSerialization.jsonObject(with: data) as? [String: Any])
+        for key in ["$schema", "title", "description"] {
+            original.removeValue(forKey: key)
+        }
         let schema = try JSONDecoder().decode(Schema.self, from: data)
+        let encoded = try JSONEncoder().encode(schema)
+        let read = try #require(JSONSerialization.jsonObject(with: encoded) as? NSDictionary)
+        #expect(read.isEqual(to: original), "Teach the test reader each new keyword before using it in the schema.")
+    }
+
+    /// A malformed file can try only one spelling of an extra field. Compare the complete sets instead.
+    @Test func `each schema object allows exactly the fields the registry reads`() throws {
+        let file = try JSONDecoder().decode(Schema.self, from: Self.schemaData())
+        let entry = try #require(file.properties?["agents"]?.items)
+        let rules = try #require(entry.properties?["match"]?.items?.oneOf)
+        let signature = try #require(rules.first { $0.properties?["teamId"] != nil })
+        let path = try #require(rules.first { $0.properties?["directory"] != nil })
+        #expect(rules.count == 2)
+        for (object, example) in [
+            (file, File.file()), (entry, File.entry()), (signature, File.signature()), (path, File.path()),
+        ] {
+            guard case let .object(fields) = example else {
+                Issue.record("Expected an object fixture")
+                continue
+            }
+            let names = Set(fields.map(\.0))
+            let properties = try #require(object.properties)
+            #expect(Set(properties.keys) == names)
+            #expect(Set(object.required ?? []) == names)
+            #expect(object.additionalProperties == false)
+        }
+    }
+
+    @Test func `the schema and the registry agree on the shipped file and changes to each kind of object`() throws {
+        let schema = try JSONDecoder().decode(Schema.self, from: Self.schemaData())
 
         func check(_ bytes: [UInt8], accepted: Bool, _ name: String) throws {
             let node = try DataFileReader.read(bytes, limits: RegistryLimits.structure)
@@ -94,7 +134,7 @@ struct RegistrySchemaTests {
             #expect((File.refusal(bytes) == nil) == accepted, "Registry: \(name)")
         }
 
-        let shipped = try Data(contentsOf: root.appending(path: "Resources/Registry/agents.json"))
+        let shipped = try Data(contentsOf: Self.root.appending(path: "Resources/Registry/agents.json"))
         try check(Array(shipped), accepted: true, "agents.json")
         try check(File.file(agents: []).bytes, accepted: true, "empty")
         try check(RegistryCostTests.largest, accepted: true, "256 entries with eight rules each")
