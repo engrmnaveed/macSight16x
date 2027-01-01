@@ -4,7 +4,7 @@ Ticket M2-00 (`../../decisions.md` #52), from spike S7 ([`../spikes/S7-no-entitl
 
 The sampling provider is the first tier of 16x Sight's connection view: it needs nothing from Apple, no entitlement, no system extension and no root. It looks at the Mac at intervals, and it says so in every record it sends. The content filter (M2-01) replaces it as the source of connections once the person installs it; the sampler stays on for processes, and for what the filter does not cover.
 
-**Status:** built and tested; the app does not start it yet. The first ticket that shows connections starts it (`SamplingProvider.live()`, then `switchOn()`), and shows its status (§5).
+**In a live build** the app starts `SamplingProvider.live()` and calls `switchOn()` once it has opened the record, checked its lists and started the flow clock ([architecture §17](../architecture.md)). It looks every five seconds in the background and every second while Activity, Agents or Network is visible. Demo mode starts no sampler.
 
 Figures here were measured on one Apple silicon development Mac running macOS 27.2, with other work running, by the measurements in §7: treat them as sizes, not constants. **Verify** marks what was not tested here, and §8 lists what is left for the test Mac.
 

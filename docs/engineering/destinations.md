@@ -2,7 +2,7 @@
 
 How 16x Sight turns a host name into a service and a category ("GitHub, code hosting"). Ticket M2-09. This document describes the parts that exist today and grows as the ticket's pull requests land.
 
-**Status:** `SightNet` reads the bundled public suffix list (§1), works out registrable domains (§3), says from an address alone whether a connection stays on this Mac (§4), and reads a knowledge base of services (`destinations.json`, schema 1) and looks a host or an address up in it (§6). The one rule host names are read by (§2) is `HostName` in `SightCore`, which the policy, the registry and the name parsers use too. Nothing in the app calls this code yet. The app ships neither file yet, and there is no `destinations.json` in the repository: its first entries come in later pull requests of M2-09, each with its sources, and the choice of a signed refreshed copy (architecture §11.1) takes the kind `destinations` in another.
+**Status:** `SightNet` reads the bundled public suffix list (§1), works out registrable domains (§3), says from an address alone whether a connection stays on this Mac (§4), and reads a knowledge base of services (`destinations.json`, schema 1) and looks a host or an address up in it (§6). The one rule host names are read by (§2) is `HostName` in `SightCore`, which the policy, the registry and the name parsers use too. The live classifier, the pages and Settings share one copy of the bundled public suffix list. Live mode uses no service knowledge base. It shows addresses and cannot name the services behind them.
 
 ## 1. The public suffix list
 
