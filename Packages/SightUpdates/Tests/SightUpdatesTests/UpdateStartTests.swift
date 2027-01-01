@@ -78,7 +78,6 @@ struct UpdateStartTests {
         "HoldPromptTurns.swift: func stop() {", "MeterFeed.swift: public func stop() {",
         "RealParts.swift: switch await pipeline.stop(rebuilding: rebuilding) {",
         "RealParts.swift: await sessions.service.stop()",
-        "SystemFeed.swift: stop()", "SystemFeed.swift: private func stop() {",
         "HoldNotice+Late.swift: case .timedOut(.stop), .noApp(.stop), .noRoom(.stop): stopped(answered)",
         "ActivityLine+Sentence.swift: case .stopped: self = .stopped",
         "ActivityTableRow+Burst.swift: case .stopped: .stopped",
