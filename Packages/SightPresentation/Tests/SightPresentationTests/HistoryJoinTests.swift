@@ -7,7 +7,7 @@ import SightCore
 import SightVitals
 import Testing
 
-/// The sampler once held the two reads on either side of the join. Later it holds only the second.
+/// Only raw reads can establish continuity. A fresh run never joins an earlier stored bucket by the clock alone.
 struct HistoryJoinTests {
     @Test func `a known minute at the left edge predates the first raw reading in it`() {
         let now = History.at(3341.5)
@@ -22,7 +22,7 @@ struct HistoryJoinTests {
     }
 
     enum Edge: CaseIterable {
-        case continuous, missed, gap, restart, released
+        case continuous, missed, gap, restart, released, rollback
     }
 
     @Test(arguments: [0.0, 0.125], Edge.allCases)
@@ -40,13 +40,16 @@ struct HistoryJoinTests {
             ))
         }
         let lines = [SystemLine.cpuUsage]
-        let prior = await SystemTails.hour(of: lines, from: provider, now: first)
-        await provider.keepPoints(from: first)
+        if [.restart, .released, .rollback].contains(edge) {
+            await provider.keepPoints(from: first)
+        }
+        if edge == .gap {
+            await provider.record(History.gap(-2, -1), of: CPUFacts.source)
+        }
         await provider.record(History.readings(from: delay + 5, to: 1799.75, every: 5, 0.3).map {
             MetricSample(source: CPUFacts.source, time: $0.time, readings: [History.metric: $0.reading])
         })
-        let kept = edge == .restart ? SystemTails() : prior
-        let (tails, _) = await kept.read(lines, from: provider, now: now, due: true)
+        let tails = await SystemTails.hour(of: lines, from: provider, now: now)
         let readings = SystemReadings(
             provider: provider, now: now, range: .lastHour, sources: [CPUFacts.source],
             capabilities: table, watches: [CPUFacts.source: MeterWatch(isWatched: true, since: first)],

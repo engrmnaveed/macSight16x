@@ -79,15 +79,7 @@ struct SystemReadings {
             points: kept.map(VitalsMapping.point),
             gaps: gaps
         )
-        var tail = HistoryTail(series: series, rule: capabilities.rule)
-        if from == nil, let previous = tails.preceding[line] {
-            let watch = watches[line.source] ?? .background
-            let watched = watch.isWatched && (watch.since ?? .distantFuture) <= previous.time
-            if capabilities.rule.otherwise != nil || watched {
-                tail.preceding = VitalsMapping.point(previous)
-            }
-        }
-        return (recent, tail)
+        return (recent, HistoryTail(series: series, rule: capabilities.rule))
     }
 
     /// Where a line's tail begins now, as a working-out would take it (`SystemCharts.lineTails(_:tails:)`), read

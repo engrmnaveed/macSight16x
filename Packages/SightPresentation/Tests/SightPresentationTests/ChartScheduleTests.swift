@@ -57,20 +57,20 @@ struct ChartScheduleTests {
             return samples
         }
 
-        /// The two raw reads across the boundary were seen together before the provider trimmed its ring.
-        func tail(from start: Int, sleeping: Bool) async -> HistoryTail {
+        /// A fresh page. The hour can ask for the preceding point, even after earlier pages have closed.
+        func tail(from start: Int, sleeping: Bool, hour: Bool = true) async -> HistoryTail {
             let now = History.at(1799.75)
             let provider = ScriptedProvider(table: table)
             let lines = [SystemLine.cpuUsage]
-            await provider.record([sample(start - pace(start)), sample(start)])
-            let prior = await SystemTails.hour(of: lines, from: provider, now: sample(start).time)
-            await provider.keepPoints(from: sample(start).time)
+            if hour {
+                await provider.record(sample(start - pace(start)))
+            }
             let skip = sleeping ? 301 ..< 1200 : 0 ..< 0
-            await provider.record(samples(from: start + pace(start), to: 1799, skipping: skip))
+            await provider.record(samples(from: start, to: 1799, skipping: skip))
             if sleeping {
                 await provider.record(History.gap(301, 1200, .notRunning), of: CPUFacts.source)
             }
-            let (tails, _) = await prior.read(lines, from: provider, now: now, due: true)
+            let tails = await SystemTails.hour(of: lines, from: provider, now: now, includingPredecessor: hour)
             let readings = SystemReadings(
                 provider: provider, now: now, range: .lastHour, sources: [CPUFacts.source], capabilities: table,
                 watches: [CPUFacts.source: MeterWatch(isWatched: true, since: History.at(-3600))],
@@ -107,7 +107,8 @@ struct ChartScheduleTests {
         }
     }
 
-    /// 64 schedules, two amounts of memory and every applicable store tier. A full hour needs no store.
+    /// 64 schedules. Compare a fresh full ring against an hour that began just inside the window.
+    /// The longer ranges have either 30 or 60 minutes of readings in memory.
     @Test(arguments: ChartRange.allCases)
     func `the only breaks in System are scheduled sleeps`(range: ChartRange) async {
         let now = History.at(1799.75)
@@ -118,7 +119,9 @@ struct ChartScheduleTests {
         for schedule in Self.schedules {
             for start in [0, -1800] {
                 let hour = range == .lastHour
-                let tail = await schedule.tail(from: start, sleeping: hour && schedule.sleeps)
+                let tail = await schedule.tail(
+                    from: hour && start == 0 ? -2100 : start, sleeping: hour && schedule.sleeps, hour: hour
+                )
                 let first = HistorySeries.resolution(for: range)
                 var tier: HistoryResolution? = first
                 while let resolution = tier {
@@ -172,24 +175,22 @@ struct ChartScheduleTests {
         let range = ChartRange.lastHour
         let now = History.at(1799.75)
         let later = History.at(1800.75)
-        for index in 0 ..< SystemTable.laptop.count {
-            let schedule = Schedule(index: index, delay: 0.35, sleeps: true)
-            let tail = await schedule.tail(from: 0, sleeping: true)
+        for schedule in Self.schedules {
+            let tail = await schedule.tail(from: -1800, sleeping: schedule.sleeps)
             let stored = schedule.store(.minute, before: 0, sleeping: false)
             let chart = SystemChart(range: range, now: now, unit: .fraction, stored: stored, tail: tail)
             let series = VitalSeries(
                 readInterval: tail.series.readInterval,
                 points: tail.series.points + [History.point(1800.35, 0.3)], gaps: tail.series.gaps
             )
-            var next = HistoryTail(series: series, rule: schedule.rule)
-            next.preceding = tail.preceding
+            let next = HistoryTail(series: series, rule: schedule.rule)
             let start = SystemChart.TailStart(of: next, at: later)
             #expect(chart.stitches(start, startTolerance: next.startTolerance, at: later))
             let drawn = chart.series(tail: next, unit: .fraction, now: later, start: start)
             let full = HistorySeries(range: range, now: later, unit: .fraction, stored: stored, tail: next)
             #expect(drawn == full.series)
-            #expect(drawn.lines(in: range.window(endingAt: later), as: .fraction).count == 2)
-            #expect(full.note.breaks.count == 1)
+            #expect(drawn.lines(in: range.window(endingAt: later), as: .fraction).count == (schedule.sleeps ? 2 : 1))
+            #expect(full.note.breaks.count == (schedule.sleeps ? 1 : 0))
         }
     }
 

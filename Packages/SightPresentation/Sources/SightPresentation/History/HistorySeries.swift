@@ -18,7 +18,7 @@ import SightVitals
 ///   from the bucket that holds its first reading or gap, unless the store knows that bucket and recorded it whole,
 ///   or the sampler read nothing known in it (E1), and is put into the range's buckets as the store would
 ///   (`TailBuckets`). At 1 h it is drawn as read; a line whose tail reaches the window's start takes nothing from the
-///   store (C4). A shorter one joins the store only across consecutive reads seen together by the sampler.
+///   store (C4). A shorter one breaks between the store and the sampler's first reading.
 /// - **A line breaks wherever nothing was read** (C2, C6, E4): at a gap, at a reading that gave nothing or cannot be
 ///   right in the unit, between two readings twice the source's slowest interval apart or more, and from the newest
 ///   reading to now when that stretch is as long.
@@ -59,15 +59,11 @@ public struct HistorySeries: Sendable, Hashable {
             return max(storeKeeps ? span.end : first, earliest)
         }
         var steps = grid?.steps(until: tailStart ?? .distantFuture, now: now) ?? []
-        if isRaw, let recorded, let tailStart, let last = steps.last(where: { $0.kind != .quiet }),
-           last.kind == .known, let point = last.point, !tail.joins(last, in: recorded, at: tailStart, unit: unit)
+        if isRaw, let tailStart, let last = steps.last(where: { $0.kind != .quiet }),
+           last.kind == .known, let point = last.point
         {
-            // Even where the bucket ends exactly at the next read, an unverified join needs a break.
-            let start = if let previous = tail.preceding, previous.time < tailStart {
-                max(previous.time, point.time)
-            } else {
-                last.span.end < tailStart ? last.span.end : point.time
-            }
+            // A shorter run cannot establish continuity with the store, even on an exact minute.
+            let start = last.span.end < tailStart ? last.span.end : point.time
             let span = DateInterval(start: start, end: tailStart)
             let marker = start > point.time ? start : start.addingTimeInterval(span.duration / 2)
             steps.append(.unknown(.notReported, at: marker, span: span))
@@ -93,19 +89,20 @@ public struct HistorySeries: Sendable, Hashable {
         series = VitalSeries(readInterval: holds ? tail.series.readInterval : nil, points: points, gaps: gaps)
         // At the hour the sampler can replace the very bucket that shows the record reaches the left edge.
         let knownAtStart = isRaw && grid?.knows(resolution.bucketStart(containing: window.start)) == true
-        note = Self.note(steps, in: window, stored: stored, knownAtStart: knownAtStart, tail: tail)
+        // The preceding raw read can start a real gap across the edge, or show the next read is not a late start.
+        let visible = isRaw && reaches ? steps : steps.filter { !$0.isBefore(window) }
+        note = Self.note(visible, in: window, stored: stored, knownAtStart: knownAtStart, tail: tail)
     }
 
     /// What a chart says, from its steps inside the window.
     private static func note(
-        _ history: [HistoryStep],
+        _ steps: [HistoryStep],
         in window: DateInterval,
         stored: StoredHistory,
         knownAtStart: Bool,
         tail: HistoryTail
     ) -> ChartNote {
         let now = window.end
-        let steps = history.filter { !$0.isBefore(window) }
         let begins = steps.first(where: \.isRecorded)?.recordStart
         let (breaks, goesOn) = HistoryStep.breaks(in: steps, window: window)
         var missing: MissingHistory?

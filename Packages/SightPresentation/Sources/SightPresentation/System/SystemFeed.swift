@@ -310,7 +310,9 @@ extension SystemFeed {
         let range = ChartRange(range)
         let due = work.contains(.charts) || charts.areDue(range: range, now: time, history: history)
         return { [weak self, provider, processes, tails, lists, charts, history] in
-            let (read, chartsDue) = await tails.read(page.lines, from: provider, now: time, due: due)
+            let (read, chartsDue) = await tails.read(
+                page.lines, from: provider, now: time, due: due, includingPredecessor: range == .lastHour
+            )
             guard !Task.isCancelled else { return }
             let available = await provider.capabilities()
             guard !Task.isCancelled else { return }

@@ -73,7 +73,7 @@ struct CPUDetailFeedTimingTests {
         #expect(world.feed.chartsWorkedOut == worked)
         let history = try #require(world.detail?.user.history)
         #expect(history.points.last == VitalPoint(time: Self.base.addingTimeInterval(10), reading: .known(0.5)))
-        #expect(history.points.count == 3600)
+        #expect(history.points.count == 3601)
         #expect(world.detail?.user.now.state(at: World.start.addingTimeInterval(10)) == .value(0.5))
     }
 
