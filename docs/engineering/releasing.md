@@ -314,7 +314,7 @@ Whoever signs and notarizes other apps of the same team on this Mac has the firs
 
    Sparkle 2.10.1’s `generate_keys` stores the key as a generic password for `https://sparkle-project.org` under the account given by `--account` (default `ed25519`) and sets no access list. Its `-p` prints the public key, `-f` imports a key and `-x FILE` writes the private key to a plain file without any confirmation of its own. `sign_update` can read that item or take a key from a file or standard input.
 
-   The owner made the key on 1 January 2027. macOS asked for permission before the key was used. **Verify** whether macOS lets `generate_keys` read the key back without asking by default, and whether macOS asks on every use after the change below. If the tool has automatic access, another program running as the owner could use it to export the key silently.
+   On 1 January 2027, the owner made the key on one Mac running macOS 27.2 and removed `generate_keys` from the key’s list of always-allowed apps. macOS asked for permission before `sign_update` used the key. This did not establish whether macOS lets `generate_keys` read the key silently by default or asks on every subsequent use. With automatic access, another program running as the owner could use `generate_keys` to export the key silently.
 
    On `main` at the root of the reviewed checkout, the owner starts with a **new** folder. Stop if `.build/update-key-tools` already exists. SwiftPM checks the archive against the checksum in `Packages/SightUpdates/Package.swift` but can reuse an unpacked tool without checking it again.
 

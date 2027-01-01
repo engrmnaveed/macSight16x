@@ -158,7 +158,7 @@ Immediately after making the key, the owner removes `generate_keys` from the key
 
 In Sparkle 2.10.1 (`generate_keys/main.swift` and `sign_update/main.swift`), `generate_keys` stores the key as a generic password for service `https://sparkle-project.org` under the account given by `--account` (default `ed25519`) and sets no access list. Its `-p` prints the public key, `-f` imports a key and `-x FILE` writes the private key in plain text without asking for confirmation itself. `sign_update` can read the same item or take a key from a file or standard input.
 
-The owner made the key on 1 January 2027. macOS asked for permission before the key was used. **Verify** whether macOS lets `generate_keys` read the key back without asking by default, and whether macOS asks on every use after automatic access is removed. If the tool has automatic access, another program running as the owner could invoke it with `-x` to copy the private key silently.
+On 1 January 2027, the owner made the key on one Mac running macOS 27.2 and removed `generate_keys` from the key’s list of always-allowed apps. macOS asked for permission before `sign_update` used the key. This did not establish whether macOS lets `generate_keys` read the key silently by default or asks on every subsequent use. If `generate_keys` has automatic access, another program running as the owner could invoke it with `-x` to copy the private key silently.
 
 The owner creates the key once with the pinned `generate_keys --account ALIAS` and gives the same account name to `Scripts/make-version-list`. Only the public half goes in `project.yml` (§3.1). [Releasing §6.1](releasing.md#61-what-is-set-up-once) explains how to have SwiftPM check the tools in a new folder, sign the check text and keep a backup.
 
