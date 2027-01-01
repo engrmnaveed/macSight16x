@@ -176,7 +176,8 @@ struct MigrationTests {
         let empty = try await SightDatabase.open(at: fresh.file("Sight.sqlite"))
         defer { empty.close() }
         let schema = try await empty.pool.read(Self.schema)
-        #expect(try await database.pool.read(Self.schema) == schema)
+        let migrated = try await database.pool.read(Self.schema)
+        #expect(migrated.differences(from: schema) == [])
         for (table, rows) in before {
             // A later migration may add columns, at a row's end.
             let kept = zip(after[table] ?? [], rows).map { Array($0.prefix($1.count)) }
@@ -231,18 +232,17 @@ struct MigrationTests {
         #expect(after.1["flow"] == before.1["flow"])
     }
 
-    /// The schema after the last migration, as committed. It fails if a released migration is edited: change the
-    /// schema with a new migration and a new snapshot instead.
+    /// The schema after the last migration. Digests in `MigrationSchemaTests.swift` also hold the altered tables' SQL.
     @Test func `the schema matches the committed snapshot`() async throws {
         let folder = try TemporaryFolder()
         let database = try await SightDatabase.open(at: folder.file("Sight.sqlite"))
         defer { database.close() }
         let schema = try await database.pool.read(Self.schema)
         let name = try #require(StoreMigrations.identifiers.last)
-        #expect(try schema == Self.snapshot(after: name), "Snapshot after \(name)")
+        #expect(try schema.differences(from: Self.snapshot(after: name)) == [], "Snapshot after \(name)")
     }
 
-    /// The schema after each migration, as committed: a released migration's SQL stays pinned once later ones exist.
+    /// Each migration's snapshot still applies once later ones exist.
     @Test(arguments: StoreMigrations.identifiers)
     func `the schema after each migration matches its committed snapshot`(identifier: String) async throws {
         let folder = try TemporaryFolder()
@@ -250,7 +250,8 @@ struct MigrationTests {
         defer { try? pool.close() }
         try StoreMigrations.migrator().migrate(pool, upTo: identifier)
         let schema = try await pool.read(Self.schema)
-        #expect(try schema == Self.snapshot(after: identifier), "Snapshot after \(identifier)")
+        let differences = try schema.differences(from: Self.snapshot(after: identifier))
+        #expect(differences == [], "Snapshot after \(identifier)")
     }
 
     /// What a database says about itself.

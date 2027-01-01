@@ -25,7 +25,8 @@ extension MigrationTests {
         #expect(throws: DatabaseError.self) { try migrator.migrate(pool) }
         #expect(try await pool.read(Self.contents) == before)
         let schema = try Self.snapshot(after: "flows-3")
-        #expect(try await pool.read(Self.schema) == schema)
+        let actual = try await pool.read(Self.schema)
+        #expect(actual.differences(from: schema) == [])
         let applied = try await pool.read { try migrator.appliedIdentifiers($0) }
         #expect(!applied.contains("metrics-2"))
     }

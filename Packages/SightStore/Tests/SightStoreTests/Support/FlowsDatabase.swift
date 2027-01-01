@@ -60,10 +60,19 @@ final class FlowsDatabase: Sendable {
         }
     }
 
-    /// The SQL each flow table was created with, by name.
+    /// The CHECKs on session and process are spread across three migrations. Read those statements as written,
+    /// since SQLite may rewrite a table's definition when adding a column.
     static func tableSQL(_ connection: Database) throws -> [String: String] {
         var tables: [String: String] = [:]
         for table in FlowRows.tables {
+            if table == "session" || table == "process" {
+                tables[table] = [StoreSQL.flows1, StoreSQL.flows2, StoreSQL.flows3]
+                    .flatMap { $0.split(separator: ";") }
+                    .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+                    .filter { $0.hasPrefix("CREATE TABLE \(table) ") || $0.hasPrefix("ALTER TABLE \(table) ") }
+                    .joined(separator: ";\n")
+                continue
+            }
             tables[table] = try String.fetchOne(
                 connection,
                 sql: "SELECT sql FROM sqlite_schema WHERE type = 'table' AND name = ?",

@@ -8,6 +8,7 @@ import GRDB
 /// is a new migration at the end of the list. The database is never erased because its schema changed.
 enum StoreMigrations {
     /// Every migration's name, oldest first.
+    /// When a new migration alters a table, pin its SQL digest in `MigrationSchemaTests.swift` too.
     static let identifiers = ["metrics-1", "flows-1", "answers-1", "flows-2", "browsers-1", "flows-3", "metrics-2"]
 
     /// A migrator that knows every migration of this version.
