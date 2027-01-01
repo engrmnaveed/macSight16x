@@ -52,6 +52,18 @@ struct SystemChartContinuityTests {
         feed.close()
     }
 
+    @Test(arguments: [0.5, 0.9])
+    func `a peak needs the two CPU shares to add up to the total`(usage: Double) async throws {
+        var values = SystemValues()
+        values.user = { _ in 0.4 }
+        values.system = { _ in 0.4 }
+        values.usage = { _ in usage }
+        let world = await CPUDetailFeedTests.shown(values: values, from: -5)
+        let detail = try #require(world.detail)
+        #expect(CPUDetailModel(detail, formatter: FixedRendering.formatter).history.peak == nil)
+        world.feed.close()
+    }
+
     @Test(arguments: SystemRange.allCases)
     func `the peak and spoken highs agree with the newest reading over a bucket mean`(range: SystemRange) async throws {
         let world = await SystemWorld.make(range: range)

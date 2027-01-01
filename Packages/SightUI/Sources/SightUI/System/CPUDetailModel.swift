@@ -164,7 +164,8 @@ struct CPUDetailModel {
                 SystemChartLine(metric: detail.system.drawn, style: .second),
             ],
             peak: peak(
-                of: detail.usage, covering: lines.map(\.line), in: detail.window, now: moment, formatter: formatter
+                of: detail.usage, covering: (detail.user, detail.system), in: detail.window,
+                now: moment, formatter: formatter
             ),
             caption: SystemPanelContext.caption(
                 [(VitalsText.cpu, detail.usage)] + lines,
@@ -240,16 +241,21 @@ struct CPUDetailModel {
     /// Leave it out if usage is missing over any part of either drawn line.
     static func peak(
         of line: SystemMetricLine,
-        covering lines: [SystemMetricLine] = [],
+        covering lines: (user: SystemMetricLine, system: SystemMetricLine)? = nil,
         in window: DateInterval,
         now: Date,
         formatter: SightFormatter
     ) -> String? {
         let usage = SystemChartGeometry.runs(of: line.drawn, in: window)
-        let parts = lines.map { SystemChartGeometry.runs(of: $0.drawn, in: window) }
-        guard let highest = usage.joined().max(by: { $0.value < $1.value }),
-              parts.allSatisfy({ covers($0, with: usage, peak: highest.value) }),
-              let (shown, _) = VitalReadout.written(highest.value, line.now.unit, formatter, compactRates: false),
+        guard let highest = usage.joined().max(by: { $0.value < $1.value }) else { return nil }
+        if let lines {
+            let user = SystemChartGeometry.runs(of: lines.user.drawn, in: window)
+            let system = SystemChartGeometry.runs(of: lines.system.drawn, in: window)
+            guard covers(user, with: usage, peak: highest.value), covers(system, with: usage, peak: highest.value),
+                  confirms(highest, user: user, system: system)
+            else { return nil }
+        }
+        guard let (shown, _) = VitalReadout.written(highest.value, line.now.unit, formatter, compactRates: false),
               case let .text(value) = shown
         else { return nil }
         guard formatter.calendar.isDate(highest.time, inSameDayAs: now) else {
@@ -259,6 +265,32 @@ struct CPUDetailModel {
             )
         }
         return CPUDetailText.peak(value, at: formatter.clockTime(highest.time))
+    }
+
+    /// CPU samples give all three shares together. The two lines must account for the named total
+    /// at that same time, and cannot add up to a higher reading elsewhere.
+    private static func confirms(
+        _ peak: VitalSeries.Reading,
+        user: [[VitalSeries.Reading]],
+        system: [[VitalSeries.Reading]]
+    ) -> Bool {
+        var readings = system.joined().makeIterator()
+        var next = readings.next()
+        var matched = false
+        for part in user.joined() {
+            while let other = next, other.time < part.time {
+                next = readings.next()
+            }
+            guard let other = next, other.time == part.time else { continue }
+            let difference = part.value + other.value - peak.value
+            if difference > VitalUnit.fractionRoundingError {
+                return false
+            }
+            if part.time == peak.time {
+                matched = abs(difference) <= VitalUnit.fractionRoundingError
+            }
+        }
+        return matched
     }
 
     /// Each continuous run needs a single run of total usage spanning it, including both ends.
