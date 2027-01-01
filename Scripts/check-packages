@@ -94,7 +94,8 @@ about 5,000 open together. So swift, and with it the tests, may have OPEN_FILES 
 more. Where the system does not let this script raise the limit, it goes on with the one there is.
 
 Stopping. SIGTERM, SIGHUP (the terminal closed) or SIGINT (Control-C) stops every package under way, with what it
-started, as far as that can be found. So does the end of the process that started this script, seen within two seconds,
+started, as far as that can be found. An error that ends the script does the same before it is reported.
+So does the end of the process that started this script, seen within two seconds,
 so that a Scripts/check that is killed does not leave its packages running. `swift test` starts the test process in a
 process group of its own, which no signal to swift's group reaches, so this script asks the system which children the
 swift it started has, and which children those have: their numbers and whether they lead a process group, nothing else
@@ -705,6 +706,34 @@ def by_time(packages):
     return [package.name for package in sorted(packages, key=lambda package: package.started - package.ended)]
 
 
+def end_packages(packages):
+    """End every run we can. An error ending one must neither strand the rest nor replace the original error."""
+    ended = 0
+    asked_all = True
+    for package in packages:
+        try:
+            if package.is_under_way():
+                package.end_run()
+                ended += len(package.numbers)
+                asked_all = asked_all and package.asked_all
+        except Exception:
+            asked_all = False
+    # Even if the wait fails, make the final pass over all the groups.
+    try:
+        deadline = time.monotonic() + GRACE_SECONDS
+        while any(package.is_under_way() for package in packages) and time.monotonic() < deadline:
+            time.sleep(0.1)
+    except Exception:
+        asked_all = False
+    for package in packages:
+        try:
+            if package.is_under_way():
+                signal_group(package.process.pid, signal.SIGKILL)
+        except Exception:
+            asked_all = False
+    return ended, asked_all
+
+
 def main(arguments):
     options, folders = parse(arguments)
     log_dir = options["log_dir"]
@@ -738,16 +767,21 @@ def main(arguments):
                                 build_jobs, jobs, scratch_dir, os.cpu_count(), memory, swap_in_use()), flush=True)
 
     # A stop must find every swift we started in running. Hold the signal here without blocking it in the child.
-    # An error escaping start ends the script, so no later stop waits for starting to clear.
+    # If start raises, register any new child before the error takes us straight to shutdown.
     starting = False
     pending_stop = None
+    shutting_down = False
 
     def begin(package, phase):
         nonlocal starting
         starting = True
-        package.start(phase)
-        if package.process is not None:
-            running[package.process.pid] = package
+        # The previous step has already been waited for. Closing the log can fail after the next one starts.
+        package.process = None
+        try:
+            package.start(phase)
+        finally:
+            if package.process is not None:
+                running[package.process.pid] = package
         starting = False
         if pending_stop is not None:
             raise Stopped(pending_stop)
@@ -783,7 +817,7 @@ def main(arguments):
     def stop(signum, _frame):
         nonlocal pending_stop
         # Record even an immediate stop first. A second one must not interrupt shutdown.
-        if pending_stop is None:
+        if not shutting_down and pending_stop is None:
             pending_stop = signum
             if not starting:
                 raise Stopped(signum)
@@ -823,30 +857,24 @@ def main(arguments):
                 if failure is not None:
                     failures.append(failure)
                 printed += 1
-    except Stopped as stopped:
-        signal.setitimer(signal.ITIMER_REAL, 0)
-        signal.signal(signal.SIGTERM, signal.SIG_IGN)
-        signal.signal(signal.SIGHUP, signal.SIG_IGN)
-        signal.signal(signal.SIGINT, signal.SIG_IGN)
-        ended = 0
-        asked_all = True
-        for package in running.values():
-            if package.is_under_way():
-                package.end_run()
-                ended += len(package.numbers)
-                asked_all = asked_all and package.asked_all
-        # Bounded: whatever has not ended by then is killed.
-        deadline = time.monotonic() + GRACE_SECONDS
-        while any(package.is_under_way() for package in running.values()) and time.monotonic() < deadline:
-            time.sleep(0.1)
-        for package in running.values():
-            if package.is_under_way():
-                signal_group(package.process.pid, signal.SIGKILL)
+    except BaseException as error:
+        shutting_down = True
+        try:
+            signal.setitimer(signal.ITIMER_REAL, 0)
+            signal.signal(signal.SIGTERM, signal.SIG_IGN)
+            signal.signal(signal.SIGHUP, signal.SIG_IGN)
+            signal.signal(signal.SIGINT, signal.SIG_IGN)
+        except Exception:
+            # The handlers still installed will ignore further stops too.
+            pass
+        ended, asked_all = end_packages(running.values())
+        if not isinstance(error, Stopped):
+            raise
         print("check-packages: stopped; the packages under way were stopped too ({}).".format(ended_line(ended)),
               file=sys.stderr)
         if not asked_all:
             print("check-packages: {}.".format(MAY_BE_LEFT), file=sys.stderr)
-        return 128 + stopped.signum
+        return 128 + error.signum
 
     # Nothing is under way any more, so nobody needs the timer. It must be off before this script ends: Python, as it
     # ends, gives SIGALRM its default action back, which is to kill, and a run that had passed would end as killed.
