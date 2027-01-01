@@ -70,8 +70,10 @@ extension LiveWiring where Parts == RealParts {
             recordChanged = onChange
         }
         guard standing != .over else { return .notOpen }
-        if standing == .secondCopy { return .anotherCopy }
         guard let store = started.store else {
+            if standing == .secondCopy {
+                return .anotherCopy
+            }
             return standing == .starting || standing == .notStarted ? .opening : .notOpen
         }
         await waitForDeletion()

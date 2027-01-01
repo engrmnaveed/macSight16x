@@ -26,6 +26,7 @@ struct LiveReport: Sendable {
     var consecutiveFailures = 0
     var recoveries = 0
     var sampler: SamplingStatus?
+    var reportedAt: Date?
     var firstPassEnded = false
     var answersKnown = false
     var days: LiveDays?
@@ -49,36 +50,24 @@ struct LiveReport: Sendable {
         switch standing {
         case .notStarted, .starting, .opening: return .opening
         case .secondCopy: return .anotherCopy
-        case .storeNotOpen:
-            // Starting the flow clock can fail after the history has opened.
-            if hasStore {
-                return .paused
-            }
-            if failure == .newerSchema {
-                return .newer
-            }
-            if failure == .failedIntegrityCheck {
-                return .damage
-            }
-            return hasPlace ? .notOpened : .copyUnknown
+        // Starting the flow clock can fail after the history has opened.
+        case .storeNotOpen where hasStore: return .paused
+        case .storeNotOpen where failure == .newerSchema: return .newer
+        case .storeNotOpen where failure == .failedIntegrityCheck: return .damage
+        case .storeNotOpen: return hasPlace ? .notOpened : .copyUnknown
         case .noLists: return .lists
         case .pipelineNotOpen, .over: return .paused
-        case .recording:
-            if hold == .forListsSinceLong {
-                return .heldLong
-            }
-            if hold == .forLists {
-                return .held
-            }
-            if consecutiveFailures > 0 {
-                return .writeFailed
-            }
-            return days == nil ? .clearing : nil
+        case .recording where hold == .forListsSinceLong: return .heldLong
+        case .recording where hold == .forLists: return .held
+        case .recording where consecutiveFailures > 0: return .writeFailed
+        case .recording: return days == nil ? .clearing : nil
         }
     }
 
-    func observer(at now: Date) -> ObserverState {
-        guard let sampler else { return ObserverState(.off, since: nil, processesNotRead: .unknown(.notReported)) }
+    var observer: ObserverState {
+        guard let sampler, let reportedAt else {
+            return ObserverState(.off, since: nil, processesNotRead: .unknown(.notReported))
+        }
         let activity: ObserverState.Activity = switch sampler.reading {
         case .off: .off
         case .stuck: .stuck
@@ -88,7 +77,9 @@ struct LiveReport: Sendable {
         case .starting: .starting
         case .quiet: .observing
         }
-        let since = sampler.latestCompletedLook.map { now.addingTimeInterval($0.timeIntervalSince(sampler.moment)) }
+        let since = sampler.latestCompletedLook.map {
+            reportedAt.addingTimeInterval($0.timeIntervalSince(sampler.moment))
+        }
         return ObserverState(activity, since: since, processesNotRead: sampler.unreadableProcesses)
     }
 }
@@ -122,6 +113,7 @@ extension RealParts {
         report.provider = started.sampler
         report.service = started.sessions?.service
         report.sampler = await started.sampler?.status
+        report.reportedAt = clock.wallTime()
         if let sessions = started.sessions {
             report.firstPassEnded = await sessions.service.snapshot().firstPassEnded
             report.answersKnown = await sessions.current.isKnown

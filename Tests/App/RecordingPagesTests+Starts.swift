@@ -122,10 +122,7 @@ extension RecordingPagesTests {
         #expect(run.showing(failure.notice))
         #expect(run.presenter.picture != nil && run.now.vitalsBuilt > 0)
         if failure == .refused {
-            guard case .open = run.wiring.history.current.state else {
-                Issue.record("The history should still be open")
-                return
-            }
+            guard case .open = run.wiring.history.current.state else { throw Missing.page }
             await run.pages.privacy.refresh()
             #expect(run.pages.privacy.deleting.canAsk)
             #expect(failure.notice.line == "Sight isn't recording new connections.")

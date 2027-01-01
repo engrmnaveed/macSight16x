@@ -8,16 +8,7 @@ import SightCore
 import SightExplain
 import SightNet
 
-/// What the sentences of Now, Activity, Agents, Network, Glance's agents and the hold prompt are made with, and the
-/// names in Settings' list of browsers, read from the app's own resources when demo mode's first window is made or
-/// Glance first opens, or at launch with `--demo-hold`, and never in live mode, which has no source of connections or
-/// sessions yet and no such list (`DemoDay`; docs/engineering/views.md §13.5): the agent registry, checked against the
-/// digest compiled into the app through `DataFileChooser`, and the public suffix list, which `SightNet` checks against
-/// its own compiled digest. Either that is missing or refused is left out, as a sentence allows: with no registry, the
-/// fixed reserved names alone; with no suffix list, every host read as its host.
-///
-/// No refreshed copy of the registry is offered yet: updating the data files is M6's. The reader of the registry for
-/// the agents themselves is M2-06's last piece; whichever lands second reuses the other's.
+/// Live classification, pages and Settings share the checked suffix list. Demo mode supplies its own bundle.
 struct ActivityContext: Sendable {
     /// The registry in use, or `nil` when the bundled copy was missing or refused.
     let registry: AgentRegistry?
@@ -29,8 +20,9 @@ struct ActivityContext: Sendable {
         SightLog(.app)
     }
 
-    /// Reads both files from the app's resources.
-    static func bundled(in bundle: Bundle = .main) -> ActivityContext {
+    static let live = bundled(in: .main)
+
+    static func bundled(in bundle: Bundle) -> ActivityContext {
         let registryBytes = bytes(of: "agents", "json", in: bundle)
         let choice = DataFileChooser.choose(
             AgentRegistry.self,

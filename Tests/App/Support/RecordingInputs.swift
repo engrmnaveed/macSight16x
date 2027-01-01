@@ -135,6 +135,7 @@ final class RecordingReads: ProcessReader, SocketReader, SigningPlanner, Samplin
 
     let others = Mutex<[Extra]>([])
     let signingPaused = Mutex(false)
+    let waitingForSignatures = Mutex(false)
     let key = ProcessKey(pid: 100, startMicroseconds: 10)
     let program = RecordingApps.app().program
     let identity = Mutex(SigningIdentity.ofNobody)
@@ -196,7 +197,7 @@ final class RecordingReads: ProcessReader, SocketReader, SigningPlanner, Samplin
         var results = SigningResults(signatures: [
             key: SignatureReading(identity: identity.withLock { $0 }, path: program),
         ])
-        for extra in others.withLock({ $0 }) {
+        for extra in others.withLock({ $0 }) where !waitingForSignatures.withLock({ $0 }) {
             results.signatures[extra.key] = SignatureReading(identity: extra.identity, path: extra.path)
         }
         results.isPaused = signingPaused.withLock { $0 }

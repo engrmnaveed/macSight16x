@@ -32,7 +32,7 @@ extension RealParts {
                 build: build, home: home, person: LiveProcessReader.currentUserID,
                 makeSampler: { .live() }, apps: MacApps(), files: { (bytes("agents"), bytes("browsers")) },
                 classifier: {
-                    DestinationClassifier(.listingNothing(suffixes: ActivityContext.bundled().sentences.suffixes))
+                    DestinationClassifier(.listingNothing(suffixes: ActivityContext.live.sentences.suffixes))
                 },
                 vitals: wiring.provider, history: wiring.history, clock: LiveSamplingClock()
             )
