@@ -89,11 +89,19 @@ extension UninstallRunTests {
         defer { pause.release() }
         example.vitals = pause
         example.vitalsStopped = reader != .refused
+        rig.time.watchedDeadline.withLock { $0 = (rig.time.clock.now + .seconds(10), 0) }
         let model = try await answer(parts, keep: reader == .timely)
         try await pause.reached()
         try await wait { await owner.started.store == nil }
         #expect(store.flows.database.isClosed)
         if reader == .late {
+            // Let the owner's stop and the wait for it finish. The third request for the deadline is for vitals.
+            try await wait {
+                if case .ended = model.state {
+                    return true
+                }
+                return rig.time.watchedDeadline.withLock { $0?.requests == 3 }
+            }
             rig.time.clock.pass(.seconds(10))
         } else {
             rig.time.clock.pass(.milliseconds(9999))
