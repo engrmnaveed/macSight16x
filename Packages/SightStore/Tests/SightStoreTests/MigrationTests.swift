@@ -93,21 +93,6 @@ struct MigrationTests {
         return contents
     }
 
-    /// The schema as `sqlite_schema` holds it, in a fixed order: what the snapshots pin.
-    static func schema(_ connection: Database) throws -> String {
-        try String.fetchAll(connection, sql: """
-        SELECT sql FROM sqlite_schema
-        WHERE sql IS NOT NULL AND name NOT LIKE 'sqlite_%' AND name NOT LIKE 'grdb_%'
-        ORDER BY type, name
-        """).joined(separator: ";\n\n") + ";\n"
-    }
-
-    static func snapshot(after identifier: String) throws -> String {
-        let name = "schema-after-\(identifier).sql"
-        let url = try #require(Bundle.module.url(forResource: "Fixtures/" + name, withExtension: nil))
-        return try String(contentsOf: url, encoding: .utf8)
-    }
-
     @Test func `an empty database is brought to the latest version, consistent`() async throws {
         let folder = try TemporaryFolder()
         let database = try await SightDatabase.open(at: folder.file("Sight.sqlite"))
@@ -254,7 +239,7 @@ struct MigrationTests {
         defer { database.close() }
         let schema = try await database.pool.read(Self.schema)
         let name = try #require(StoreMigrations.identifiers.last)
-        #expect(try schema == Self.snapshot(after: name), "Snapshot after \(name) differs. Actual schema:\n\(schema)")
+        #expect(try schema == Self.snapshot(after: name), "Snapshot after \(name)")
     }
 
     /// The schema after each migration, as committed: a released migration's SQL stays pinned once later ones exist.
@@ -265,10 +250,7 @@ struct MigrationTests {
         defer { try? pool.close() }
         try StoreMigrations.migrator().migrate(pool, upTo: identifier)
         let schema = try await pool.read(Self.schema)
-        #expect(
-            try schema == Self.snapshot(after: identifier),
-            "Snapshot after \(identifier) differs. Actual schema:\n\(schema)"
-        )
+        #expect(try schema == Self.snapshot(after: identifier), "Snapshot after \(identifier)")
     }
 
     /// What a database says about itself.
