@@ -6,7 +6,7 @@ As of 1 January 2027 the design is finished, much of M1 and M2 is on `main`, and
 
 "Delete everything" now clears the record in one transaction before Sight rebuilds the files (#258, M2-32). The browser list stays fixed during deletion (#257). The services for deletion and the browser list are on `main`. The app calls neither service. The first run now checks for the tab before opening in live mode.
 
-**Next for 1.0** comes the line at launch that starts recording (M6-14, piece 5). With it, live mode shows "Privacy and data" and the first run (M6-16, M1-16). The uninstall row follows (M6-03), then late signatures, the read deadline, charts and app names. M2-15 waits for the switch and the owner's choice of how the figures look.
+**The switch for 1.0** starts recording at launch (M6-14, piece 5). With it, live mode shows "Privacy and data" and the first run (M6-16, M1-16). Late signatures, the read deadline, charts and app names land as their reviews finish, before or after the switch. Only the uninstall row (M6-03) and M2-15 wait for the switch. M2-15 also waits for the owner's choice of how the figures look.
 
 ## 1. Approach
 
