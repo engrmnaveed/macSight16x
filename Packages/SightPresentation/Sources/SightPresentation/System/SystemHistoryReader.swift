@@ -36,6 +36,7 @@ final class SystemHistoryReader {
 
     /// The question whose read is under way, its deadline passed or not.
     private var question: Question?
+    private var requested: Set<SystemLine> = []
 
     /// Whether the deadline for opening or reading has passed.
     private(set) var isOverdue = false
@@ -68,9 +69,12 @@ final class SystemHistoryReader {
         from store: (any VitalsHistoryProvider)?,
         onAnswer: @escaping @MainActor (Answer) -> Void
     ) {
-        guard question != self.question else { return }
+        // A new line needs its own answer. A disappearing line can leave the read alone, and no change
+        // of lines restarts the deadline for opening the store.
+        guard question != self.question || (store != nil && !requested.isSuperset(of: lines)) else { return }
         cancel()
         self.question = question
+        requested = Set(lines)
         isOpening = store == nil
         let answer = { @MainActor (stored: (SystemLine) -> StoredHistory) in
             let stored = lines.map { ($0, stored($0)) }
@@ -102,6 +106,7 @@ final class SystemHistoryReader {
         }
         tasks = []
         question = nil
+        requested = []
         isOpening = false
         isOverdue = false
     }

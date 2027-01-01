@@ -37,6 +37,27 @@ struct SystemFeedAskingTests {
         #expect(world.feed.storeReads == 2)
     }
 
+    @Test func `an overdue read of other lines says nothing about a newly available battery`() async {
+        var table = SystemTable.laptop
+        let battery = BatteryMetric.source
+        table[battery] = .unavailable(.hardwareAbsent)
+        let store = FixtureHistory.known(0.4, through: Self.base)
+        let world = await World.make(table: table, history: .open(store), range: .day)
+        await store.hold()
+        await world.show(awaitingHistory: false)
+        await store.waitUntilHeld()
+        await world.deadline.pass()
+        await world.feed.settle()
+        await world.feed.take(world.provider.set(SystemTable.battery, of: battery))
+        await world.wakeup(at: 5, awaitingHistory: false)
+        #expect(world.feed.storeReads == 2)
+        #expect(world.overview?.cpu?.usage.note.missingHistory?.reason == .notRead)
+        #expect(world.overview?.battery?.charge.note.missingHistory == nil)
+        await store.release()
+        await world.feed.settle()
+        #expect(world.overview?.battery?.charge.history.points.first?.reading == .known(0.4))
+    }
+
     /// The memory source first answers while the store is reading the other lines. The store has said nothing
     /// about memory yet. Draw the answer once, and ask about memory at the next wakeup.
     @Test func `a line missing from the answer gets its history at the next wakeup`() async throws {

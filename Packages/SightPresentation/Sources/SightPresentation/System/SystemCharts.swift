@@ -57,7 +57,9 @@ struct SystemCharts: Sendable {
     /// can reuse the actual readings.
     func lastAnswer(to question: SystemHistoryReader.Question, of line: SystemLine) -> StoredHistory {
         guard question.generation == self.question?.generation else { return .notAnswered }
-        if failed.contains(line) { return .readFailed }
+        if failed.contains(line) {
+            return .readFailed
+        }
         guard question == self.question, let last = stored[line], last != .notRead else { return .notAnswered }
         return last
     }
