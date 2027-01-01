@@ -38,6 +38,31 @@ struct SystemCaptionTests {
 
     // MARK: Captions
 
+    @Test func `a minute of usage cannot give the peak for a whole day`() {
+        let day = CPUDetailSamples.detail(.last24Hours)
+        let since = now.addingTimeInterval(-60)
+        let local = VitalSeries(readInterval: nil, points: [VitalPoint(time: since, reading: .known(0.23))])
+        let missing = MissingHistory(reason: .notRead, shown: .since(since))
+        let short = SystemMetricLine(now: day.usage.now, history: local, note: ChartNote(missingHistory: missing))
+        func peak(_ usage: SystemMetricLine, _ user: SystemMetricLine, _ system: SystemMetricLine) -> String? {
+            let detail = CPUDetail(
+                now: now, range: day.range, usage: usage, user: user, system: system, cores: day.cores,
+                loadAverages: day.loadAverages, coreCount: day.coreCount, bootTime: day.bootTime, topUsers: nil
+            )
+            return CPUDetailModel(detail, formatter: formatter).history.peak
+        }
+        #expect(peak(short, day.user, day.system) == nil)
+        #expect(peak(short, short, day.system) == nil)
+        #expect(peak(short, short, short) != nil)
+        #expect(peak(day.usage, day.user, short) != nil)
+        let split = VitalSeries(readInterval: nil, points: [
+            VitalPoint(time: day.window.start, reading: .known(0.6)),
+            VitalPoint(time: now.addingTimeInterval(-30), reading: .unknown(.notReported)),
+            VitalPoint(time: now, reading: .known(0.6)),
+        ])
+        #expect(peak(SystemMetricLine(now: day.usage.now, history: split), day.user, day.system) == nil)
+    }
+
     @Test func `a minute of System time cannot describe the full day of User time`() {
         let day = CPUDetailSamples.detail(.last24Hours)
         let since = now.addingTimeInterval(-60)

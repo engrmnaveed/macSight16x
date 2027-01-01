@@ -174,7 +174,7 @@ struct CPUDetailModelTests {
         let detail = CPUDetail(
             now: now,
             range: .lastHour,
-            usage: line([(3000, 0.9), (600, 0.3)]),
+            usage: line([(3600, 0.1), (3000, 0.9), (600, 0.3), (0, 0.1)]),
             user: calm.user,
             system: calm.system,
             cores: calm.cores,

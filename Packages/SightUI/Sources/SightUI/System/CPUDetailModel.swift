@@ -163,7 +163,9 @@ struct CPUDetailModel {
                 SystemChartLine(metric: detail.user.drawn, style: .first),
                 SystemChartLine(metric: detail.system.drawn, style: .second),
             ],
-            peak: peak(of: detail.usage, in: detail.window, now: moment, formatter: formatter),
+            peak: peak(
+                of: detail.usage, covering: lines.map(\.line), in: detail.window, now: moment, formatter: formatter
+            ),
             caption: SystemPanelContext.caption(
                 [(VitalsText.cpu, detail.usage)] + lines,
                 now: moment,
@@ -235,14 +237,17 @@ struct CPUDetailModel {
 
     /// The caption of the chart's highest point of a line over a window: "Peak 71% at 9:14 AM" today, "Peak 71%
     /// yesterday at 9:14 AM" on another day. The highest of what the chart draws, the earliest if two are equal.
-    /// `nil` when the line has no known reading in the window: nothing is drawn, so nothing is named.
+    /// Leave it out if usage is missing over any part of either drawn line.
     static func peak(
         of line: SystemMetricLine,
+        covering lines: [SystemMetricLine] = [],
         in window: DateInterval,
         now: Date,
         formatter: SightFormatter
     ) -> String? {
-        guard let highest = line.drawn.lines(in: window).joined().max(by: { $0.value < $1.value }),
+        let usage = line.drawn.lines(in: window)
+        guard let highest = usage.joined().max(by: { $0.value < $1.value }),
+              lines.allSatisfy({ covers($0.drawn.lines(in: window), with: usage, peak: highest.value) }),
               let (shown, _) = VitalReadout.written(highest.value, line.now.unit, formatter, compactRates: false),
               case let .text(value) = shown
         else { return nil }
@@ -253,5 +258,22 @@ struct CPUDetailModel {
             )
         }
         return CPUDetailText.peak(value, at: formatter.clockTime(highest.time))
+    }
+
+    /// Each continuous run needs a single run of total usage spanning it, including both ends.
+    private static func covers(
+        _ runs: [[VitalSeries.Reading]],
+        with usage: [[VitalSeries.Reading]],
+        peak: Double
+    ) -> Bool {
+        var remaining = usage[...]
+        for run in runs {
+            guard let first = run.first, let last = run.last else { continue }
+            remaining = remaining.drop { ($0.last?.time ?? .distantPast) < first.time }
+            guard let total = remaining.first, let start = total.first, let end = total.last,
+                  start.time <= first.time, end.time >= last.time, run.allSatisfy({ $0.value <= peak })
+            else { return false }
+        }
+        return true
     }
 }
