@@ -104,6 +104,7 @@ final class RecordingTime: SamplingClock, StoreClock {
     let clock = ScriptedClock()
     let pageOffset = Mutex<TimeInterval>(0)
     let nextLook = Mutex(Duration.zero)
+    let watchedDeadline = Mutex<(until: Duration, requests: Int)?>(nil)
 
     func now() -> ClockReading {
         ClockReading(wall: wallTime(), monotonic: continuousTime() / .seconds(1))
@@ -120,6 +121,11 @@ final class RecordingTime: SamplingClock, StoreClock {
     func sleep(until deadline: Duration, tolerance: Duration) async throws {
         if tolerance == SamplingProvider.timerLeeway {
             nextLook.withLock { $0 = max($0, deadline) }
+        }
+        watchedDeadline.withLock {
+            if $0?.until == deadline {
+                $0?.requests += 1
+            }
         }
         try await clock.sleep(until: deadline)
     }
