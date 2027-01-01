@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import Foundation
+import SightActorsCore
 import SightCore
 import SightExplain
 import SightPresentation
@@ -122,7 +123,9 @@ struct UninstallRunTests {
             await Task.yield()
         }
     }
+}
 
+extension UninstallRunTests {
     @Test(arguments: [true, false], [true, false])
     func `only the chosen record goes and the app goes last`(keep: Bool, clean: Bool) async throws {
         let rig = try RecordingRig()
@@ -253,20 +256,34 @@ struct UninstallRunTests {
         #expect(try rig.count("SELECT count(*) FROM program_answer_debt") == (fails ? 1 : 0))
     }
 
-    @Test func `a list still being read has no display hold but blocks keeping the data`() async throws {
+    @Test func `a list still being read is applied before keeping the record`() async throws {
         let rig = try RecordingRig()
         let owner = try await rig.running()
-        let parts = try await Example().make(owner)
+        try await rig.record(1, by: owner, count: 1)
+        let example = Example()
+        let parts = try await example.make(owner)
         let pause = RecordingWait()
         defer { pause.release() }
-        rig.apps.answers.withLock { $0.wait = pause }
-        let change = Task { await owner.listsChanged() }
+        rig.apps.answers.withLock {
+            $0.named = .app(RecordingApps.app())
+            $0.wait = pause
+        }
+        let change = Task { await owner.checkDefaultBrowser() }
         try await pause.reached()
         #expect(await owner.changes.hold == nil)
-        #expect(await parts.isEarlierDeletionOwed() == .known(true))
-        #expect(await !parts.finishEarlierDeletion())
-        #expect(await parts.stopEverything(keepsRecord: true, within: .seconds(10)) == .stoppedStillOwing)
+        #expect(await owner.turnsUnderWay == 1)
+        let model = try await answer(parts, keep: true)
+        while example.events.isEmpty {
+            try Task.checkCancellation()
+            await Task.yield()
+        }
+        #expect(model.state == .preparing(nil))
+        #expect(try rig.places().flows == 1)
         pause.release()
-        _ = await change.value
+        await change.value
+        #expect(try await end(model) == .finished(app: .inTrash, record: .kept, leftovers: []))
+        #expect(try rig.count("SELECT count(*) FROM flow") == 1)
+        #expect(try rig.places() == .none)
+        _ = await owner.stop(.quit)
     }
 }
