@@ -44,7 +44,7 @@ struct CPUDetailModel {
         let lines: [SystemChartLine]
         /// "Peak 71% at 9:14 AM", or `nil` when no reading in the range is known.
         let peak: String?
-        /// What the chart says about history it cannot draw, from the first line that says anything.
+        /// History missing from the peak or the plotted lines, said once when all agree.
         let caption: String?
         /// Whether any line has a break.
         let hasBreaks: Bool
@@ -142,7 +142,6 @@ struct CPUDetailModel {
     /// no line (`VitalMetric.lines(in:)`), so it names no peak.
     private static func makeHistory(_ detail: CPUDetail, formatter: SightFormatter) -> History {
         let moment = detail.now
-        let all = [detail.usage, detail.user, detail.system]
         let lines: [(label: String, line: SystemMetricLine)] = [
             (DropdownText.user, detail.user), (DropdownText.system, detail.system),
         ]
@@ -165,8 +164,12 @@ struct CPUDetailModel {
                 SystemChartLine(metric: detail.system.drawn, style: .second),
             ],
             peak: peak(of: detail.usage, in: detail.window, now: moment, formatter: formatter),
-            caption: all.lazy.compactMap { $0.note.caption(now: moment, formatter: formatter) }.first,
-            hasBreaks: all.contains { $0.note.hasBreaks },
+            caption: SystemPanelContext.caption(
+                [(VitalsText.cpu, detail.usage)] + lines,
+                now: moment,
+                formatter: formatter
+            ),
+            hasBreaks: detail.usage.note.hasBreaks || lines.contains { $0.line.note.hasBreaks },
             axis: detail.range.axisLabels(endingAt: moment, formatter: formatter),
             spoken: SystemSpoken.chart(
                 VitalsText.cpu,

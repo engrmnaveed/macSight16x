@@ -92,7 +92,7 @@ extension SystemPanelContext {
                 lines: [SystemChartLine(metric: line.drawn, style: .neutral)],
                 scale: .fraction
             ),
-            notes: notes([line], state: state),
+            notes: notes([(label, line)], state: state),
             spoken: spoken(
                 label,
                 header: [value.spoken] + (detail.spoken.map { [$0] } ?? []),

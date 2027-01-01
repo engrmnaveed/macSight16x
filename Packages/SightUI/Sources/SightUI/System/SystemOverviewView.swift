@@ -23,9 +23,7 @@ extension EnvironmentValues {
 /// no other panel is one. Nothing animates, so Reduce Motion has nothing to turn off.
 ///
 /// Where a chart has a break, a sentence under the grid says what a break is, once for the whole view; each chart's
-/// caption ("Recorded since 9:14 AM") is under its own chart, or once under the grid where every chart that has one
-/// says
-/// the same.
+/// caption ("Recorded since 9:14 AM") is under its own chart, or once under the grid where all charts agree.
 public struct SystemOverviewView: View {
     private let overview: SystemOverview
     private let onOpenCPU: (@MainActor () -> Void)?

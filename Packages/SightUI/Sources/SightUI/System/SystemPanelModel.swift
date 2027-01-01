@@ -88,7 +88,7 @@ struct SystemPanelModel: Identifiable {
     let lines: [SystemChartLine]
     let scale: SparklineScale
     let keys: [SystemChartKey]
-    /// What the chart says about history it cannot draw, from the first line that says anything.
+    /// What the chart says about history it cannot draw, by line when they differ.
     let caption: String?
     /// Whether any line of the chart has a break.
     let hasBreaks: Bool
@@ -233,11 +233,10 @@ extension SystemPanelModel {
         overview.panels.compactMap { make($0, in: overview, formatter: formatter) }
     }
 
-    /// The words under the grid: the panels' captions, once when every panel that has one says the same. Otherwise
-    /// each caption stays under its own chart.
+    /// Share a caption under the grid only when every panel says it.
     static func captions(of panels: [Self]) -> (shared: String?, own: [SystemPanelKind: String]) {
         let said = panels.compactMap { panel in panel.caption.map { (panel.id, $0) } }
-        guard said.count > 1, Set(said.map(\.1)).count == 1 else {
+        guard said.count > 1, said.count == panels.count, Set(said.map(\.1)).count == 1 else {
             return (nil, Dictionary(uniqueKeysWithValues: said))
         }
         return (said[0].1, [:])
