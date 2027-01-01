@@ -245,8 +245,36 @@ struct PersonsBrowserStoreTests {
         let last = try await PersonsBrowserStore(database: database).keep(Self.app(), as: .added)
         #expect(![first.id, next.id].contains(last.id))
     }
+}
 
-    // MARK: - What it is told, and what it tells
+// MARK: - What it is told, and what it tells
+
+extension PersonsBrowserStoreTests {
+    @Test func `text in place of the list number refuses the read`() async throws {
+        let fixture = try await Fixture()
+        try await fixture.flows.pool.write { connection in
+            try connection.execute(sql: """
+            DROP TABLE own_browsers_used;
+            CREATE TABLE own_browsers_used (id INTEGER PRIMARY KEY, sequence TEXT);
+            INSERT INTO own_browsers_used VALUES (1, 'unknown');
+            """)
+        }
+        #expect(await Self.refusal { _ = try await fixture.store.ownListUsed() } == .notRead)
+    }
+
+    /// No stored value can change the type of count(*). Give the writer a count that returns text.
+    @Test func `text in place of the count refuses the addition`() async throws {
+        let fixture = try await Fixture()
+        let first = try await fixture.store.keep(Self.app(), as: .added)
+        try await fixture.flows.pool.write { connection in
+            connection.add(function: DatabaseFunction("count", argumentCount: 0) { _ in "many" })
+            #expect(try String.fetchOne(connection, sql: StoreSQL.personsBrowsersAdded) == "many")
+        }
+        #expect(await Self.refusal {
+            try await fixture.store.keep(Self.app("/Applications", "Other"), as: .added)
+        } == .notWritten)
+        #expect(try await fixture.store.browsers() == [first])
+    }
 
     @Test func `the number of the own list is the last one noted`() async throws {
         let fixture = try await Fixture()

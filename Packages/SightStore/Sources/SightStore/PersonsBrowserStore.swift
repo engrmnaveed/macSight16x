@@ -48,7 +48,8 @@ public struct PersonsBrowserStore: PersonsBrowserKeeper {
     /// The number of the last list of Sight's own that was used, or `nil` before the first.
     public func ownListUsed() async throws(PersonsBrowserRefusal) -> Int? {
         try await read("read the number of the own list") { connection in
-            try Int.fetchOne(connection, sql: StoreSQL.ownBrowsersUsed)
+            let statement = try connection.makeStatement(sql: StoreSQL.ownBrowsersUsed)
+            return try FlowRow.fetchOne(statement, [:])?.value("sequence")
         }
     }
 
@@ -72,7 +73,9 @@ public struct PersonsBrowserStore: PersonsBrowserKeeper {
                 return try Self.update(known, to: app, in: connection)
             }
             if ground == .added {
-                let added = try Int.fetchOne(connection, sql: StoreSQL.personsBrowsersAdded) ?? 0
+                let statement = try connection.makeStatement(sql: StoreSQL.personsBrowsersAdded)
+                guard let row = try FlowRow.fetchOne(statement, [:]) else { throw FlowRowRefusal.missing }
+                let added: Int = try row.value("added")
                 guard added < Self.addedLimit else { throw PersonsBrowserRefusal.tooMany }
             }
             let columns = app.columns + ["ground": ground.code, "since": time.stored]
