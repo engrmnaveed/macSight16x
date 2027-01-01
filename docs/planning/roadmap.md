@@ -117,7 +117,7 @@ Things Claude Code cannot do. Plan around them; do not let a ticket block silent
 | Sessions, clocks, login and Help | As for the visit above | One session beside a real agent that starts one of its own kind. Measure how fast the two clocks part over several days. Try opening at login with a signed build (M1-15), and a connection through a proxy or VPN (M6-04) |
 | Comparison and update | As for the visit above | One unsigned build to compare with the other two (M6-01). Later, the first install of an update (M6-02) |
 | The key that signs app updates (M6-02, #267) | Owner | **Made** on 1 January 2027. macOS asked before it was used |
-| Where the list of versions is published: a host name under the owner's own domain (decision #180). The owner makes its DNS record and turns GitHub Pages on for it | Owner | Before 1.0 |
+| The host name for the list of versions under the owner's domain (#180, #271) | Owner | Point the name to GitHub Pages only with the first release. The lead will publish the address and public key together in the repository beforehand (M6-02) |
 | Where the update key belongs (M6-02, #267) | Owner | **Decided** on 1 January 2027. Use the login keychain, remove automatic access for the program that made the key and allow each expected use once |
 | The key that signs the registry and the other data files, kept outside the repository | Owner | Before the first version that refreshes them between releases |
 | The Developer ID certificate and the notarization credentials, kept outside the repository. The certificate is a Developer ID Application one from Apple's newer authority, G2, and lasts one year | Owner | Both exist in the owner's login keychain. The release script has used neither yet (M6-01). Renew the certificate each year |
