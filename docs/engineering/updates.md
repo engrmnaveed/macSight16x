@@ -95,7 +95,7 @@ Seven settings in `project.yml` hold it:
 | Setting | What it holds |
 |---|---|
 | `SIGHT_UPDATES` | The switch. Empty in the file. Only the script that makes a release passes `YES`, on the command line |
-| `SIGHT_UPDATE_FEED_YES`, `SIGHT_UPDATE_KEY_YES` | The two places: the address of the list of versions, and the public half of the update key. Both are empty until the maintainer gives them, together |
+| `SIGHT_UPDATE_FEED_YES`, `SIGHT_UPDATE_KEY_YES` | The two places: the address of the list of versions, and the public half of the update key. The maintainer gave both, together, on January 1, 2027. Neither stands there without the other |
 | `SIGHT_UPDATE_FEED_`, `SIGHT_UPDATE_KEY_` | What a build without the switch reads instead of the two places. Always empty. They have to be set: a name that nothing sets can be given a value by an environment variable, or by a person's own `Config/Signing.local.xcconfig` |
 | `SIGHT_UPDATE_FEED`, `SIGHT_UPDATE_KEY` | What a build gets: with the switch, what stands in the two places; without it, nothing |
 

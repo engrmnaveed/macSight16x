@@ -35,7 +35,7 @@ Without a signature that is all. For a release and a trial, §6 says what comes 
 - **The version is its last candidate** but for the two numbers in `project.yml`, the change log and the list of tags that do not count, so that what people tried is what goes out. If no candidate was tagged, the script says so and goes on. That a version with a new first or second number has a candidate first is a rule for the person who releases, and not one the script holds.
 - **The app has an address and a key for its updates.** `project.yml` has a place for each, and only a build with the switch `SIGHT_UPDATES=YES` gets what stands there. The script passes the switch for a tag and for nothing else, so an app built from a commit alone never asks for an update. An empty place is refused with that reason, and one that the script cannot read with another, since a different person mends each. It then runs `Scripts/check-update-key.swift` of the same commit twice: on the sources before the build, and with `--release` on the finished app, since only the app itself shows what a build put into it. A no from either stops the run.
 
-**No tag passes these today:** there is no change log on `main`, and the places in `project.yml` for the address and the key of the updates are empty (M6-02).
+**No tag passes these today:** there is no change log on `main`.
 
 **Before tagging**, check that the notes can go into the XML list. From the root of the commit you plan to tag, run the following check. It quotes the text as the writer does. On success it prints nothing. If it reports an invalid character, remove it from the indicated line of `CHANGELOG.md` and check again before tagging. A bell, a form feed and U+FFFF are examples.
 
