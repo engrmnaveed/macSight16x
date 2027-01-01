@@ -245,9 +245,10 @@ struct CPUDetailModel {
         now: Date,
         formatter: SightFormatter
     ) -> String? {
-        let usage = line.drawn.lines(in: window)
+        let usage = SystemChartGeometry.runs(of: line.drawn, in: window)
+        let parts = lines.map { SystemChartGeometry.runs(of: $0.drawn, in: window) }
         guard let highest = usage.joined().max(by: { $0.value < $1.value }),
-              lines.allSatisfy({ covers($0.drawn.lines(in: window), with: usage, peak: highest.value) }),
+              parts.allSatisfy({ covers($0, with: usage, peak: highest.value) }),
               let (shown, _) = VitalReadout.written(highest.value, line.now.unit, formatter, compactRates: false),
               case let .text(value) = shown
         else { return nil }
