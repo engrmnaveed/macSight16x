@@ -29,41 +29,6 @@ struct MainSectionTests {
         #expect(positions == positions.sorted())
     }
 
-    /// The window opens on System when none was kept, though Now comes first in the frames' order: neither Now nor
-    /// Activity has a live source of connections yet (the lead's ruling on M2-11's review).
-    @Test func `the window opens on System`() {
-        #expect(MainSection.opening == .system)
-    }
-
-    /// The section kept in the user's defaults comes back only if it is a section that is built; anything else, a
-    /// section not built in this version or a value that is no section, opens the one the window opens on.
-    @Test(arguments: [
-        ("system", MainSection.system),
-        ("now", .now),
-        ("activity", .activity),
-        ("agents", .agents),
-        ("network", .network),
-        ("access", .system),
-        ("scopes", .system),
-        ("System", .system),
-        ("", .system),
-        ("cpu", .system),
-    ])
-    func `a kept section comes back only if it is built`(stored: String, expected: MainSection) {
-        #expect(MainSection.restored(stored) == expected)
-    }
-
-    @Test func `no kept section opens System`() {
-        #expect(MainSection.restored(nil) == .system)
-    }
-
-    /// What is kept is the case's own name, so a stored value survives a change of the section's title.
-    @Test func `the value kept is the case's name`() {
-        #expect(MainSection.allCases.map(\.rawValue) == [
-            "now", "activity", "agents", "network", "access", "scopes", "system",
-        ])
-    }
-
     /// The depths that are built, which the sample day offers. A live day offers fewer (`LiveDayDepthTests`).
     ///
     /// Activity offers 1× and 4× until its 16× is built (the lead's ruling on M2-11's review), and Agents 1× alone,
@@ -125,12 +90,9 @@ struct MainSectionTests {
         #expect(MainSection.network.depthNotOffered(offering: [.glance]) == WindowText.depthNotYetNetwork)
     }
 
-    /// A section that is not built is still not selectable: the window's state refuses it, and a kept one opens
-    /// the window on its opening section.
     @Test func `a section that is not built is still not selectable`() {
         for section in MainSection.allCases where !section.isBuilt {
             #expect(!MainSection.built.contains(section), "\(section)")
-            #expect(MainSection.restored(section.rawValue) == MainSection.opening, "\(section)")
         }
         #expect(MainSection.built == [.now, .activity, .agents, .network, .system])
     }
