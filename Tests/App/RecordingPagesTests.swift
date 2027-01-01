@@ -283,6 +283,7 @@ extension RecordingPagesTests {
             actions.deleting.confirm()
             try await rig.wait { await run.owner.deletion != nil }
             #expect(models.deleting.stage == .deleting)
+            #expect(await run.owner.standing == .opening)
             #expect(run.pages.report.standing != .recording)
             #expect(run.pages.report.notice == .deleting)
             #expect(run.activity.page == .unavailable(RecordingNotice.deleting.line))

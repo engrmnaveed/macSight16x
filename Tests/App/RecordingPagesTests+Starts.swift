@@ -15,13 +15,13 @@ import Testing
 
 extension RecordingPagesTests {
     enum Failure: CaseIterable, Sendable {
-        case second, link, damaged, newer, locked, lists, unknown, refused
+        case second, link, damaged, newer, locked, lists, unknown, clock, refused
 
         var notice: RecordingNotice {
             switch self {
             case .second: .anotherCopy
             case .link, .locked: .notOpened
-            case .refused: .paused
+            case .clock, .refused: .paused
             case .damaged: .damage
             case .newer: .newer
             case .lists: .lists
@@ -47,6 +47,12 @@ extension RecordingPagesTests {
                 case .damaged: throw StoreError.failedIntegrityCheck
                 case .newer: throw StoreError.newerSchema
                 case .locked: throw StoreError.cannotOpen
+                case .clock:
+                    let database = try await open(url)
+                    try rig.execute("""
+                    CREATE TRIGGER refuse BEFORE INSERT ON metric_progress BEGIN SELECT RAISE(ABORT, 'no'); END
+                    """)
+                    return database
                 case .refused:
                     let database = try await open(url)
                     try rig.execute("""
@@ -121,6 +127,7 @@ extension RecordingPagesTests {
         #expect(run.pages.report.notice == failure.notice)
         #expect(run.showing(failure.notice))
         #expect(run.presenter.picture != nil && run.now.vitalsBuilt > 0)
+        #expect(run.pages.report.hasStore == [Failure.clock, .refused, .lists, .unknown].contains(failure))
         if failure == .refused {
             guard case .open = run.wiring.history.current.state else { throw Missing.page }
             await run.pages.privacy.refresh()
