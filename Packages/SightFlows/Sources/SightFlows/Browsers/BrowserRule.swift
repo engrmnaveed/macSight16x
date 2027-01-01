@@ -191,11 +191,6 @@ enum BrowserRule {
         list.hasSignature { couldBe($0, path) }
     }
 
-    /// The same, of Sight's own list alone.
-    static func couldBeOnOwnList(_ path: ObservedString, of list: BrowserList) -> Bool {
-        list.signatures.contains { couldBe($0, path) }
-    }
-
     /// The same, of the programs on it that are macOS's. The reader says of no program that it is macOS's unless its
     /// signature was confirmed, so of one that was not only the file's name tells.
     static func couldBeListedOfMacOS(_ path: ObservedString, in list: BrowserList) -> Bool {

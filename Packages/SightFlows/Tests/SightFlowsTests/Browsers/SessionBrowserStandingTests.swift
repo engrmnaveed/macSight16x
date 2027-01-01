@@ -125,7 +125,11 @@ struct SessionBrowserStandingTests {
         ),
         Case(
             "one whose signature cannot be read, with the file name of such an app",
-            known("/opt/copy/Example Web"), notCovered, .notABrowser, told: .mayBeABrowser
+            known("/opt/copy/Example Web"), notCovered, .mayBeABrowser
+        ),
+        Case(
+            "one with the same file name but a signature of its own",
+            known("/opt/copy/Example Web"), honest, .notABrowser
         ),
         Case(
             "one beside such an app, whose name begins alike",
