@@ -43,8 +43,13 @@ enum SystemChartGeometry {
     /// readings that share a time made one, thinned to `columns` pixel columns. A window with nothing in it gives
     /// none.
     static func readings(of metric: VitalMetric, in window: DateInterval, columns: Int) -> [[VitalSeries.Reading]] {
+        ChartDecimation.decimate(runs(of: metric, in: window), in: window, columns: columns)
+    }
+
+    /// The same runs for drawing, peak coverage and speech. Thinning preserves each run's high.
+    static func runs(of metric: VitalMetric, in window: DateInterval) -> [[VitalSeries.Reading]] {
         guard window.duration > 0 else { return [] }
-        return ChartDecimation.decimate(metric.lines(in: window).map(collapsed), in: window, columns: columns)
+        return metric.lines(in: window).map(collapsed)
     }
 
     /// A line with the readings that share a time made one: the later stands.

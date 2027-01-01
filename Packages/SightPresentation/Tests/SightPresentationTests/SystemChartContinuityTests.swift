@@ -51,4 +51,27 @@ struct SystemChartContinuityTests {
         }
         feed.close()
     }
+
+    @Test(arguments: SystemRange.allCases)
+    func `the peak and spoken highs agree with the newest reading over a bucket mean`(range: SystemRange) async throws {
+        let world = await SystemWorld.make(range: range)
+        var values = SystemValues()
+        values.user = { (5 ... 6).contains(History.seconds($0)) ? 0.5 : 0.1 }
+        values.system = { (5 ... 6).contains(History.seconds($0)) ? 0.3 : 0.1 }
+        values.usage = { (5 ... 6).contains(History.seconds($0)) ? 0.8 : 0.2 }
+        await world.provider.record((-60 ... 7).map { SystemSample.cpu(at: History.at(Double($0)), values) })
+        world.clock.set(History.at(7.2))
+        await world.show(.cpu)
+        let detail = try #require(world.detail)
+        let history = CPUDetailModel(detail, formatter: FixedRendering.formatter).history
+        let hour = range == .hour
+        #expect(history.peak?.hasPrefix(hour ? "Peak 80%" : "Peak 20%") == true)
+        for line in [detail.user, detail.system] {
+            let runs = SystemChartGeometry.readings(of: line.drawn, in: detail.window, columns: 1)
+            let high = try #require(runs.joined().map(\.value).max())
+            let spoken = FixedRendering.formatter.spokenPercent(fraction: high)
+            #expect(history.spoken.value.contains("highest \(spoken) at"))
+        }
+        world.feed.close()
+    }
 }

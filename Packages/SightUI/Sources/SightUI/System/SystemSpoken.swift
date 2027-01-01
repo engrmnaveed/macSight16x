@@ -36,7 +36,8 @@ enum SystemSpoken {
                 formatter: formatter
             ).spoken
             var parts = lines.count > 1 ? [item.label, value] : [value]
-            if let peak = item.line.drawn.lines(in: window).joined().max(by: { $0.value < $1.value }),
+            let runs = SystemChartGeometry.runs(of: item.line.drawn, in: window)
+            if let peak = runs.joined().max(by: { $0.value < $1.value }),
                let (_, spoken) = VitalReadout.written(peak.value, item.line.now.unit, formatter, compactRates: false)
             {
                 // Today it is "at 9:14 AM"; another day carries its day: "yesterday at 9:02 AM".
