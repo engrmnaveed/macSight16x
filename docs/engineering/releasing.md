@@ -37,6 +37,17 @@ Without a signature that is all. For a release and a trial, §6 says what comes 
 
 **No tag passes these today:** there is no change log on `main`, and the places in `project.yml` for the address and the key of the updates are empty (M6-02).
 
+**Before tagging**, check that the notes can go into the XML list. From the root of the commit you plan to tag, run the following check. It quotes the text as the writer does. On success it prints nothing. If it reports an invalid character, remove it from the indicated line of `CHANGELOG.md` and check again before tagging. A bell, a form feed and U+FFFF are examples.
+
+```sh
+python3 -I - <<'PY'
+from pathlib import Path
+from xml.etree.ElementTree import fromstring
+from xml.sax.saxutils import escape
+fromstring("<notes>" + escape(Path("CHANGELOG.md").read_text(encoding="utf-8")) + "</notes>")
+PY
+```
+
 **When a tag was pushed by mistake,** as `v1.0`, or `v10.0.0` for `v1.0.0`, it would stop every version, or every one below it. Do this:
 
 1. Publish nothing from it, and leave it on GitHub where it is. A `v` tag is not moved and not deleted, since whoever fetched it still has it.
@@ -403,7 +414,7 @@ After the four steps, on the very app that they looked at:
 
 ### 6.4 A release
 
-1. Do what §2 asks before a version's tag is pushed. Push the tag alone.
+1. Check the notes as in §1 before tagging and do what §2 asks before pushing. Push the tag alone.
 2. Take the tag and the commit from the message that announces them, and not from GitHub's page: the script holds the one to the other.
 
    ```bash
@@ -450,7 +461,7 @@ After the four steps, on the very app that they looked at:
 
    The command checks the tag and commit on `main`, the two scripts against the tag, and the public releases through the last page. The tag must be the newest final. It downloads that release’s disk image and `SHA256SUMS` and checks both against the finished files. It repeats the signature, notarization and ticket checks on the image, opens it read-only and asks the app inside for its signatures, notarization and release settings. The match to the finished image carries forward step 8’s comparison of the app’s files.
 
-   Under `## VERSION` in the tag’s `CHANGELOG.md`, give the version without the v. Its changes must fit in 4,096 UTF-8 bytes and 40 lines. The command quotes them as plain text. After building the reader and checking the earlier list, it signs the downloaded bytes and then the list. Allow each use individually. It verifies both signatures with the key in the app, and has Sight read the signed result on this Mac ([updates.md](updates.md) §4.4). **Verify** on the first run that the pinned signing tool gives both raw signatures and the reader confirms the result. Tests use stand-ins for signing and release services.
+   The command quotes the notes from the tag’s `CHANGELOG.md` as plain text. Sight shortens them for display. After building the reader and checking the earlier list, the command signs the downloaded bytes and then the list. Allow each use individually. It verifies both signatures with the key in the app, and has Sight read the signed result on this Mac ([updates.md](updates.md) §4.4). **Verify** on the first run that the pinned signing tool gives both raw signatures and the reader confirms the result. Tests use stand-ins for signing and release services.
 
 7. Only on success, publish `.build/releases/list-TAG/appcast.xml` unchanged on Pages. The command publishes nothing. Compare the served file byte for byte with the finished one. Stop and investigate any difference. Keep your own copy of the file you published apart from the place that serves it.
 

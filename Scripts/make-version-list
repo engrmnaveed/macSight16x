@@ -52,11 +52,6 @@ def block(body, signed):
     return MARK + f"edSignature: {signature(signed)}\nlength: {len(body)}\n-->\n".encode()
 
 
-def check_notes(notes):
-    require(notes and len(notes.encode()) <= 4096 and len(notes.splitlines()) <= 40)
-    require(any(c.isprintable() and not c.isspace() for c in notes))
-
-
 def fields(item):
     return (f"<item><title>{item.version}</title>\n"
             f"<sparkle:version>{item.build}</sparkle:version>\n"
@@ -221,7 +216,7 @@ class Writer(r.Tools):
             tag = "v" + item.version
             self.order(item.build, item.minimum, last)
             last = item.build
-            check_notes(item.notes)
+            require(item.notes and item.notes.strip())
             require(re.fullmatch("[1-9][0-9]*", item.length))
             require(item.url == address(tag, r.image_name(r.Request("release", tag, None), self)))
         # No other markup, spelling, extra attribute, duplicate or ignored field may disappear.
@@ -250,9 +245,13 @@ class Writer(r.Tools):
         prefix = self.body.read_bytes().removesuffix(b"</channel></rss>\n") if old else b""
         self.step = "A release is invalid, repeated or out of order."
         self.order(self.build, self.minimum, old[-1].build if old else "0")
-        self.step = "Correct or shorten this version’s plain-text notes."
-        notes = r.changes_text(self.checkout.read("CHANGELOG.md"), self.version)
-        check_notes(notes)
+        self.step = "The tag needs one change log entry with notes for this version."
+        # Mark illegal XML characters before changes_text strips whitespace such as a final form feed.
+        log = re.sub(r"[\x00-\x08\x0b\x0c\x0e-\x1f\ufffe\uffff]", "\0", self.checkout.read("CHANGELOG.md"))
+        notes = r.changes_text(log, self.version)
+        require(notes)
+        self.step = "This version’s notes contain a character that XML cannot represent."
+        require("\0" not in notes)
         self.step = "Couldn’t sign the published image with the app’s update key."
         self.measured()
         signed = self.sign(self.image)
