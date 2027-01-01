@@ -184,7 +184,7 @@ class Writer(r.Tools):
         require(self.library.files["bin/sign_update"][0] == "100755" and tool.resolve() == tool)
         require(r.contents(str(self.pinned)) == self.library.files)
         said = self.expect([str(tool), "--account", self.account, "-p", str(path)], self.step,
-                           env={"HOME": r.account_home()})
+                           env={"HOME": r.account_home()}, minutes=r.SIGN)
         return signature(said.removesuffix("\n"))
 
     def read(self, path):
@@ -254,6 +254,7 @@ class Writer(r.Tools):
         require("\0" not in notes)
         self.step = "Couldn’t sign the published image with the app’s update key."
         self.measured()
+        r.say("Stay at the Mac for two questions from macOS about sign_update. Choose Allow, never Always Allow.")
         signed = self.sign(self.image)
         self.measured()
         self.verify(self.image, signed)
