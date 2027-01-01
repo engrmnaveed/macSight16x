@@ -5191,7 +5191,7 @@ The footer is E5's: "No accounts, no telemetry, no advertising."
 | Fixed, all in view | Scrolls past the window's limit, 700 pt or less (§17.4) | Four rows of times are longer than two menus |
 | No question, no list | Two sheets | No frame draws them |
 
-**Before the live switch lands** (M6-14), somebody looks at its question in the virtual machine, over a made-up record, with Keyboard navigation on: which button has the focus as it opens. It must not be "Delete everything", which is the first in the order: the space bar would press it. That piece does not merge before. If the focus is there, it has to start on Cancel (`defaultFocus`); nothing asks for that unseen. No test can say: in a window that is never shown SwiftUI gives its buttons no focus, also where the test answers that Keyboard navigation is on (tried on macOS 27.2).
+**Before the live switch lands** (M6-14), somebody looks at its question over a record that is not the person's own (in the virtual machine with a made-up record, or with the record in a private folder), with Keyboard navigation on: which button has the focus as it opens. It must not be "Delete everything", which is the first in the order: the space bar would press it. That piece does not merge before. If the focus is there, it has to start on Cancel (`defaultFocus`); nothing asks for that unseen. No test can say: in a window that is never shown SwiftUI gives its buttons no focus, also where the test answers that Keyboard navigation is on (tried on macOS 27.2).
 
 **The erase reaches Now** and the source of its lines since the last look (§16.5) through the same call to `BrowserSessions.beginAgain()` as the other pages (§13.14), even while Now is out of sight.
 
