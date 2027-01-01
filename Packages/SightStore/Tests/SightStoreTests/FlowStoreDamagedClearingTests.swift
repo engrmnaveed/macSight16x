@@ -81,6 +81,25 @@ struct FlowStoreDamagedClearingTests {
 
     // MARK: - Processes
 
+    @Test func `a NULL platform flag cannot hide a renamed macOS browser helper`() async throws {
+        let helper = BrowserSignature(
+            teamIdentifier: nil, signingIdentifier: "com.example.web-part", programName: "web-part"
+        )
+        let list = Made.unrelated.union(BrowserList(bundlePaths: [], signatures: [helper]))
+        let signing = SigningIdentity(
+            signingIdentifier: ObservedString(helper.signingIdentifier), teamIdentifier: nil,
+            isPlatformBinary: true, isAdHoc: false, validity: .anchoredToApple
+        )
+        let copy = try MadeProgram.copy.process(5001).with(signing: .known(signing))
+        let fixture = try await FlowStoreFixture.make()
+        try await fixture.write(MadeFlow(1, Made.attribution(of: .system, process: copy)).opened(fixture.looks))
+        try await fixture.store.runJobs(at: Made.time(180))
+        try await FlowStartGateTests.checkTables(fixture.store, places: 1)
+        try await fixture.damage("UPDATE process SET platform = NULL")
+        try await fixture.store.scrubFarEnds(of: list)
+        try await FlowStartGateTests.checkTables(fixture.store, places: 0)
+    }
+
     /// The processes of a store in which each connected once, by number.
     enum Process: Int, CaseIterable {
         /// A listed browser's program under another name, its signature read, and not read.
