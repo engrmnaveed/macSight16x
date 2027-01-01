@@ -270,7 +270,7 @@ Budgets are targets to validate in the M0 spikes, measured on a base-model Apple
 | NFR-4 | Network extension crash-free rate of 99.9% of sessions. If it crashes repeatedly, filtering disables itself and tells the person |
 | NFR-5 | Default data retention: 30 days of flows, one year of aggregates, captures deleted after seven days; all configurable; all local. Connection records are also held under a size cap, a setting from 512 MB to 4 GB whose default follows the size of the Mac's disk: 512 MB for 256 GB, 1 GB for 512 GB, 2 GB for 1 TB, 3 GB for 2 TB, 4 GB for 4 TB and above (the owner's ruling, 16 Dec 2026) |
 | NFR-6 | No outbound connections from the app except update and registry checks, each with an off switch, each visible in the app's own activity |
-| NFR-7 | Accessibility: full VoiceOver labeling, keyboard access to every control, 4.5:1 text contrast, no meaning by color alone, Reduce Motion, Reduce Transparency and Increase Contrast respected |
+| NFR-7 | Accessibility: spoken labels written for every control and figure, keyboard access to every control, 4.5:1 text contrast, no meaning by color alone, Reduce Motion, Reduce Transparency and Increase Contrast respected. Trying the app with VoiceOver comes after 1.0, and until then nothing says that it was tried |
 | NFR-8 | Works across the Liquid Glass appearance range, from clear to tinted, in light and dark |
 | NFR-9 | English at launch, strings externalized and layouts tolerant of 40% longer text |
 | NFR-10 | Observed data (host names, process names, arguments, file names) is treated as untrusted input everywhere it is displayed, stored or processed |

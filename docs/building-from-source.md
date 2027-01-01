@@ -30,7 +30,9 @@ The build says little while it runs. When it is done, its last line is the path 
 …/macSight16x/.build/DerivedData/Build/Products/Debug/16x Sight.app
 ```
 
-What it builds is in the folder `.build` inside the repository. The app is signed for your own Mac only, so it is not one to hand on to others.
+What it builds is in the folder `.build` inside the repository. A Release build without a developer team doesn't start, because macOS won't load the update library into it. Use the Debug build above. To measure a Release build, add `ENABLE_HARDENED_RUNTIME=NO`.
+
+The app is signed for your own Mac only, so it is not one to hand on to others.
 
 ## 3. Run it with sample data
 
@@ -41,7 +43,7 @@ open ".build/DerivedData/Build/Products/Debug/16x Sight.app" --args --demo
 **No window opens.** Sight lives in the menu bar: look for a small grid of cells.
 
 - **Click it** for Glance, the panel with the vitals and the sample day's agents.
-- **Right-click it** for a menu. Its first line reads "Demo mode: sample data, not this Mac". "Open 16x Sight" opens the window, with the sections Now, Activity, Agents, Network and System.
+- **Right-click it** for a menu. Its first line reads "Demo mode: sample data and planned features". "Open 16x Sight" opens the window, with the sections Now, Activity, Agents, Network and System.
 
 Everything you see is a made-up day. Demo mode stores nothing of it, only where the window was. It also shows parts that are planned for later versions, such as a connection that was stopped: no build can hold or stop one.
 
