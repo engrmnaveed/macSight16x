@@ -30,6 +30,10 @@ Two runs, and not one, because Xcode goes by a package's Package.resolved only w
 committed file (docs/engineering/store.md §13), and a look at the file after the build would find the two the same
 whatever was built. This check does not rely on the option.
 
+That originHash is the SHA-256 of Package.swift is what the SwiftPM of our pinned Xcode was seen to write, and not a
+documented promise. **Verify** on the day Xcode moves: if a later SwiftPM computes it another way, `resolve` does not
+help, and this comparison is what has to change.
+
 What it does not see: a change to the sources during the build that was undone before this check; a checkout whose own
 git objects were rewritten to fit changed files; and most packages of ours, which the project names by their folders:
 Xcode's record lists few of them or none. project.yml names them all.
