@@ -38,6 +38,55 @@ struct SystemCaptionTests {
 
     // MARK: Captions
 
+    @Test func `a minute of System time cannot describe the full day of User time`() {
+        let day = CPUDetailSamples.detail(.last24Hours)
+        let since = now.addingTimeInterval(-60)
+        let failure = MissingHistory(reason: .notRead, shown: .since(since))
+        let system = SystemMetricLine(
+            now: day.system.now,
+            history: VitalSeries(readInterval: nil, points: [VitalPoint(time: since, reading: .known(0.1))]),
+            note: ChartNote(missingHistory: failure)
+        )
+        let detail = CPUDetail(
+            now: now, range: day.range, usage: day.usage, user: day.user, system: system, cores: day.cores,
+            loadAverages: day.loadAverages, coreCount: day.coreCount, bootTime: day.bootTime, topUsers: nil
+        )
+        let caption = CPUDetailModel(detail, formatter: formatter).history.caption
+        #expect(caption?.contains("this chart") != true)
+    }
+
+    @Test func `a partial history failure names the affected rate`() throws {
+        let day = SystemSamples.overview(.last24Hours)
+        let context = SystemPanelContext(overview: day, formatter: formatter)
+        let rates = try #require(day.network)
+        let failure = MissingHistory(reason: .notRead, shown: .lastHour)
+        let sent = SystemMetricLine(rates.sent.now, note: ChartNote(missingHistory: failure))
+        let panel = context.network(SystemNetworkPanel(received: rates.received, sent: sent))
+        let caption = try #require(panel.caption)
+        #expect(caption.contains(SystemText.sentKey))
+        #expect(caption.contains(ChartText.historyNotRead))
+        let empty = MissingHistory(reason: .notRead, shown: .nothing)
+        let none = SystemMetricLine(now: rates.sent.now, history: .empty, note: ChartNote(missingHistory: empty))
+        let missing = context.network(SystemNetworkPanel(received: rates.received, sent: none))
+        #expect(missing.caption?.contains("this chart") != true)
+    }
+
+    @Test func `different start dates name each rate`() throws {
+        let day = SystemSamples.overview(.last24Hours)
+        let rates = try #require(day.network)
+        let first = ChartNote(recordedSince: now.addingTimeInterval(-1800))
+        let second = ChartNote(recordedSince: now.addingTimeInterval(-600))
+        let panel = SystemPanelContext(overview: day, formatter: formatter).network(SystemNetworkPanel(
+            received: SystemMetricLine(rates.received.now, note: first),
+            sent: SystemMetricLine(rates.sent.now, note: second)
+        ))
+        let caption = try #require(panel.caption)
+        #expect(caption.contains(SystemText.receivedKey))
+        #expect(caption.contains(SystemText.sentKey))
+        #expect(caption.contains(formatter.clockTime(now.addingTimeInterval(-1800))))
+        #expect(caption.contains(formatter.clockTime(now.addingTimeInterval(-600))))
+    }
+
     @Test func `a caption every chart shares is said once, under the grid`() {
         func model(_ kind: SystemPanelKind, _ caption: String?) -> SystemPanelModel? {
             let overview = SystemSamples.overview()
@@ -57,6 +106,9 @@ struct SystemCaptionTests {
         let same = [model(.cpu, "Recorded since 9:52 AM"), model(.memory, "Recorded since 9:52 AM")].compactMap(\.self)
         #expect(SystemPanelModel.captions(of: same).shared == "Recorded since 9:52 AM")
         #expect(SystemPanelModel.captions(of: same).own.isEmpty)
+        let mixed = same + [model(.network, nil)].compactMap(\.self)
+        #expect(SystemPanelModel.captions(of: mixed).shared == nil)
+        #expect(SystemPanelModel.captions(of: mixed).own.count == 2)
         let different = [model(.cpu, "Recorded since 9:52 AM"), model(.memory, "Recorded since Dec 1")]
             .compactMap(\.self)
         #expect(SystemPanelModel.captions(of: different).shared == nil)

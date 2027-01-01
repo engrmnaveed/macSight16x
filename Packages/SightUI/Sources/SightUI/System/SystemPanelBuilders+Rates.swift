@@ -21,7 +21,7 @@ extension SystemPanelContext {
                 help: help([panel.received.now, panel.sent.now])
             ),
             chart: chart,
-            notes: notes([panel.received, panel.sent], state: state, offlineLine: offlineLine),
+            notes: notes(lines, state: state, offlineLine: offlineLine),
             spoken: spoken(
                 SystemText.network,
                 header: [
@@ -64,7 +64,7 @@ extension SystemPanelContext {
             state: state,
             header: SystemPanelModel.Header(value: value, detail: detail, bar: bar, help: help([panel.free])),
             chart: chart,
-            notes: notes([panel.read, panel.write], state: state),
+            notes: notes(lines, state: state),
             spoken: self.spoken(
                 SystemText.disk,
                 header: spoken + (bar.map { [$0.spoken.value] } ?? []),

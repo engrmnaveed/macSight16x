@@ -48,9 +48,28 @@ struct SystemPanelContext {
 
     // MARK: Under the chart
 
+    /// A caption applies to the whole chart only if all its lines say the same, including those with no note.
+    static func caption(_ lines: [NamedLine], now: Date, formatter: SightFormatter) -> String? {
+        let captions = lines.map { $0.line.note.caption(now: now, formatter: formatter) }
+        if let first = captions.first, captions.allSatisfy({ $0 == first }) {
+            return first
+        }
+        let named = zip(lines, captions).compactMap { entry, caption -> String? in
+            guard let caption else { return nil }
+            switch entry.line.note.missingHistory?.shown {
+            case .since, .nothing:
+                // These sentences explicitly describe "this chart", so cannot describe just one of its lines.
+                return nil
+            case .lastHour, nil:
+                return VitalsText.listing([entry.label, caption])
+            }
+        }
+        return named.isEmpty ? nil : named.joined(separator: "\n")
+    }
+
     /// What is said under the chart of lines, and in its place when the panel's source cannot be read.
     func notes(
-        _ lines: [SystemMetricLine],
+        _ lines: [NamedLine],
         state: SystemPanelModel.State,
         offlineLine: String? = nil
     ) -> SystemPanelModel.Notes {
@@ -59,8 +78,8 @@ struct SystemPanelContext {
             cause = reason.map(VitalsText.unavailableHelp) ?? SystemText.notAvailable
         }
         return SystemPanelModel.Notes(
-            caption: lines.lazy.compactMap { $0.note.caption(now: now, formatter: formatter) }.first,
-            hasBreaks: lines.contains { $0.note.hasBreaks },
+            caption: Self.caption(lines, now: now, formatter: formatter),
+            hasBreaks: lines.contains { $0.line.note.hasBreaks },
             offlineLine: offlineLine,
             unavailableNote: cause
         )

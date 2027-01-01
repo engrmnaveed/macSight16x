@@ -21,7 +21,7 @@ extension SystemPanelContext {
         let shown = [isHottest ? SystemText.hottest : nil, fans?.shown].compactMap(\.self)
         let spokenParts = [value?.spoken, isHottest ? SystemText.hottestSensor : nil, fans?.spoken].compactMap(\.self)
         let scale = SparklineScale.chart(by: line.map { [$0.drawn] } ?? [], in: window)
-        var notes = notes(line.map { [$0] } ?? [], state: state)
+        var notes = notes(line.map { [(SystemText.hottest, $0)] } ?? [], state: state)
         notes.readingLine = line == nil ? nil : SystemText.readOnlyOnScreen
         if panel.fans == .notReported, !temperatures.isEmpty {
             notes.missingNote = SystemText.fansNotReported
