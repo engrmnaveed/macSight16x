@@ -55,7 +55,9 @@ extension Subject {
                 session: record.sessionID,
                 rule: attribution.rootProgram?.recognizedBy.value,
                 account: account,
-                process: attribution.process
+                // A process keeps its first program after exec. The writer withholds the far end on disagreement
+                // and the row cannot distinguish that from other reasons to withhold it (store §15.7).
+                process: record.facts.isFarEndNotKept ? nil : attribution.process
             ),
             strength: isWeak ? min(attribution.strength, .incomplete) : attribution.strength,
             rootRunning: attribution.rootRunning?.reading,
