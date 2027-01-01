@@ -4711,6 +4711,7 @@ The page has one row. It asks once, in a sheet over Settings. Neither choice abo
 - Check whether macOS correctly reports that the app can go to the Trash on a removable disk, a network volume and a disk image. Check what macOS asks when the app moves itself.
 - With the signed build, uninstall during each update stage. Include a ready version left from an earlier run, a quit during unpacking and an installation under way. Check that an abandoned version never installs at quit.
 - Check login removal and restoration, both data choices and Finder selection of each leftover and the link itself. Check again after a delay, quit and login for returning preferences, downloads, caches, web storage, cookies or window state.
+- Time “Uninstall and keep the data” with a large record (about 4.5 GB). Measure both final searches and the whole stop against its ten seconds. If time runs out, check that nothing was removed.
 - Check the sheet, the two prepared windows after the move or its refusal, the smallest screen, Return, Escape, focus and VoiceOver. Try reopening the app and quitting from the last window.
 
 ## 18. The first run (M1-16, M6-15)
