@@ -72,7 +72,8 @@ struct StoredConnection {
     /// changing an app's registry name needs a fresh book too, even where the new name is stronger.
     func takesBack(_ told: StoredConnection) -> Bool {
         if subject.kind == .app, subject.id == told.subject.id, subject.name != told.subject.name,
-           subject.name.isRegistered || told.subject.name.isRegistered {
+           subject.name.isRegistered || told.subject.name.isRegistered
+        {
             return true
         }
         return facts.isFarEndNotKept && !told.facts.isFarEndNotKept

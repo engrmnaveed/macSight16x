@@ -41,7 +41,11 @@ public struct AgentsInside: Sendable, Equatable {
         var running: [ActorID: [Hosted]] = [:]
         for (_, session) in inOrder {
             guard let app = session.hostApp else { continue }
-            let entry: RegistryEntry? = if case let .recognized(host) = session.host { host } else { nil }
+            let entry: RegistryEntry? = if case let .recognized(host) = session.host {
+                host
+            } else {
+                nil
+            }
             running[app, default: []].append(Hosted(agent: session.subject, host: entry))
         }
         self.running = running
@@ -55,7 +59,9 @@ public struct AgentsInside: Sendable, Equatable {
         var seen: Set<ActorID> = []
         var inside: [Subject] = []
         for session in running[actor.id] ?? [] {
-            if case let .registered(entry) = actor.name, session.host != entry { continue }
+            if case let .registered(entry) = actor.name, session.host != entry {
+                continue
+            }
             if seen.insert(session.agent.id).inserted {
                 inside.append(session.agent)
             }
