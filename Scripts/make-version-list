@@ -63,10 +63,11 @@ def fields(item):
             f'sparkle:edSignature="{item.signature}"/></item>\n')
 
 
-def render(product, items):
+def render(product, items, gaps):
+    description = f'<description>Never listed: {" ".join(gaps)}</description>\n' if gaps else ""
     return ('<?xml version="1.0" encoding="utf-8"?>\n'
             f'<rss version="2.0" xmlns:sparkle="{SPACE}">\n<channel><title>{escape(product)}</title>\n'
-            + "".join(map(fields, items)) + "</channel></rss>\n").encode()
+            + description + "".join(map(fields, items)) + "</channel></rss>\n").encode()
 
 
 def address(tag, name):
@@ -207,6 +208,8 @@ class Writer(r.Tools):
             for name in (node.tag, *node.attrib):
                 namespace, _, local = name.rpartition("}")
                 require(not namespace or (namespace == "{" + SPACE and local not in FORBIDDEN))
+        description = root.findtext("channel/description")
+        gaps = tuple(description.removeprefix("Never listed: ").split(" ")) if description else ()
         items = []
         for node in root.findall("channel/item"):
             file = node.find("enclosure").attrib
@@ -223,8 +226,8 @@ class Writer(r.Tools):
             require(re.fullmatch("[1-9][0-9]*", item.length))
             require(item.url == address(tag, r.image_name(r.Request("release", tag, None), self)))
         # No other markup, spelling, extra attribute, duplicate or ignored field may disappear.
-        require(render(self.product, items) == body)
-        return items
+        require(render(self.product, items, gaps) == body)
+        return items, gaps
 
     def order(self, build, minimum, last):
         require(r.BUILD_NUMBER.fullmatch(build) and int(build) > int(last))
@@ -234,17 +237,22 @@ class Writer(r.Tools):
         self.step = ("Couldn’t verify the previous list and its release history. "
                      "If you lost your copy, fetch the last published list and pass it with --previous.")
         self.body = self.work / "body.txt"
-        old = self.read(Path(previous)) if previous else []
+        old, gaps = self.read(Path(previous)) if previous else ([], ())
         listed = ["v" + item.version for item in old]
-        self.step = "Only earlier public finals absent from the previous list may be named with --never-listed."
-        require(self.skipped.issubset(self.tags[:-1]) and self.skipped.isdisjoint(listed))
-        expected = [tag for tag in self.tags[:-1] if tag not in self.skipped]
-        missing = [tag for tag in expected if tag not in listed]
+        earlier = self.tags[:-1]
+        missing = [tag for tag in earlier if tag not in listed and tag not in gaps and tag not in self.skipped]
         if missing:
-            self.step = "Missing earlier finals: " + ", ".join(missing) + ". Check the previous list or --never-listed."
+            self.step = ("Missing earlier finals: " + ", ".join(missing) + ". Check the last published list. "
+                         "Use --never-listed TAG only for a published final never listed because listing failed.")
             raise r.Failed()
         self.step = "The previous list doesn’t match the earlier public finals in version order."
-        require(listed == expected and bool(old) == bool(previous))
+        past = earlier[:earlier.index(listed[-1]) + 1] if old else []
+        require(bool(old) == bool(previous) and listed == [tag for tag in past if tag not in gaps])
+        require(gaps == tuple(tag for tag in past if tag not in listed))
+        self.step = "Use --never-listed only after the last listed final and only for tags with no finished list."
+        added = tuple(earlier[len(past):])
+        require(self.skipped == set(added))
+        require(not any(os.path.lexists(ROOT / r.OUTPUT_PLACE / ("list-" + tag)) for tag in gaps + added))
         self.step = "A release is invalid, repeated or out of order."
         self.order(self.build, self.minimum, old[-1].build if old else "0")
         self.step = "The tag needs one change log entry with notes for this version."
@@ -264,14 +272,14 @@ class Writer(r.Tools):
         new = Item(self.version, self.build, self.minimum, notes, address(self.tag, self.image.name),
                    str(self.length), signed)
         items = old + [new]
-        body = render(self.product, items)
-        require(self.parse(body) == old + [new])
+        body = render(self.product, items, gaps + added)
+        require(self.parse(body) == (old + [new], gaps + added))
         self.step = "Couldn’t verify the signed list."
         self.body.write_bytes(body)
         require(self.body.read_bytes() == body)
         data = body + block(body, self.sign(self.body))
         result.write_bytes(data)
-        require(self.read(result) == items)
+        require(self.read(result) == (items, gaps + added))
         self.step = "Sight couldn’t confirm the signed release."
         expected = dict(version=self.version, build=self.build, running=old[-1].build if old else self.build, notes=notes)
         (self.work / "expected.json").write_text(json.dumps(expected))

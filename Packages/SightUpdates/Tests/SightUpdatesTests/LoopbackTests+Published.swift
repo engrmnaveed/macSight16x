@@ -39,10 +39,13 @@ extension LoopbackTests {
             try await Task.sleep(for: .milliseconds(50))
         }
         try #require(process.terminationStatus == 0)
-        for sample in ["first", "second"] {
+        for sample in ["first", "second", "gap"] {
             let folder = place.appending(path: sample)
             _ = try await readPublished(folder)
-            _ = try await readPublished(folder, changingOneByte: true)
+            if sample != "first" {
+                _ = try await readPublished(folder, latest: true)
+            }
+            _ = try await readPublished(folder, change: sample == "gap" ? "Never listed: v" : "<title>")
         }
     }
 
@@ -50,34 +53,33 @@ extension LoopbackTests {
         let version, build, running, notes: String
     }
 
-    private static func readPublished(_ folder: URL, changingOneByte: Bool = false) async throws -> Data {
+    private static func readPublished(_ folder: URL, latest: Bool = false, change: String? = nil) async throws -> Data {
         let key = try String(contentsOf: folder.appending(path: "public"), encoding: .ascii)
         let expected = try JSONDecoder().decode(
             Expected.self, from: Data(contentsOf: folder.appending(path: "expected.json"))
         )
-        let file = try Data(contentsOf: folder.appending(path: "unfinished/appcast.xml"))
-        // Change the first title without disturbing the XML.
-        var bytes = file
-        if changingOneByte {
-            let title = try #require(bytes.range(of: Data("<title>".utf8)))
-            bytes[title.upperBound] ^= 1
+        var bytes = try Data(contentsOf: folder.appending(path: "unfinished/appcast.xml"))
+        if let change {
+            let marker = try #require(bytes.range(of: Data(change.utf8)))
+            bytes[marker.upperBound] ^= 1
         }
         let data = bytes
         let server = try await LoopbackServer { _ in .init(body: data) }
         defer { server.stop() }
-        let app = try MadeUpApp(asking: server.address("updates.xml"), key: key, build: expected.running)
+        let running = latest ? expected.build : expected.running
+        let app = try MadeUpApp(asking: server.address("updates.xml"), key: key, build: running)
         defer { app.remove() }
         app.updater.start()
         app.updater.check()
         let said = try await app.reports { $0.isFind || $0 == .ended }
         try #require(server.requests.count == 1)
-        if changingOneByte {
+        if change != nil {
             try #require(said == [.failed(.listNotSigned), .ended])
             return data
         }
         let newest = try #require(UpdateRelease(version: expected.version, build: expected.build))
         try #require(said.first == .read(newest: newest, isSigned: true))
-        if expected.running == expected.build {
+        if running == expected.build {
             try #require(said.dropFirst().first?.isNothingNewer == true)
         } else {
             let offer = try #require(said.last?.offer)
