@@ -109,7 +109,6 @@ final class UninstallRun: UninstallParts {
 
     /// The initial task ends before the runs open. Neither that opening nor a routine check has a task to join.
     private static func settled(_ live: isolated LiveWiring<RealParts>, by end: Duration? = nil) async -> Bool {
-        let before = live.changes.known
         while live.standing == .starting || live.standing == .opening || live.checking {
             let now = live.parts.elapsed()
             let next = now + .milliseconds(50)
@@ -121,8 +120,8 @@ final class UninstallRun: UninstallParts {
                 return false
             }
         }
-        // A check can have started a change of the list before handing back the actor.
-        if live.changes.known != before, let turn = live.latestTurn {
+        // Join even a change that was already under way when the person answered.
+        while live.turnsUnderWay > 0, let turn = live.latestTurn {
             guard await live.parts.value(of: turn, until: end) != nil else { return false }
         }
         return !Task.isCancelled
