@@ -136,6 +136,48 @@ struct EraseCoverageTests {
         #expect(Set(after.filter { !$0.value.isEmpty }.keys) == Self.stays.union(controls))
         #expect(Self.stays.allSatisfy { after[$0] == filled[$0] })
     }
+}
+
+extension EraseCoverageTests {
+    @Test(.serialized, arguments: DamagedMark.all, DamagedMark.values)
+    func `an open record can be erased with damaged marks`(_ mark: DamagedMark, value: DatabaseValue) async throws {
+        let fixture = try await mark.stored()
+        let database = fixture.flows.database
+        let store = fixture.store
+        try await database.pool.write { connection in
+            for version in ["metrics-1", "answers-1", "browsers-1"] {
+                try MigrationTests.sampleRows[version]?.insert(connection)
+            }
+        }
+        try await mark.plant(value, in: database)
+        if mark.stopsClearing {
+            await #expect(throws: FlowSinkError.writeFailed) { try await store.scrubFarEnds(of: MadeProgram.browsers) }
+            #expect(store.clearing == .failed(.databaseFailed))
+        } else {
+            try await store.scrubFarEnds(of: MadeProgram.browsers)
+        }
+        let filled = try await database.pool.read(MigrationTests.contents)
+        let traces = [Data("com.example.helper".utf8), Data("network.received".utf8), Data(mark.path.utf8)]
+        for trace in traces {
+            try #require(try DatabaseFiles.copies(of: [trace], at: database.url) > 0)
+        }
+        let metrics = MetricsStore(database: database, clock: ManualStoreClock(wall: Made.time(600)))
+        try await store.eraseEverything(with: metrics)
+        await store.finishErasing(with: metrics)
+        let after = try await database.pool.read(MigrationTests.contents)
+        Self.checkErased(filled, after)
+        #expect(await store.cleanup() == .notOwed)
+        #expect(try await fixture.rows("PRAGMA integrity_check") == [["ok"]])
+        let marks = [Data("damaged-mark".utf8), Data("broken-mark".utf8)]
+        #expect(try DatabaseFiles.copies(of: traces + marks + [FlowRows.remoteAddress], at: database.url) == 0)
+
+        // The pipeline presents the same list again before opening its next run.
+        try await store.scrubFarEnds(of: MadeProgram.browsers)
+        let run = try await store.openRun(FlowStoreFixture.looksRun)
+        let next = try MadeFlow.seen(2, at: 610, to: 8)
+        try await fixture.write(next.opened(run))
+        #expect(try await fixture.record(next).facts.remote == next.remote)
+    }
 
     /// A later migration can make SQLite spell another definition differently. Read the exceptions from the
     /// erase's own query, which returns NULL in place of the text it leaves out.
