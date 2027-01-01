@@ -221,9 +221,10 @@ extension StoredAppTests {
         let words = SentenceContext(
             reserved: updated.reservedNames(bundled: bundled), suffixes: context.suffixes, formatter: context.formatter
         )
+        let currentSignature = try Self.signature(of: editor)
         for (folder, signature, granted) in [
             ("Cursor", SigningIdentity.ofNobody, false), ("Cursor", signed, false),
-            ("ExampleEditor", .ofNobody, false), ("ExampleEditor", try Self.signature(of: editor), true),
+            ("ExampleEditor", .ofNobody, false), ("ExampleEditor", currentSignature, true),
         ] {
             let bundle = "/Applications/\(folder).app"
             var process = SessionsGoingOnTests.process(bundle + "/Contents/MacOS/" + folder)
