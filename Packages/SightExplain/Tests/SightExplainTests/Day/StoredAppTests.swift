@@ -127,15 +127,15 @@ struct StoredAppTests {
     }
 
     /// A host needs no connection of its own, and what the store has of the app at that location can be different.
-    @Test(arguments: Evidence.allCases)
+    @Test(arguments: Evidence.allCases, [true, false])
     func `the session row and page name the host by its own signature while it runs`(
-        _ evidence: Evidence
+        _ evidence: Evidence, signedRow: Bool
     ) async throws {
         var process = SessionsGoingOnTests.process(Self.bundle + "/Contents/MacOS/Cursor")
         process.signing = try signing(evidence).reading
         let host = HostApp.app(process, bundlePath: ObservedString(Self.bundle))
         let recognized = evidence == .confirmed
-        var day = try day(signing(recognized ? .otherSigner : .confirmed))
+        var day = try day(signing(signedRow ? .confirmed : .otherSigner))
         let run = try #require(day.runs.keys.first)
         try KeptDay.add(5, to: &day, in: run, at: 20)
         let kept = try KeptDay(day, AgentsInsideDayTests.word(inside: host), names: names)
@@ -154,7 +154,8 @@ struct StoredAppTests {
         }
         let app = try #require(list.today.markedApps.first)
         let mark = try #require(list.today.mark(of: app))
-        #expect(mark.running.count == 1 && mark.hasOwn == !recognized)
+        #expect(mark.hasOwn == signedRow)
+        #expect(mark.running.count == (signedRow && !recognized ? 0 : 1))
         try await kept.engine.say(AgentsInsideDayTests.word(inside: host, hasExited: true))
         let after = try await kept.reader.read(at: 100)
         #expect(after.sessions.map(\.host) == [AgentRun.Host.none])

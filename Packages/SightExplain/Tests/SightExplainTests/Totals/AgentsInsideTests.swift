@@ -21,10 +21,13 @@ enum Inside {
     }
 
     /// A session going on of an agent, begun at a moment, inside an app or inside none.
-    static func session(_ agent: Subject, in app: Subject?, began: Double = 0) -> OngoingSession {
+    static func session(
+        _ agent: Subject, in app: Subject?, began: Double = 0, host: AgentRun.Host? = nil
+    ) -> OngoingSession {
         OngoingSession(
             subject: agent,
             project: .none,
+            host: host ?? app.map { .app(named: $0.name) } ?? .notKnown,
             hostApp: app?.id,
             start: .began(Clock.at(began)),
             activity: SessionActivity(covering: [.process])
@@ -60,6 +63,23 @@ struct AgentsInsideTests {
             #expect(AgentsInside.none.mark(of: app) == nil)
         }
         #expect(try AgentsInside([Inside.session(agent, in: known)]).mark(of: Subjects.observed("app-b")) == nil)
+    }
+
+    @Test func `only matching hosts count towards a registered row and its order of agents`() throws {
+        let app = try Inside.registered("Claude")
+        let first = try Subjects.registered("Claude Code")
+        let second = try Subjects.registered("Codex")
+        let other = try Inside.registered("Cursor")
+        let mismatches = [
+            Inside.session(first, in: app, host: .app(ObservedString("Claude"))),
+            Inside.session(second, in: app, host: .app(named: other.name)),
+        ]
+        #expect(AgentsInside(mismatches).mark(of: app) == nil)
+        let matching = [
+            Inside.session(second, in: app, began: 10), Inside.session(first, in: app, began: 20),
+            Inside.session(second, in: app, began: 30),
+        ]
+        #expect(AgentsInside(mismatches + matching).mark(of: app)?.running == [second, first])
     }
 
     /// The registry says which these are, and a name that only reads like one's does not.
