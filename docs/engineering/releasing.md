@@ -469,7 +469,7 @@ After the four steps, on the very app that they looked at:
    DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer Scripts/make-version-list TAG COMMIT --account ALIAS --previous FILE
    ```
 
-   For each earlier final that never got on a list because the command could not be made to work for that version, add `--never-listed TAG` to every later run, including `--first` if needed, so that final stays off the list for good.
+   As the person releasing, use `--never-listed TAG` only when you know that a final was published but never appeared on a list because listing it failed. Name each such final once, on the next successful run, even with `--first` if needed. The command signs the gaps into the list and carries them forward, so if anything is missing at or before the last listed version, stop and check your copy.
 
    The command checks the tag and commit on `main`, the two scripts against the tag, and the public releases through the last page. The tag must be the newest final. It downloads that release’s disk image and `SHA256SUMS` and checks both against the finished files. It repeats the signature, notarization and ticket checks on the image, opens it read-only and asks the app inside for its signatures, notarization and release settings. The match to the finished image carries forward step 8’s comparison of the app’s files.
 

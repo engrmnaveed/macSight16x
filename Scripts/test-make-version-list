@@ -1,21 +1,10 @@
 #!/usr/bin/python3 -I
 # SPDX-License-Identifier: Apache-2.0
 """Test the writer with private files and stand-ins at every call out. No signer or keychain is needed."""
-import base64
-import contextlib
-import errno
-import hashlib
-import io
-import json
-import os
-import plistlib
-import runpy
-import select
-import shutil
-import signal
-import subprocess
-import sys
-import tempfile
+import base64, hashlib, json, plistlib
+import contextlib, io, runpy
+import errno, os, shutil, tempfile
+import select, signal, subprocess, sys
 import unittest
 from pathlib import Path
 from unittest.mock import patch
@@ -94,9 +83,8 @@ class Releases(unittest.TestCase):
         self.pin = hashlib.sha256(self.archive).hexdigest()
         self.changes, self.project = NOTES, "    CURRENT_PROJECT_VERSION: 887766\n"
         self.releases, self.overrides, self.files = [], {}, {}
-        self.stop, self.failure, self.hook = None, None, lambda *args: None
-        self.fault = None
-        self.wrong_proof, self.no_read = None, False
+        self.stop = self.failure = self.fault = self.wrong_proof = None
+        self.no_read, self.hook = False, lambda *args: None
         stack = contextlib.ExitStack()
         self.addCleanup(stack.close)
         stack.enter_context(patch.dict(Writer.prepare.__globals__, ROOT=root))
@@ -211,7 +199,7 @@ class Releases(unittest.TestCase):
                 folder = Path(env["SIGHT_LIST_FOLDER"])
                 output = folder / "unfinished/appcast.xml"
                 if SAMPLES:
-                    sample = SAMPLES / ("first" if self.build == "7" else "second")
+                    sample = SAMPLES / ("gap" if tools.skipped else "first" if self.build == "7" else "second")
                     for name in ("public", "expected.json", "unfinished/appcast.xml"):
                         (sample / name).parent.mkdir(parents=True, exist_ok=True)
                         shutil.copyfile(folder / name, sample / name)
@@ -295,7 +283,7 @@ class Releases(unittest.TestCase):
         earlier = self.second()
         self.changes = NOTES + ("\n" + "x" * 100) * 60
         self.releases.append(dict(tag_name="v3.0.0-rc.1", draft=False, prerelease=True))
-        data = self.attempt(True)
+        data = self.attempt(True).split(MARK)[0]
         self.assertIn(b"<channel><title>Made Up</title>", data)
         self.assertTrue(data.startswith(earlier.split(b"</channel>")[0]))
         self.assertIn(b"&lt;b&gt;\xc3\x89 &amp; ]]&gt; &amp;lt;", data)
@@ -308,6 +296,10 @@ class Releases(unittest.TestCase):
         self.assertEqual(file.get("length"), str(len(IMAGE)))
         self.assertEqual(file.get("url"), self.url + self.name)
         self.assertTrue(file.get("{" + writer["SPACE"] + "}edSignature").encode() == self.sign(IMAGE))
+        shutil.rmtree(self.finished)
+        self.releases.append(dict(tag_name="v1.5.0", draft=False, prerelease=False))
+        gap = self.attempt(True, never=["v1.5.0"]).split(MARK)[0]
+        self.assertEqual(gap, data.replace(b"<item>", b"<description>Never listed: v1.5.0</description>\n<item>", 1))
 
     def test_file_only(self):
         paths = [self.root / name for name in ("input", "public", "proof")]
@@ -324,14 +316,22 @@ class Releases(unittest.TestCase):
         self.second()
         self.attempt(args=[self.tag, COMMIT, "--account", ALIAS, "--first"])
         self.previous.unlink()
+        self.attempt(never=["v1.0.0"])
         self.attempt(args=[self.tag, COMMIT, "--account", ALIAS, "--previous", str(self.previous)])
 
     def test_first_skipped(self):
         self.publish("1.0.1", "8")
-        self.assertIn("v1.0.0", self.attempt())
+        self.assertRegex(self.attempt(), r"v1\.0\.0.*--never-listed TAG.*published final.*listing failed")
         first = self.attempt(True, never=["v1.0.0"])
+        self.assertIn(b"<description>Never listed: v1.0.0</description>", first)
         self.assertEqual(first.count(b"<item>"), 1)
-        self.assertIn(b"<title>1.0.1</title>", first)
+        self.previous.write_bytes(first)
+        self.publish("1.0.2", "9")
+        def forget(product, items, gaps):
+            return writer["render"](product, items, gaps if len(items) == 1 else ())
+        with patch.dict(Writer.append.__globals__, render=forget):
+            self.attempt(signs=1)
+        self.assertTrue(self.attempt(True).startswith(first.split(b"</channel>")[0]))
 
     def test_middle_skipped(self):
         self.second()
@@ -340,11 +340,15 @@ class Releases(unittest.TestCase):
             self.attempt(never=["v2.0.9999", invalid])
         kept = self.attempt(True, never=["v2.0.9999"])
         self.assertIn(b"<title>1.0.0</title>", kept)
-        self.assertNotIn(b"2.0.9999", kept)
-        self.previous.write_bytes(kept)
+        self.assertEqual(kept.count(b"2.0.9999"), 1)
         self.publish("11.0.0", "14")
-        self.assertIn("v2.0.9999", self.attempt())
-        self.assertNotIn(b"2.0.9999", self.attempt(True, never=["v2.0.9999"]))
+        self.previous.write_bytes(kept.replace(b"Never listed", b"never listed"))
+        self.attempt()
+        self.previous.write_bytes(kept)
+        for tag in ["v1.0.0", "v2.0.9999", "v10.0.0"]:
+            self.attempt(never=[tag])
+        self.publish("12.0.0", "15")
+        self.assertIn(b"Never listed: v2.0.9999 v11.0.0</description>", self.attempt(True, never=["v11.0.0"]))
 
     def test_two_skipped(self):
         self.second()
@@ -352,7 +356,12 @@ class Releases(unittest.TestCase):
         self.publish("4.0.0", "14")
         self.assertIn("v2.0.9999, v3.0.0", self.attempt())
         self.assertIn("v2.0.9999", self.attempt(never=["v3.0.0"]))
-        self.assertEqual(self.attempt(True, never=["v3.0.0", "v2.0.9999"]).count(b"<item>"), 2)
+        kept = self.attempt(True, never=["v3.0.0", "v2.0.9999"])
+        self.assertIn(b"Never listed: v2.0.9999 v3.0.0</description>", kept)
+        self.publish("5.0.0", "15")
+        self.previous.write_bytes(self.sealed(kept.split(MARK)[0].replace(b" v3.0.0", b"")))
+        self.assertIn("v3.0.0", self.attempt())
+        self.attempt(never=["v3.0.0"])
 
     def test_history(self):
         data = self.second()
@@ -362,9 +371,6 @@ class Releases(unittest.TestCase):
                     self.sealed(body.replace(b"1.0.0", b"1.0.1")), self.sealed(body.replace(b"<item>", b"<item/><item>"))]:
             self.previous.write_bytes(bad)
             self.attempt()
-        self.previous.write_bytes(data)
-        self.releases.append(dict(tag_name="v1.5.0", draft=False, prerelease=False))
-        self.attempt()
 
     def test_one_byte_more(self):
         body = self.second().split(MARK)[0]
@@ -404,8 +410,8 @@ class Releases(unittest.TestCase):
         render = writer["render"]
         for change in [lambda items: items[1:], lambda items: [items[0]._replace(notes="Changed"), items[1]],
                        lambda items: [items[0], items[1]._replace(build="999")]]:
-            def changed(product, items):
-                return render(product, change(items) if len(items) == 2 else items)
+            def changed(product, items, gaps):
+                return render(product, change(items) if len(items) == 2 else items, gaps)
             with self.subTest(), patch.dict(Writer.append.__globals__, render=changed):
                 self.attempt(signs=1)
 
@@ -503,8 +509,7 @@ class Releases(unittest.TestCase):
             with self.subTest(number=index, step=name):
                 self.previous.write_bytes(earlier)
                 self.stop = index
-                words = self.attempt(signs=steps[:index - 1].count("sign"))
-                self.assertIn("Interrupted", words)
+                self.assertIn("Interrupted", self.attempt(signs=steps[:index - 1].count("sign")))
                 self.assertTrue((self.outputs / "list-v1.0.0/appcast.xml").read_bytes() == earlier)
         self.stop, self.failure = steps.index("attach") + 1, "detach"
         self.assertIn("Interrupted", self.attempt())

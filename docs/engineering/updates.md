@@ -262,7 +262,7 @@ Where one newer release can be taken and one that is newer still can't, the firs
 
 **The highest build must match the published release exactly.** Before signing the new list, `Scripts/make-version-list` reads the build number from the app in the newest final’s published disk image. It refuses a list whose highest build is lower, which would leave that release out, or higher, which could make Sight refuse the true list later. It preserves every previous entry byte for byte in version order and adds just the new release. Build numbers must rise at every step.
 
-Every earlier public final must appear exactly once, either in the previous list or as a `--never-listed TAG` on each later run if the command could not be made to work for that version and it stayed off the list permanently.
+Every earlier public final must appear exactly once, as a release or a recorded gap. If listing a published final failed, the person releasing can name that gap once with `--never-listed TAG`. The writer signs the gaps in the RSS channel’s `description` as `Never listed:` followed by the tags in version order, each preceded by one space. Sparkle ignores this text. Only new gaps after the previous list’s newest release may be added. An earlier omission, a repeated tag or a finished local list for a skipped tag stops the run.
 
 The writer refuses `sparkle:minimumUpdateVersion`, `sparkle:phasedRolloutInterval`, `sparkle:channel` and `sparkle:informationalUpdate` as elements or attributes under any prefix. It accepts only its own whole-image format, with one enclosure per final. A candidate has no separate display version or opt-in channel, so it never goes on the list. [Releasing](releasing.md) §6.4 describes how to recover a lost list.
 
