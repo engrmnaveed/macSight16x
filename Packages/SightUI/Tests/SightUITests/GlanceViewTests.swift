@@ -33,6 +33,17 @@ struct GlanceViewTests {
 
     // MARK: Its size, state by state
 
+    @Test func `the demo subtitle fits the strip and each dropdown without displacing the footer`() throws {
+        for content in [Self.strip, Self.cpu, Self.memory, Self.network, Self.disk, Self.battery] {
+            let view = Self.glance(content, limit: 400).environment(\.sightDemoNotice, FirstRunSamples.demoMode)
+            let parts = GlanceChromeTests.rects(of: view, scheme: .dark)
+            let notice = try #require(parts["demo.notice"])
+            #expect(try #require(parts["chrome.content"]).contains(notice))
+            #expect(try #require(parts["chrome"]).height <= 400)
+            #expect(try #require(parts["footer"]).maxY <= 400 - GlanceWindow.rim)
+        }
+    }
+
     @Test func `the limit is the popover's 640`() {
         #expect(GlanceWindow.maximumHeight == 640)
     }

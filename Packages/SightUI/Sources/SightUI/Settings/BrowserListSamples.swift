@@ -50,9 +50,9 @@ import SwiftUI
 
         /// An app that could not be added.
         static let refused = page(all, line: .refusal(ActivityCellText(
-            text: "Sight knows Claude Code as an agent, so it can't be added. What agents are connected to is kept.",
+            text: "Sight knows Claude Code as an agent, so it can't be added.",
             names: [12 ..< 23],
-            spoken: "Sight knows Claude Code as an agent, so it can't be added. What agents are connected to is kept.",
+            spoken: "Sight knows Claude Code as an agent, so it can't be added.",
             style: .caption
         )))
 

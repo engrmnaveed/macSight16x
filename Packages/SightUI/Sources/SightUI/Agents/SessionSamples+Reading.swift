@@ -84,7 +84,7 @@ import SwiftUI
                 fold: AgentSessionLedger.Fold(rows: Set(addresses[7 ..< 16].map(\.id)), words: "9 more."),
                 notes: [
                     "Sight can't see lookups on this Mac, so it has no names for these addresses.",
-                    "Sight can't see yet how much each app sends or receives.",
+                    "Sight can't see how much each app sends or receives.",
                 ].map { AgentWords(plain: $0) }
             )
         )

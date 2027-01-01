@@ -163,7 +163,7 @@ struct NetworkDropdownSpokenTests {
         #expect(NetworkDropdownText.privateAddress == "Private address")
         #expect(NetworkDropdownText.none == "None")
         #expect(NetworkDropdownText.offline == "Offline")
-        #expect(NetworkDropdownText.noUsers == "Sight can't see yet how much each app sends or receives.")
+        #expect(NetworkDropdownText.noUsers == "Sight can't see how much each app sends or receives.")
         #expect(NetworkDropdownText.noUsers == SystemText.networkNoUsers)
     }
 }

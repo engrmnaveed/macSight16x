@@ -203,6 +203,6 @@ struct PossibleAgentSentenceTests {
         ])
         #expect(notices.allSatisfy { $0.caption == nil })
         #expect(Sentence.agentsListComplete.text == "Bots and other agents appear here when they run.")
-        #expect(Sentence.noBotsRecognized.text == "Sight's list of agents has no bots yet, so it recognizes none.")
+        #expect(Sentence.noBotsRecognized.text == "Sight's list of agents has no bots, so it recognizes none.")
     }
 }

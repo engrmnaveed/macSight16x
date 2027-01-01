@@ -21,7 +21,7 @@ enum BrowserListKey: WordsKey {
     case alreadyListed
     /// "Orbit is part of macOS, so it can't be added."
     case partOfMacOS
-    /// "Sight knows Claude Code as an agent, so it can't be added. What agents are connected to is kept."
+    /// "Sight knows Claude Code as an agent, so it can't be added."
     case knownAgent
     /// "Orbit is your default browser now, so it stays on the list."
     case isDefault
@@ -88,7 +88,7 @@ enum BrowserListKey: WordsKey {
             )
         case .knownAgent:
             LocalizedStringResource(
-                "Sight knows \(app) as an agent, so it can't be added. What agents are connected to is kept.",
+                "Sight knows \(app) as an agent, so it can't be added.",
                 comment: "List of browsers: why an app was not added. The argument is the agent's name."
             )
         case .isDefault:

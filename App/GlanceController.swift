@@ -19,6 +19,7 @@ import SwiftUI
 final class GlanceController {
     /// What Glance shows. The tests of the app read it.
     let feed: GlanceFeed
+    private let demoNotice: String?
     private let statusItem: any MenuBarItem
     private var toggle = GlanceToggle()
     /// The panel and what hosts Glance in it, made at the first opening and kept. The tests of the app press what is
@@ -50,8 +51,9 @@ final class GlanceController {
     var updates: AppUpdates?
 
     /// Hooks Glance to the item's plain click and its menu, and to the system's changes of Space and of displays.
-    init(feed: GlanceFeed, statusItem: any MenuBarItem) {
+    init(feed: GlanceFeed, statusItem: any MenuBarItem, isDemo: Bool = false) {
         self.feed = feed
+        demoNotice = isDemo ? StatusItemText.demoModeNotice : nil
         self.statusItem = statusItem
         statusItem.onPrimaryClick = { [weak self] in self?.handle(.itemClicked) }
         statusItem.onMenuOpening = { [weak self] in self?.handle(.menuOpening) }
@@ -77,7 +79,7 @@ final class GlanceController {
             meter: { [weak presenter] in presenter?.picture },
             agents: agents?.makeGlanceFeed() ?? live ?? .unavailable()
         )
-        self.init(feed: feed, statusItem: statusItem)
+        self.init(feed: feed, statusItem: statusItem, isDemo: wiring.isDemo)
     }
 
     /// Takes whether the meter can be seen: Glance closes when it cannot.
@@ -211,6 +213,7 @@ final class GlanceController {
         )
         let hosting = NSHostingController(rootView: GlanceRootView(
             feed: feed,
+            demoNotice: demoNotice,
             updates: updates,
             actions: actions,
             // Reported while SwiftUI lays out: the panel changes in the turn after, not inside the layout.
@@ -256,6 +259,7 @@ final class GlanceController {
 /// responder (a **Verify** item, views.md §6.11).
 struct GlanceRootView: View {
     let feed: GlanceFeed
+    let demoNotice: String?
     let updates: AppUpdates?
     let actions: GlanceActions
     let onHeightChange: @MainActor () -> Void
@@ -271,6 +275,7 @@ struct GlanceRootView: View {
                     content, actors: feed.agents.actors, isStatusKnown: feed.agents.isStatusKnown,
                     update: updates?.model.glanceUpdate, heightLimit: heightLimit, actions: actions
                 )
+                .environment(\.sightDemoNotice, demoNotice)
                 .id(opening)
             }
         })

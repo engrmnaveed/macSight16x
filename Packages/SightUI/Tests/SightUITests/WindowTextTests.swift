@@ -73,9 +73,9 @@ struct WindowTextTests {
     /// The title reads as one heading with the subtitle after it, as the window's title and subtitle do.
     @Test func `the title reads with its subtitle`() {
         #expect(WindowSpoken.title("System", subtitle: nil) == SpokenElement(label: "System"))
-        #expect(WindowSpoken.title("System", subtitle: "Demo mode: sample data, not this Mac") == SpokenElement(
+        #expect(WindowSpoken.title("System", subtitle: "Demo mode: sample data and planned features") == SpokenElement(
             label: "System",
-            value: "Demo mode: sample data, not this Mac"
+            value: "Demo mode: sample data and planned features"
         ))
     }
 }

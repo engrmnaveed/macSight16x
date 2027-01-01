@@ -370,6 +370,7 @@ extension HoldWindowSourceTests {
 
     private static let activation = Wiring("a click in it presses, though it is never the key window", controller, """
         })
+        .environment(\\.sightDemoNotice, StatusItemText.demoModeNotice)
         .allowsWindowActivationEvents(true)
     }
     """)

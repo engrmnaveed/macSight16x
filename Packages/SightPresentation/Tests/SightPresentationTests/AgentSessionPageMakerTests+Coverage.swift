@@ -32,7 +32,7 @@ extension AgentSessionPageMakerTests {
         "This Mac / this Mac only",
         "9 more.",
         "Sight can't see lookups on this Mac, so it has no names for these addresses.",
-        "Sight can't see yet how much each app sends or receives.",
+        "Sight can't see how much each app sends or receives.",
     ]
 
     /// The first release sees connections by looking. "Not known" is nowhere, nor that the session talked: what cannot
@@ -72,7 +72,7 @@ extension AgentSessionPageMakerTests {
         #expect(page.summary?.spoken.contains("was connected to at least 9 addresses") == true)
         // Told of whole but for an hour that was only looked at, it was missed in two times.
         #expect(try Day.page(Day.reading("OpenClaw")).notice
-            == "Sight may have missed connections 2 times on this day.")
+            == "Sight may have missed connections 2 times in this session.")
         #expect(try Day.page(Day.reading(seenBy: .sampler)).notice
             == "Sight looks every 5 seconds, so short connections can be missed.")
     }
@@ -136,7 +136,7 @@ extension AgentSessionPageMakerTests {
             return try Day.page(sampled.with(connections: .seen(coverage, areDecided: decisions)))
         }
         let noNames = "Sight can't see lookups on this Mac, so it has no names for these addresses."
-        let noAmounts = "Sight can't see yet how much each app sends or receives."
+        let noAmounts = "Sight can't see how much each app sends or receives."
 
         let names = try page(names: true, amounts: false, decisions: false)
         #expect(names.ledger?.title == .connectedTo)

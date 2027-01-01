@@ -72,8 +72,7 @@ struct BrowserListViewTests {
         let words = tree(Samples.refused).elements.map(\.words)
         #expect(words.suffix(3) == [
             "AXButton | Add an app…",
-            "AXStaticText | Sight knows Claude Code as an agent, so it can't be added."
-                + " What agents are connected to is kept.",
+            "AXStaticText | Sight knows Claude Code as an agent, so it can't be added.",
             "AXButton | Done",
         ])
     }

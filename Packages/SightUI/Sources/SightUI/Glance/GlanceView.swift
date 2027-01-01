@@ -17,6 +17,7 @@ public struct GlanceView<NeedsYou: View>: View {
     private let heightLimit: CGFloat
     private let actions: GlanceActions
     @State private var lastTile: GlanceVitalsTile.Kind?
+    @Environment(\.sightDemoNotice) private var demoNotice
 
     /// Makes the view.
     ///
@@ -51,6 +52,7 @@ public struct GlanceView<NeedsYou: View>: View {
     }
 
     public var body: some View {
+        let room = heightLimit - 2 * GlanceWindow.rim - (demoNotice == nil ? 0 : SightSize.sizeRowCompact)
         GlanceChrome {
             switch content {
             case let .strip(model):
@@ -65,14 +67,14 @@ public struct GlanceView<NeedsYou: View>: View {
                     middle: actors.flatMap { GlanceActorsRegion($0, actions: actions.actors) }?.equatable(),
                     update: updateRow
                 )
-                .environment(\.glanceHeightLimit, heightLimit - 2 * GlanceWindow.rim)
+                .environment(\.glanceHeightLimit, room)
             case let .dropdown(dropdown):
                 MetricDropdownView(
                     dropdown,
                     onBack: actions.onBack,
                     onOpenSystem: actions.openSystem(from: dropdown)
                 )
-                .environment(\.dropdownHeightLimit, heightLimit - 2 * GlanceWindow.rim)
+                .environment(\.dropdownHeightLimit, room)
             }
         }
     }

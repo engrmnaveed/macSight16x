@@ -168,6 +168,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         item.onOpenHelp = { [weak self] in self?.showHelp() }
         return HelpWindowController(
             facts: .ofTheApp(updateHost: AppUpdates.host, updateLimit: updateLimit), windows: windows,
+            isDemo: demo != nil,
             openDownloadPage: { AppUpdates.openDownloadPage() }
         )
     }

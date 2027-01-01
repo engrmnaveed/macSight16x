@@ -72,6 +72,8 @@ enum LedgerSummaryKey: WordsKey {
     /// "Sight may have missed connections 5 times on this day.": a day that is looked back at is not today. Proposal,
     /// in the owner's words of 30 December 2026.
     case manyGaps
+    /// "Sight may have missed connections 5 times in this session." The count covers one session (copy guide §5).
+    case sessionGaps
     /// "Sight has read connections only through 08:00, so any made since then may not be counted.": they were read less
     /// far than now. It promises no later count, since a source that has stopped never gives one. The Agents list and a
     /// session's page say it too (`Sentence.connectionsBehind(_:context:)`). Proposal.
@@ -97,8 +99,8 @@ enum LedgerSummaryKey: WordsKey {
     /// "Sight can't see lookups on this Mac, so it has no names for these addresses.": on a day no source of names saw.
     /// Of one address it is the guide's own line, `InspectorKey.namesNotCoveredWhy`. Proposal (the lead's ruling R4).
     case noNames
-    /// "Sight can't see yet how much each app sends or receives.": on a day no source of amounts saw. The words the
-    /// System section and Glance's network dropdown say already. Proposal (the lead's ruling R5).
+    /// "Sight can't see how much each app sends or receives.": on a day no source of amounts saw. The words the
+    /// System section and Glance's network dropdown say already (copy guide §5).
     case noAmounts
     /// "Sight doesn't keep what the apps on your list of browsers are connected to, so those places aren't counted."
     /// Proposal (`../decisions.md` #98). The places of a browser that is not on the list are counted.
@@ -222,6 +224,11 @@ enum LedgerSummaryKey: WordsKey {
                 "Sight may have missed connections \(first) times on this day.",
                 comment: "Under a page's figures, or over the activity timeline. The argument is how many (2 or more)."
             )
+        case .sessionGaps:
+            LocalizedStringResource(
+                "Sight may have missed connections \(first) times in this session.",
+                comment: "Under a session's figures. The argument is how many times (2 or more)."
+            )
         case .readOnlyThrough:
             LocalizedStringResource(
                 "Sight has read connections only through \(first), so any made since then may not be counted.",
@@ -272,7 +279,7 @@ enum LedgerSummaryKey: WordsKey {
             )
         case .noAmounts:
             LocalizedStringResource(
-                "Sight can't see yet how much each app sends or receives.",
+                "Sight can't see how much each app sends or receives.",
                 comment: "Under the day's summary, when no amount can be counted. The System section says it too."
             )
         case .browsersNotCounted:

@@ -194,7 +194,7 @@ struct SystemModelTests {
             Issue.record("the network panel lists no apps")
             return
         }
-        #expect(words == "Sight can't see yet how much each app sends or receives.")
+        #expect(words == "Sight can't see how much each app sends or receives.")
     }
 
     @Test func `disk reads its free space, its size and a bar of the used part`() throws {

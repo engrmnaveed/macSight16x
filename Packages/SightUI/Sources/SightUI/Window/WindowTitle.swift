@@ -2,6 +2,34 @@
 
 import SwiftUI
 
+public extension EnvironmentValues {
+    /// The subtitle for windows showing the sample day, absent in live mode.
+    @Entry var sightDemoNotice: String?
+}
+
+/// A panel has no title bar. Give its subtitle one compact row inside the rim.
+struct PanelSubtitle: ViewModifier {
+    @Environment(\.sightDemoNotice) private var notice
+
+    func body(content: Content) -> some View {
+        if let notice {
+            VStack(spacing: 0) {
+                Text(verbatim: notice)
+                    .sightType(.caption)
+                    .foregroundStyle(SightColor.ink2)
+                    .fixedSize()
+                    .frameProbe("demo.notice")
+                    .frame(maxWidth: .infinity)
+                    .frame(height: SightSize.sizeRowCompact)
+                    .background(SightColor.surface1)
+                content
+            }
+        } else {
+            content
+        }
+    }
+}
+
 /// The toolbar's title (B frames: `h1.t-heading`): the page's title in `heading`, and under it, when there is one, a
 /// subtitle in `caption`, `ink-2`, such as the demo mode notice. It reads as one heading.
 ///

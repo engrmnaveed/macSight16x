@@ -12,7 +12,7 @@ import SightCore
 public enum StatusItemText {
     /// The first line of the menu in demo mode, so it is always clear the data is not this Mac's (copy guide §5).
     public static let demoModeNotice = String(
-        localized: "Demo mode: sample data, not this Mac",
+        localized: "Demo mode: sample data and planned features",
         comment: "Menu line shown when the app was started in demo mode and shows built-in sample data."
     )
 

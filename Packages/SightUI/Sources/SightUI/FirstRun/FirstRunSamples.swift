@@ -55,7 +55,7 @@
         )
 
         static let moveToApplications = "Move Sight to Applications first. Then it can open at login and get updates."
-        static let demoMode = "Demo mode: sample data, not this Mac"
+        static let demoMode = "Demo mode: sample data and planned features"
 
         /// The last screen, with the choices or a line in their place, and with a notice.
         static func menuBar(insteadOfChoices: String? = nil, notice: String? = nil) -> FirstRunPage {

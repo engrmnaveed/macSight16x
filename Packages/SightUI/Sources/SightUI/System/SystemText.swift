@@ -173,7 +173,7 @@ enum SystemText {
 
     /// The network panel's one sentence where the other panels list their top users. The plan's words.
     static let networkNoUsers = String(
-        localized: "Sight can't see yet how much each app sends or receives.",
+        localized: "Sight can't see how much each app sends or receives.",
         bundle: .module,
         comment: "Network panel, where the other panels list the apps that use the most: no source gives it."
     )

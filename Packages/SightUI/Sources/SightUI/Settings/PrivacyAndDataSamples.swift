@@ -50,10 +50,11 @@ import SwiftUI
                     """
                 ),
                 Page.Fact(
-                    title: "Never stored",
+                    title: "Not stored",
                     text: """
                     What the apps on your list of browsers are connected to, unless an agent opened them. Sight \
-                    holds it in memory for up to 10 min after a connection ends.
+                    holds it in memory for up to 10 min after a connection ends. If Sight doesn't recognize a \
+                    browser in time, an address can still be stored.
                     """
                 ),
             ],

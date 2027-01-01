@@ -108,7 +108,7 @@ import SwiftUI
         }
 
         /// The copy guide's demo mode notice, as the app passes it under the title in demo mode.
-        static let demoSubtitle = "Demo mode: sample data, not this Mac"
+        static let demoSubtitle = "Demo mode: sample data and planned features"
 
         /// The window's whole content, for Xcode's canvas only: a render cannot draw the split view or the toolbar.
         static func window() -> some View {

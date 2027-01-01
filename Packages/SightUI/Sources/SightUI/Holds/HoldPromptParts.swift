@@ -191,6 +191,7 @@ struct HoldChrome: ViewModifier {
     func body(content: Content) -> some View {
         let shape = RoundedRectangle(cornerRadius: SightRadius.radiusXl, style: .continuous)
         content
+            .modifier(PanelSubtitle())
             .frame(width: HoldLayout.width, alignment: .leading)
             .background(SightColor.surface1)
             .clipShape(shape)

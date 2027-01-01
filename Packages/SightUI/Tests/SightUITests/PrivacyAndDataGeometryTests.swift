@@ -15,22 +15,22 @@ struct PrivacyAndDataGeometryTests {
     private static let right: CGFloat = 656
 
     /// The page's own height with nothing to say of the record, and seven apps on the list.
-    private static let height: CGFloat = 734
+    private static let height: CGFloat = 748
 
     @Test(arguments: [ColorScheme.light, .dark])
     func `the sections stand under each other`(scheme: ColorScheme) {
         let rects = WindowCheck.rects(of: SettingsPreviewContent.privacy(), scheme: scheme)
         // The times: a row is 8, 18, 14 for each line, and 8.
         expectRect(rects, "keeping.title", left: 28, top: 16, height: 14)
-        expectRect(rects, "keeping.card", left: Self.left, top: 34, height: 234, right: Self.right)
-        expectRect(rects, "keeping.note", left: 28, top: 272, height: 14)
-        expectRect(rects, "data.title", left: 28, top: 302, height: 14)
-        expectRect(rects, "data.card", left: Self.left, top: 320, height: 76, right: Self.right)
-        expectRect(rects, "browsers.title", left: 28, top: 412, height: 14)
-        expectRect(rects, "browsers.card", left: Self.left, top: 430, height: 62, right: Self.right)
-        expectRect(rects, "leaves.title", left: 28, top: 508, height: 14)
-        expectRect(rects, "leaves.card", left: Self.left, top: 526, height: 158, right: Self.right)
-        expectRect(rects, "footer", left: 28, top: 700, height: 14)
+        expectRect(rects, "keeping.card", left: Self.left, top: 34, height: 248, right: Self.right)
+        expectRect(rects, "keeping.note", left: 28, top: 286, height: 14)
+        expectRect(rects, "data.title", left: 28, top: 316, height: 14)
+        expectRect(rects, "data.card", left: Self.left, top: 334, height: 76, right: Self.right)
+        expectRect(rects, "browsers.title", left: 28, top: 426, height: 14)
+        expectRect(rects, "browsers.card", left: Self.left, top: 444, height: 62, right: Self.right)
+        expectRect(rects, "leaves.title", left: 28, top: 522, height: 14)
+        expectRect(rects, "leaves.card", left: Self.left, top: 540, height: 158, right: Self.right)
+        expectRect(rects, "footer", left: 28, top: 714, height: 14)
         expectRect(rects, "window", left: 0, top: 0, width: 680, height: Self.height)
     }
 
@@ -103,7 +103,7 @@ struct PrivacyAndDataGeometryTests {
         let page = PrivacyAndDataSamples.page(
             PrivacyAndDataSamples.deletesNothingInDemoMode, requests: PrivacyAndDataSamples.requestsInDemoMode
         )
-        expectRect(WindowCheck.rects(of: SettingsPreviewContent.privacy(page)), "window", height: 638)
+        expectRect(WindowCheck.rects(of: SettingsPreviewContent.privacy(page)), "window", height: 652)
     }
 
     /// 700 is what the app gives on a display with room. The other two are what is left where macOS shows the largest

@@ -29,8 +29,7 @@ enum AgentsNoticeKey: WordsKey {
     case listedOnly
     /// "Bots and other agents appear here when they run." (copy guide §5, F3, Very little).
     case othersAppearWhenTheyRun
-    /// "Sight's list of agents has no bots yet, so it recognizes none." Proposal (the lead's ruling Q23 on M2-12): in
-    /// place of an empty Bots group.
+    /// "Sight's list of agents has no bots, so it recognizes none." In place of an empty Bots group (copy guide §5).
     case noBotsRecognized
 
     // swiftlint:disable:next function_body_length
@@ -83,7 +82,7 @@ enum AgentsNoticeKey: WordsKey {
             )
         case .noBotsRecognized:
             LocalizedStringResource(
-                "Sight's list of agents has no bots yet, so it recognizes none.",
+                "Sight's list of agents has no bots, so it recognizes none.",
                 comment: "Where the Agents list's Bots group would be, when the list of agents names no bot."
             )
         }

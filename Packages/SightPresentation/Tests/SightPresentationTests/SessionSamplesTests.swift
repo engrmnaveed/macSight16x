@@ -190,7 +190,7 @@ struct SessionSamplesTests {
             return true
         }
         let made = try Day.maker(whole.with(inputs: gaps + others), context: Day.samplesContext).page()
-        #expect(made.notice == "Sight may have missed connections 3 times on this day.")
+        #expect(made.notice == "Sight may have missed connections 3 times in this session.")
         #expect(SessionSamples.bot.notice == made.notice)
     }
 
