@@ -25,6 +25,10 @@ struct HeavyHour {
     /// stored when the app joins the list. The browser inside an ordinary agent's session keeps its places.
     enum Omission: Int, CaseIterable {
         case place, signature, lateSignature, lostSession, addedApp, addedSession
+
+        var joinsLater: Bool {
+            self == .addedApp || self == .addedSession
+        }
     }
 
     struct Program {
@@ -42,6 +46,7 @@ struct HeavyHour {
     let programs: [Program]
     let looks: [Int]
     let lives: [Life]
+    let index: [ConnectionID: Int]
     let events: [Int: [ConnectionEvent]]
 
     init(count: Int) {
@@ -96,6 +101,7 @@ struct HeavyHour {
             add(index, looks[start], looks[end - 1], looks[end], exact: random.next().isMultiple(of: 10))
         }
         (self.programs, self.looks) = (programs, looks)
+        index = Dictionary(uniqueKeysWithValues: lives.indices.map { (lives[$0].first.id, $0) })
         (self.lives, self.events) = (lives, events)
     }
 
