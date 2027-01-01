@@ -809,6 +809,8 @@ class Sandbox:
             with self.watch(plan):
                 result = subprocess.run(command, cwd="/", env=env, stdin=ends[1] if terminal else subprocess.DEVNULL, stdout=out,
                                         stderr=subprocess.PIPE, text=True, start_new_session=True, timeout=MINUTES * 60)
+            if any(os.path.lexists(os.path.join(self.stand_ins, name)) for name in ("question", "answer")):
+                raise ValueError("a pipe was left behind after the interruption")
         finally:
             for end in ends:
                 os.close(end)
@@ -2039,6 +2041,8 @@ def ended(sandbox, _):
 def interrupt_cases():
     """A stop at each call of a good run, by Ctrl-C's signal or a terminate signal, and at the first call and the last
     two by a kill, which no script can catch."""
+    # These signals rarely arrive just as a wait starts. In test-make-version-list (Releases.test_published),
+    # the sign_update stand-in checks that communicate gets one second, then advances to the last half second.
     calls = [call[0] for call in calls_expected()]
     cases = []
     for number, name in enumerate(calls):
@@ -2474,6 +2478,31 @@ def broken_signing():
     ]
 
 
+def staple_waits():
+    """Use the real retry delays here. The full release cases set them all to zero."""
+    check = """
+import runpy, sys, time
+from unittest.mock import Mock
+Signer = runpy.run_path(sys.argv[1])["Signer"]
+attempts = []
+now = 0
+def sleep(seconds):
+    global now
+    assert 0 <= seconds <= 1, seconds
+    now += seconds
+def staple(command):
+    attempts.append(now)
+    return int(len(attempts) < 4), "", ""
+time.sleep = sleep
+time.monotonic = lambda: now
+Signer(None, None, None, None, Mock(run=staple)).staple("the app", "example")
+assert attempts == [0, 30, 90, 210], attempts
+"""
+    result = subprocess.run([sys.executable, "-I", "-c", check, os.path.join(HERE, "make-release")],
+                            env={"PATH": "/usr/bin:/bin"}, capture_output=True, text=True, timeout=60)
+    return [result.stderr.strip()] if result.returncode else []
+
+
 def limit_problems():
     """A tool that never comes back is ended at its limit, which the test makes a second and a half."""
     names, own = "SHORT, CLONE, DOWNLOAD, BUILD, UPLOAD, NOTARY, SIGN = ", "10, 60, 15, 240, 60, 250, 240"
@@ -2545,6 +2574,7 @@ def main():
     cases = [*script_cases(), *good_cases(), *source_cases(), *tool_cases(), *build_cases(), *signing_cases()]
     work = [(case.name, case.problems) for case in cases]
     work += [("as root", as_root), ("a tool that never comes back", limit_problems),
+             ("the wait between tries to staple a ticket", staple_waits),
              ("interrupted right after the last act", interrupted_at_the_end),
              ("nobody reads what it prints", nobody_reads),
              ("the tools are the ones CI uses", pinned_as_in_ci)]
