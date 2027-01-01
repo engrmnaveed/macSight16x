@@ -71,8 +71,12 @@ struct LibprocSystem: ProcessSystem {
             proc_pidpath(pid, bytes.baseAddress, UInt32(bytes.count))
         }
         guard length > 0 else { return Self.failure(errno) }
-        // A path that is not text is not given: it would be shown wrong, and the next pass asks again.
-        guard length < buffer.count - 1,
+        return Self.executablePath(in: buffer, length: length)
+    }
+
+    /// A path that is not text is not given: it would be shown wrong, and the next pass asks again.
+    static func executablePath(in buffer: [UInt8], length: Int32) -> ProcessLookup<String> {
+        guard length > 0, length < buffer.count - 1,
               let path = String(validating: buffer.prefix(Int(length)), as: UTF8.self) else { return .failed }
         return .found(path)
     }

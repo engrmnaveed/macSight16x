@@ -9,6 +9,25 @@ import Testing
 /// The live reader on this Mac. Only what holds on every Mac is asserted, since continuous integration runs on a
 /// virtual Mac: the test's own process is readable, and the counts add up.
 struct LibprocProcessReaderTests {
+    @Test func `an executable path must be complete UTF-8 within the returned length`() {
+        let bytes = Array("/bin/é".utf8) + [0, 0xFF, 0]
+        let length = Int32(bytes.count - 3)
+        guard case let .found(path) = LibprocSystem.executablePath(in: bytes, length: length) else {
+            Issue.record("A complete path was refused")
+            return
+        }
+        #expect(path == "/bin/é")
+        // Ending inside the last character must neither repair the path nor borrow the next byte.
+        guard case .failed = LibprocSystem.executablePath(in: bytes, length: length - 1) else {
+            Issue.record("A truncated path was accepted")
+            return
+        }
+        guard case .failed = LibprocSystem.executablePath(in: [47, 0xFF, 97, 0, 0], length: 3) else {
+            Issue.record("A path with an invalid byte was accepted")
+            return
+        }
+    }
+
     @Test func `a pass reads this process, with its key, path and counters`() async throws {
         let reader = LibprocProcessReader()
         let pass = try await reader.read()
