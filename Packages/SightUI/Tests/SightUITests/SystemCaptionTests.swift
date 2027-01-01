@@ -64,21 +64,29 @@ struct SystemCaptionTests {
         #expect(peak(SystemMetricLine(now: day.usage.now, history: split), day.user, day.system) == nil)
     }
 
-    @Test func `a minute of System time cannot describe the full day of User time`() {
+    @Test(.readsAccessibilityTree)
+    @MainActor func `only the short line is named, at its first drawn reading, beside a separate CPU peak`() {
         let day = CPUDetailSamples.detail(.last24Hours)
-        let since = now.addingTimeInterval(-60)
-        let failure = MissingHistory(reason: .notRead, shown: .since(since))
+        let since = now.addingTimeInterval(-180)
+        let failure = MissingHistory(reason: .notRead, shown: .since(since.addingTimeInterval(-120)))
         let system = SystemMetricLine(
             now: day.system.now,
-            history: VitalSeries(readInterval: nil, points: [VitalPoint(time: since, reading: .known(0.1))]),
+            history: VitalSeries(readInterval: nil, points: [
+                VitalPoint(time: since.addingTimeInterval(-60), reading: .unknown(.notReported)),
+                VitalPoint(time: since, reading: .known(0.1)),
+            ]),
             note: ChartNote(missingHistory: failure)
         )
         let detail = CPUDetail(
             now: now, range: day.range, usage: day.usage, user: day.user, system: system, cores: day.cores,
             loadAverages: day.loadAverages, coreCount: day.coreCount, bootTime: day.bootTime, topUsers: nil
         )
-        let caption = CPUDetailModel(detail, formatter: formatter).history.caption
-        #expect(caption?.contains("this chart") != true)
+        let model = CPUDetailModel(detail, formatter: formatter)
+        let words = "System: Sight couldn't read its history. Only readings since 9:59\u{202F}AM are shown."
+        #expect(model.history.caption == words)
+        #expect(model.history.peak == nil)
+        let tree = AccessibilityTree(CPUDetailHistoryView(model: model))
+        #expect(tree.elements.map(\.words).filter { $0.contains(words) } == ["AXStaticText | \(words)"])
     }
 
     @Test func `a partial history failure names the affected rate`() throws {
@@ -94,7 +102,28 @@ struct SystemCaptionTests {
         let empty = MissingHistory(reason: .notRead, shown: .nothing)
         let none = SystemMetricLine(now: rates.sent.now, history: .empty, note: ChartNote(missingHistory: empty))
         let missing = context.network(SystemNetworkPanel(received: rates.received, sent: none))
-        #expect(missing.caption?.contains("this chart") != true)
+        #expect(missing.caption == "Sent: Sight couldn't read its history. No readings yet.")
+        let other = context.network(SystemNetworkPanel(received: none, sent: rates.sent))
+        #expect(other.caption == "Received: Sight couldn't read its history. No readings yet.")
+        let both = context.network(SystemNetworkPanel(received: none, sent: none))
+        #expect(both.caption == ChartText.historyNotReadNothingRead)
+        #expect(context.network(rates).caption == nil)
+    }
+
+    @Test(.readsAccessibilityTree)
+    @MainActor func `the panel reads the visible caption once and the peak stays with the rate that has data`() throws {
+        let day = SystemSamples.overview(.last24Hours)
+        let rates = try #require(day.network)
+        let empty = MissingHistory(reason: .notRead, shown: .nothing)
+        let none = SystemMetricLine(now: rates.sent.now, history: .empty, note: ChartNote(missingHistory: empty))
+        let model = SystemPanelContext(overview: day, formatter: formatter)
+            .network(SystemNetworkPanel(received: rates.received, sent: none))
+        let tree = AccessibilityTree(SystemPanelView(
+            model: model, range: day.range, window: day.window, caption: model.caption, onOpen: nil
+        ))
+        let words = "Sent: Sight couldn't read its history. No readings yet."
+        #expect(tree.elements.map(\.words).filter { $0.contains(words) } == ["AXStaticText | \(words)"])
+        #expect(model.chartSpoken.value.components(separatedBy: "highest").count == 2)
     }
 
     @Test func `different start dates name each rate`() throws {
