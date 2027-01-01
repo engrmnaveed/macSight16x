@@ -13,7 +13,7 @@ import Testing
 
 @Suite(.timeLimit(.minutes(5)))
 struct RecordingDeletionTests {
-    private struct Run {
+    struct Run {
         let rig: RecordingRig
         let owner: LiveWiring<RealParts>
         let record: LiveRecord
