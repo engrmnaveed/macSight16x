@@ -19,6 +19,23 @@ struct FlowStoreDamagedClearingTests {
         "key_truncated = 2", "key_truncated = -1", "key_kind = 99", "key_kind = -1", "kind = 99", "name_truncated = 2",
     ]
 
+    @Test(arguments: ["key_kind", "key_truncated", "kind", "name_truncated"])
+    func `a NULL mark on the browser's actor hides no outside helper`(mark: String) async throws {
+        let fixture = try await FlowStoreFixture.make()
+        let app = try Made.app(PipelineProgram.browserBundle, process: MadeProgram.toolUnread.process(5001))
+        try await fixture.write(MadeFlow(1, app).opened(fixture.looks))
+        try await fixture.store.runJobs(at: Made.time(180))
+        try await FlowStartGateTests.checkTables(fixture.store, places: 1)
+        // Even with CHECKs off the column itself refuses NULL. Leave its constraints on the old column.
+        try await fixture.damage("""
+        ALTER TABLE actor RENAME COLUMN \(mark) TO damaged;
+        ALTER TABLE actor ADD COLUMN \(mark) INTEGER;
+        """)
+        try await fixture.store.scrubFarEnds(of: MadeProgram.browsers)
+        #expect(fixture.store.givesFarEnds)
+        try await FlowStartGateTests.checkTables(fixture.store, places: 0)
+    }
+
     /// Whose connections are gone by their age leaves contacts, minutes and hours, which no search by program finds.
     @Test(arguments: ofActors, [false, true])
     func `a listed browser is cleared whatever is damaged beside its path`(damage: String, isGone: Bool) async throws {
@@ -155,7 +172,7 @@ struct FlowStoreDamagedClearingTests {
     }
 
     /// Any number of processes nobody read can be at one path. What a clearing takes away it takes for good.
-    @Test(arguments: ["path_truncated = 2"] + ofSignatures)
+    @Test(arguments: ["path_truncated = 2", "platform = NULL", "ad_hoc = NULL", "validity = NULL"] + ofSignatures)
     func `a program that is no browser's keeps all of its places but one process's`(change: String) async throws {
         let fixture = try await FlowStoreFixture.make()
         try await fixture.store.write(FlowBatch(changes: (UInt8(1) ... 40).map { number in

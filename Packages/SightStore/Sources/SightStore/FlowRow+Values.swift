@@ -238,11 +238,13 @@ extension FlowRow {
     /// Where the app or the program is that an actor may be, for a clearing to ask a list of browsers about, or `nil`
     /// where it can be neither. The list is asked by the bytes of the path alone. So nothing that is damaged beside
     /// them hides a browser: not the mark, and not of what kind the key is.
-    func actorPlace() throws -> ActorKey? {
-        let kindOfKey: ActorKey.Kind? = try codedIfKnown("actor_key_kind")
+    func actorPlace() throws -> (key: ActorKey, isKindKnown: Bool)? {
+        let code: Int64? = try optional("actor_key_kind")
+        let kindOfKey = code.flatMap { try? ActorKey.Kind(code: $0) }
         guard let kind = try kindOfKey ?? (isActorKeyPath() ? .programPath : nil) else { return nil }
-        let mark: Int64 = try value("actor_key_truncated")
-        return try? actorKey(of: kind, isTruncated: mark != 0)
+        let mark: Int64? = try optional("actor_key_truncated")
+        guard let key = try? actorKey(of: kind, isTruncated: mark != 0) else { return nil }
+        return (key, kindOfKey != nil)
     }
 
     private func isActorKeyPath() throws -> Bool {

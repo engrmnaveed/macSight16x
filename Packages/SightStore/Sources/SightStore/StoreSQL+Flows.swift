@@ -92,7 +92,7 @@ extension StoreSQL {
     /// say.
     static let scrubActors = """
     SELECT id, key_kind AS actor_key_kind, key AS actor_key, key_truncated AS actor_key_truncated
-    FROM actor WHERE key_kind NOT IN (0, 3, 4) ORDER BY id
+    FROM actor WHERE key_kind IS NULL OR key_kind NOT IN (0, 3, 4) ORDER BY id
     """
 
     /// Every destination an actor's stored rows name, but the one that stands for what is not kept. With each, whether
