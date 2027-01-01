@@ -143,16 +143,34 @@ struct AgentSessionPageMakerTests {
         let kept = reading.with(inputs: inputs, unkeptPlaces: .treatedAsBrowser(ground))
         let page = try Day.page(kept)
         let ledger = try #require(page.ledger)
-        let detail = try #require(Sentence.whyTreatedAsBrowser(kept.unkeptPlaces))
+        let detail = switch ground {
+        case .listedSignature: "Its signature is on Sight's list of browsers."
+        case .defaultBrowser: "It's part of your default browser."
+        case .addedApp: "It's part of an app on your list of browsers."
+        }
         #expect(ledger.rows.isEmpty && ledger.fold == nil)
         #expect(ledger.notes.map(\.spoken) == [
             "Sight treats Claude Code as a browser, so it doesn't keep what this session was connected to. Its times "
                 + "are kept, and its amounts where Sight could see them.",
-            detail.text,
+            detail,
         ])
+        #expect(ledger.notes.last.map { String($0.drawn(.caption).characters) } == detail)
         #expect(ledger.notes.first?.nameCount == 1)
         #expect(ledger.caption?.hasSuffix(" connections") == true)
         #expect(page.summary?.spoken.contains(" had ") == true)
+    }
+
+    @Test(arguments: [UnkeptPlaces.notToldInTime, .noReasonNow])
+    func `the card gives no browser reason when none is known`(why: UnkeptPlaces) throws {
+        let reading = try Day.reading()
+        let inputs = try reading.inputs.map { input -> BurstGrouper.Input in
+            guard case let .connection(record) = input else { return input }
+            return try .connection(record.going(to: .notKept))
+        }
+        let page = try Day.page(reading.with(inputs: inputs, unkeptPlaces: why))
+        let ledger = try #require(page.ledger)
+        #expect(ledger.rows.isEmpty && ledger.notes.count == 1)
+        #expect(ledger.notes.first?.spoken.contains("browser") == false)
     }
 
     /// The store clears such a session's places by and by. Until then they are in the reading, and the page has none of

@@ -5,8 +5,7 @@ import Foundation
 /// The words that say why nothing tells what an agent's session was connected to. `WordsKey` says how they are found.
 ///
 /// A person can add any app to the list of browsers, so Sight says that it *treats* an agent as a browser and never
-/// that the agent is one. They name a state, since a look does not see who opened a connection. All of them are
-/// proposals (`../decisions.md` #98), listed in `docs/engineering/views.md` §14.9.
+/// that the agent is one. They name a state, since a look does not see who opened a connection (views.md §14.9).
 enum UnkeptPlacesKey: WordsKey {
     /// "Sight treats Example Browser as a browser and doesn't keep what it's connected to.": the agent's row in the
     /// list, and in Network. Proposal.
@@ -19,11 +18,11 @@ enum UnkeptPlacesKey: WordsKey {
     /// "Sight treats Example Browser as a browser, so it doesn't keep what this session was connected to. Its times are
     /// kept, and its amounts where Sight could see them.": the session's page. Proposal.
     case sessionTreatedAsBrowser
-    /// "Its signature is on Sight's list of browsers.": the reason. Proposal.
+    /// "Its signature is on Sight's list of browsers." The first reason in copy guide §5.
     case listedSignature
-    /// "It's part of your default browser." Proposal.
+    /// "It's part of your default browser." The second reason in copy guide §5.
     case inDefaultBrowser
-    /// "It's part of an app on your list of browsers." This covers an earlier default browser too. Proposal.
+    /// "It's part of an app on your list of browsers." This covers an earlier default browser too (copy guide §5).
     case inAddedApp
     /// "Sight couldn't check in time which program started this session, so it didn't keep what the session was
     /// connected to." Proposal: it says nothing of a browser. It also stands where the program was known and its
