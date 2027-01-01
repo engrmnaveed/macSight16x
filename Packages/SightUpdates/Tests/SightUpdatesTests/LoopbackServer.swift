@@ -23,6 +23,8 @@ final class LoopbackServer: Sendable {
         /// The length it claims, where that is not the body's. The connection then stays open and nothing more comes,
         /// so that whoever asked is left waiting.
         var claims: Int?
+        /// Keep the answer open by sending another byte at this interval.
+        var trickle: DispatchTimeInterval?
 
         /// No answer at all.
         static let never = Answer(status: "")
@@ -33,6 +35,23 @@ final class LoopbackServer: Sendable {
     private let answer: @Sendable (Request) -> Answer
     private let seen = Mutex<[Request]>([])
     private let open = Mutex<[NWConnection]>([])
+    private let closed = Mutex(0)
+    private let sent = Mutex(0)
+
+    /// How many connections came, including any that went away before asking.
+    var connections: Int {
+        open.withLock { $0.count }
+    }
+
+    /// How many clients hung up while the server was still waiting.
+    var hangups: Int {
+        closed.withLock { $0 }
+    }
+
+    /// How many pieces of an unfinished answer have gone out.
+    var pieces: Int {
+        sent.withLock { $0 }
+    }
 
     /// The address of a file on this server.
     func address(_ path: String) -> URL {
@@ -96,13 +115,37 @@ final class LoopbackServer: Sendable {
         let request = Request(line: lines[0], headers: Array(lines.dropFirst()))
         seen.withLock { $0.append(request) }
         let answer = answer(request)
+        if answer.status.isEmpty || answer.claims != nil {
+            connection.receive(minimumIncompleteLength: 1, maximumLength: 1) { [weak self] _, _, over, error in
+                if over || error != nil {
+                    self?.closed.withLock { $0 += 1 }
+                }
+            }
+        }
         guard !answer.status.isEmpty else { return }
         let fixed = ["Content-Length: \(answer.claims ?? answer.body.count)", "Connection: close"]
         let start = (["HTTP/1.1 \(answer.status)"] + answer.headers + fixed).joined(separator: "\r\n")
         let isWhole = answer.claims == nil
         connection.send(
             content: Data("\(start)\r\n\r\n".utf8) + answer.body, contentContext: .defaultMessage, isComplete: isWhole,
-            completion: .contentProcessed { _ in }
+            completion: .contentProcessed { [weak self] error in
+                if !isWhole, error == nil {
+                    self?.sentPiece(on: connection, every: answer.trickle)
+                }
+            }
         )
+    }
+
+    private func sentPiece(on connection: NWConnection, every interval: DispatchTimeInterval?) {
+        sent.withLock { $0 += 1 }
+        guard let interval else { return }
+        queue.asyncAfter(deadline: .now() + interval) { [weak self] in
+            guard self != nil else { return }
+            connection.send(content: Data([65]), completion: .contentProcessed { [weak self] error in
+                if error == nil {
+                    self?.sentPiece(on: connection, every: interval)
+                }
+            })
+        }
     }
 }
