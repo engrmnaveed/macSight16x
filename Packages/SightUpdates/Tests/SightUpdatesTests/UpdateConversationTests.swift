@@ -61,7 +61,7 @@ extension UpdateConversationTests {
         talk.conversation.asked()
         talk.time += .seconds(120)
         #expect(!talk.conversation.isInTime())
-        #expect(talk.reports == [.failed(.noAnswer)])
+        #expect(talk.reports == [.failed(.noAnswer), .ended])
         try talk.conversation.updater(updater, mayPerform: .updates)
         talk.conversation.showUserInitiatedUpdateCheck { talk.cancellations += 1 }
         #expect(talk.cancellations == 1)

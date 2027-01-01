@@ -64,6 +64,7 @@ The other three are mended only in newer releases, 2.11.0 (December 13) and 2.11
 2. Compute the SHA-256 of the new archive from the file, and compare it with the one in Sparkle's `Package.swift` at the tag.
 3. Change the address and the digest in `Packages/SightUpdates/Package.swift` and in `Scripts/check-imports.swift`, the version in `UpdateLibraryTests`, the version and any changed license text in `NOTICE`, and the tables of §2 and §2.2.
 4. `UpdateLibraryTests` fails if the archive holds another release than the one named, or a program that is not in the table below. Look at what is new before you add it there.
+5. Repeat the cancellation trial in §4.4 with the new release. Check that cancelling a large download of the list still stops the transfer and frees its memory, several times in a row. Record the connection order separately.
 
 With each new Xcode, repeat the trial of §2.1 with one character of the digest changed. Only that trial shows that SwiftPM and Xcode still refuse another archive; no check does.
 
@@ -276,7 +277,9 @@ While Sight is waiting for that answer, Settings shows “Checking…” and no 
 
 **Measured on the loopback with Sparkle 2.10.1, 1 January 2027.** With no response at all after the server accepted the connection, the system ended both kinds of check after about 60 seconds. With a response that sent one byte every 5 seconds or every 50 seconds, both kinds were still waiting after ten minutes before Sight added the limit. With the limit, the requested checks ended at two minutes. The daily checks were still waiting at ten minutes, when the observation ended.
 
-After a cancellation, Sparkle’s order of work and a few milliseconds kept the old connection and the next one apart in all 5,593 pairs we measured, but Sparkle makes no such promise.
+**Cancellation and retry.** Sight ends the wait when it cancels a check. It gives the next check a fresh updater so a missing, late or repeated end from Sparkle cannot hold up or end that check. The test in `LoopbackTests.Time` cancels five unfinished 64 MiB answers in a row. Each time it checks that the server can no longer send bytes and the memory in use falls back near its starting level.
+
+On 1 January 2027, over plain HTTP on the loopback with Sparkle 2.10.1, we measured 5,593 pairs of connections with no overlap. Sparkle’s order of work left a few milliseconds between connections in that trial. Sparkle makes no promise about their order. Over HTTPS, macOS may keep a connection open and end just the transfer on it. That is our expectation for HTTPS, which this trial did not measure.
 
 **What the host can do before the signature is checked.** Neither kind of check has a size limit. Whoever controls the host or can stand in for it can make Sight take a list of any size into memory, even within two minutes. A small compressed reply can expand into a very large list. The reply alone runs no code and installs nothing, and Sparkle checks the signature before parsing the list except for the way back after 20 days (§3.2).
 
