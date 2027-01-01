@@ -140,7 +140,14 @@ struct LookLimitedDayTests {
         #expect(notice?.text == "Sight may have missed connections 2 times in this session.")
     }
 
-    @Test func `the day's overflow cannot give a session a count of its own`() throws {
+    @Test func `a session with no gap on an ordinary day has no notice`() throws {
+        let life = LedgerScope.Life(start: .began(Clock.at(100)), foundGone: Clock.at(300))
+        let scope = try LedgerScope(Sessions.claudeCode(), life: life)
+        let day = Ledgers.day([Marks.watermark(600)], scope: scope, at: 600)
+        #expect(Sentence.sessionNotice(day, source: .exact, context: LedgerWords.context) == nil)
+    }
+
+    @Test func `a session on a day with too many gaps warns without a count`() throws {
         let periods = try (0 ..< 1028).map { index in
             let from = Double(index * 70)
             return try WatchLimitedDayTests.limited(from, from + 5)
@@ -155,9 +162,12 @@ struct LookLimitedDayTests {
             let life = LedgerScope.Life(start: .began(Clock.at(start)))
             let scope = try LedgerScope(Sessions.claudeCode(), life: life)
             let session = Ledgers.day(periods + [Marks.watermark(75000)], scope: scope, at: 75000)
-            #expect(Sentence.sessionNotice(session, source: .exact, context: context) == nil)
+            let warning = "Sight may have missed connections in this session."
+            let notice = Sentence.sessionNotice(session, source: .exact, context: context)
+            #expect(notice?.text == warning)
+            #expect(notice?.reading(.styled).text == warning)
             let sampled = Sentence.sessionNotice(session, source: .sampled, context: context)
-            #expect(sampled?.text == "Sight looks at intervals, so short connections can be missed.")
+            #expect(sampled?.text == warning + " Sight looks at intervals, so short connections can be missed.")
         }
     }
 

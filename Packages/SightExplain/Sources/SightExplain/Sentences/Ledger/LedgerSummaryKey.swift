@@ -74,6 +74,8 @@ enum LedgerSummaryKey: WordsKey {
     case manyGaps
     /// "Sight may have missed connections 5 times in this session." The count covers one session (copy guide §5).
     case sessionGaps
+    /// "Sight may have missed connections in this session." Some gaps have no times to compare (copy guide §5).
+    case sessionGapsUncounted
     /// "Sight has read connections only through 08:00, so any made since then may not be counted.": they were read less
     /// far than now. It promises no later count, since a source that has stopped never gives one. The Agents list and a
     /// session's page say it too (`Sentence.connectionsBehind(_:context:)`). Proposal.
@@ -236,6 +238,11 @@ extension LedgerSummaryKey {
             LocalizedStringResource(
                 "Sight may have missed connections \(first) times in this session.",
                 comment: "Under a session's figures. The argument is how many times (2 or more)."
+            )
+        case .sessionGapsUncounted:
+            LocalizedStringResource(
+                "Sight may have missed connections in this session.",
+                comment: "Under a session's figures when there are too many gaps to tell which overlapped it."
             )
         case .readOnlyThrough:
             LocalizedStringResource(
