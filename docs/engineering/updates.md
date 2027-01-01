@@ -268,6 +268,10 @@ The writer refuses `sparkle:minimumUpdateVersion`, `sparkle:phasedRolloutInterva
 
 The writer verifies the trailing `sparkle-signatures` block against the unsigned byte count and the app’s public key before reading the XML. Immediately before signing it reads its own output back and compares the old entries and the one addition. After signing, `LoopbackTests.published` serves those exact bytes on the loopback interface to the app’s own updater, with the same public key. Sight must report a signed list naming the expected newest release. From the preceding build it must offer that release with the expected plain-text notes. For the first list, from its own build, it must find nothing newer. The test accepts no offer and installs nothing. The writer requires the digest of the bytes the test read.
 
+**What the host can do before the signature is checked.** Automatic checks are scheduled once a day (86,400 seconds, §3.2), and a person can also press “Check now”. At either check, whoever controls the host or can stand in for it can make Sight take a list of any size into memory or keep the check waiting indefinitely. Neither Sight nor Sparkle sets a size limit or an overall time limit, and a small compressed reply can expand into a very large list. The reply alone runs no code and installs nothing, and Sparkle checks the signature before parsing the list except for the way back after 20 days (§3.2).
+
+*Sparkle 2.10.1, `SPUDownloader.m`, `SUAppcastDriver.m`, `SUAppcast.m` and `SUAppcastItem.m`, read 1 January 2027.*
+
 **An old list is not believed.** Whoever controls the host of the list, or its name, can't sign a list, but could go on giving out an old one, which is signed. A security fix would then never arrive, and nothing would look wrong. A list carries no date that Sight could go by, but it has build numbers, and they only rise:
 
 - **Sight keeps the newest release that a signed list has named**, in the record of the last answer (`UpdateAnswer.listed`). The updater says of every list what its newest release is, before it says what came of the check (`UpdateModel.Report.read`).
