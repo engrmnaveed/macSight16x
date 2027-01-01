@@ -6,6 +6,23 @@ import SightVitals
 extension SystemFeed {
     // MARK: - What the sampler tells it
 
+    /// A clock rollback can give distinct passes the same date. Count them in delivery order, ignoring
+    /// a repeat of the newest snapshot. Ranking a pass can precede publishing it while history is due.
+    struct Passes {
+        private(set) var newest: ProcessSnapshot?
+        private(set) var order = 0
+        var ranked: Int?
+        var shown: Int?
+
+        @discardableResult
+        mutating func accept(_ snapshot: ProcessSnapshot) -> Bool {
+            guard snapshot != newest else { return false }
+            newest = snapshot
+            order += 1
+            return true
+        }
+    }
+
     /// Takes one update from the sampler: a completed wakeup of the page's sources, a change of what a source it shows
     /// can tell, or an erase of the hour, asks for a new model.
     func take(_ update: VitalsUpdate) {

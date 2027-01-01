@@ -129,6 +129,23 @@ struct SystemFeedMergeTests {
     // MARK: - A pass that should not wait
 
     @Test(arguments: [SystemRoute.overview, .cpu])
+    func `distinct passes with equal times arrive in order`(page: SystemRoute) async {
+        let world = await Self.shown(page)
+        let built = Self.built(world)
+        world.clock.set(World.start.addingTimeInterval(-2))
+        world.clock.set(World.start)
+        let second = Self.pass(at: 0, cores: 2)
+        world.feed.take(second)
+        world.feed.take(second)
+        await world.feed.settle()
+        #expect(Self.built(world) == built)
+        world.clock.set(World.start.addingTimeInterval(2))
+        world.feed.take(Self.pass(at: 2, cores: 3))
+        await world.feed.settle()
+        #expect(Self.coresShown(world) == 3)
+    }
+
+    @Test(arguments: [SystemRoute.overview, .cpu])
     func `an urgent pass survives a range change while points are held`(page: SystemRoute) async {
         let (world, store) = await SystemFeedStoreTests.world(range: .day, from: -60)
         await world.show(page)
