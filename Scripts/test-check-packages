@@ -517,7 +517,7 @@ def case_order_by_times():
 # It says each process that the script asks the system about or signals, before that is done: "asked:" for a swift the
 # script started and for one that an answer gave as the child of such a one, "asked about a stranger:" for any other.
 DRIVER = r"""
-import ctypes, errno, importlib.machinery, importlib.util, json, os, signal, sys, time, types
+import ctypes, errno, importlib.machinery, importlib.util, json, os, signal, subprocess, sys, time, types
 sys.dont_write_bytecode = True
 loader = importlib.machinery.SourceFileLoader("check_packages", sys.argv[1])
 module = importlib.util.module_from_spec(importlib.util.spec_from_loader("check_packages", loader))
@@ -577,6 +577,16 @@ def start_and_know(package, phase):
         wait_for_starts(3)
         os.remove(package.log)
         os.mkdir(package.log)
+    if phase == stop_phase and package.name == "B":
+        def launch(*args, **options):
+            process = subprocess.Popen(*args, **options)
+            module.subprocess = subprocess
+            # Wait for the test to see both stand-ins, then signal before start can assign self.process.
+            sys.stdin.read(1)
+            for signum in stop_during_start:
+                signal.raise_signal(signum)
+            return process
+        module.subprocess = types.SimpleNamespace(**dict(vars(subprocess), Popen=launch))
     start(package, phase)
     if package.process is not None:
         its_own.add(package.process.pid)
@@ -591,11 +601,6 @@ def start_and_know(package, phase):
                     print("parent gone during start", flush=True)
                     break
                 time.sleep(0.1)
-        if phase == stop_phase and package.name == "B":
-            # Wait for the test to see both stand-ins. B has started but begin cannot register it until we return.
-            sys.stdin.read(1)
-            for signum in stop_during_start:
-                signal.raise_signal(signum)
 
 def is_marked_and_over_limit(package, now):
     if package.name in marks:
