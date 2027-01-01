@@ -26,20 +26,13 @@ struct FirstRunKeySourceTests {
         #expect(files.filter { $0.text.contains("FirstRunFlow.key") && !$0.path.hasPrefix(own) }.map(\.path) == [])
     }
 
-    /// The first screen sends a person to a tab of Settings to delete Sight's record. Demo mode has the tab. Live mode
-    /// gets it with the piece of M6-16 that deletes, and opens the first run from that day on
-    /// (`FirstRunModel.isTrueOfLiveMode`). Until then this is a known issue there. On that day there is no such issue
-    /// to record, and the test fails and says so: then the plain expectation stays alone, and somebody looks at the
-    /// first run in live mode (views.md §18.6). It is given no condition, since with one it would pass that day without
-    /// a word. A tab that comes under another name fails the last line.
+    /// The first screen sends a person to a tab of Settings to delete Sight's record in this build.
     @Test func `the place where the record can be deleted is there`() {
         let place = "Privacy and data"
         #expect(FirstRunWords(.welcome).notes.last?.hasSuffix("in Settings, under \(place).") == true)
         #expect(SettingsTab.shown(isDemo: true).map(\.title).contains(place))
         let live = SettingsTab.shown(isDemo: false).map(\.title)
-        withKnownIssue("Live mode's Settings has no tab 'Privacy and data' yet (M6-16).") {
-            #expect(live.contains(place))
-        }
+        #expect(live.contains(place))
         #expect(live.filter { $0 != place } == ["General", "Menu bar"])
     }
 

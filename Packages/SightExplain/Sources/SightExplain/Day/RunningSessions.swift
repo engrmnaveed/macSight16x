@@ -17,7 +17,7 @@ public struct RunningSessions: Sendable {
     }
 
     /// The same, with what the answer is: a test of a page gives its own, and needs no engine.
-    init(answer: @escaping @Sendable (DaySessions) async -> SessionsGoingOn) {
+    public init(answer: @escaping @Sendable (DaySessions) async -> SessionsGoingOn) {
         self.answer = answer
     }
 

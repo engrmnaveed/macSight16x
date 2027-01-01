@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 
+import SightActorsCore
 import SightExplain
+import SightNet
 import SightPresentation
 import SightUI
 
@@ -14,8 +16,7 @@ extension HelpFacts {
     /// The host identifies a release even when the update setup says it has to move first.
     static func ofTheApp(updateHost: String?, updateLimit: UpdateLimit?) -> HelpFacts {
         HelpFacts(
-            // Nothing in the app looks at connections yet (M6-14).
-            looks: nil,
+            looks: Looks(connections: .sampling, processes: .sampling, whileAPageIsOpen: .seconds(1)),
             // Neither was tried on a Mac yet (sampling.md §8).
             hasTriedProxiesAndVPNs: false,
             showsNow: MainSection.now.isBuilt,

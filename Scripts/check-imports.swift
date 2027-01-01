@@ -3937,8 +3937,12 @@ enum LoginItemsCheck {
     /// kind, or makes what does, whose name an argument or a member follows there. The name of a type alone does not.
     static func isForTheList(_ text: String) -> Bool {
         let makes = throughTheApp(next: #"(?=\s*[(.])"#)
+        // AppKit reads and writes the person's own defaults for a named frame, even without a section preference.
+        let frame = #"\b(?:saveFrame|setFrameUsingName|setFrameAutosaveName)\s*\("#
+        let code = SourceCleaner.clean(text, keepingStrings: false)
         return !lines(with: [.loginItems, .ownDefaults, .defaults], in: text).isEmpty
-            || !SamplingCheck.matches(of: makes, in: SourceCleaner.clean(text, keepingStrings: false)).isEmpty
+            || !SamplingCheck.matches(of: makes, in: code).isEmpty
+            || !SamplingCheck.matches(of: frame, in: code).isEmpty
     }
 
     /// A violation for each file of App/ that has to be in `reachThem` and is not, since a test could go through it,

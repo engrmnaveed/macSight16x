@@ -11,9 +11,9 @@ struct SettingsTabTests {
     }
 
     /// Live mode gets the tab once what it does can be done there (docs/engineering/views.md §20.7).
-    @Test func `the tab for privacy and data is demo mode's alone`() {
+    @Test func `the tab for privacy and data is in both modes`() {
         #expect(SettingsTab.shown(isDemo: true) == [.general, .menuBar, .privacyAndData])
-        #expect(SettingsTab.shown(isDemo: false) == [.general, .menuBar])
+        #expect(SettingsTab.shown(isDemo: false) == [.general, .menuBar, .privacyAndData])
     }
 
     @Test func `each tab has a symbol of its own`() {

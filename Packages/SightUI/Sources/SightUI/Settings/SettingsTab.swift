@@ -10,10 +10,8 @@ public enum SettingsTab: Sendable, Hashable, CaseIterable {
     /// (E5).
     case privacyAndData
 
-    /// The tabs there are, in their order. Privacy and data is demo mode's alone: in live mode nothing can be deleted
-    /// yet and there is no list of browsers (docs/engineering/views.md §20.7).
-    public static func shown(isDemo: Bool) -> [SettingsTab] {
-        isDemo ? allCases : [.general, .menuBar]
+    public static func shown(isDemo _: Bool) -> [SettingsTab] {
+        allCases
     }
 
     /// The tab's name, which is also the window's title while it is open.

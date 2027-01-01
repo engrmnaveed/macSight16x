@@ -8,34 +8,74 @@ import SightPresentation
 import SightUI
 import SwiftUI
 
-/// The Privacy and data tab, joined to demo mode's row and list. Live mode has no such tab yet
-/// (docs/engineering/views.md §20.7).
+/// The row and list live as long as the run. An act already admitted can outlive this window.
 struct PrivacyAndDataSettings: View {
-    let demo: DemoPrivacyAndData
+    let models: PrivacyModels
+    let updates: AppUpdates?
     let now: @Sendable () -> Date
     @Environment(\.sightFormatter) private var formatter
+
+    private var checks: WhatLeaves.UpdateChecks {
+        if models.browsers.isDemo {
+            return .demoMode
+        }
+        guard let model = updates?.model, model.setup.hasAddressAndKey else { return .builtFromSource }
+        let title = UpdateText.checkAutomatically
+        return model.isAutomatic ? .automatic(title: title, sentence: UpdateText.whatACheckSends) : .off(title: title)
+    }
 
     var body: some View {
         TimedContent(now: now) { time in
             PrivacyAndDataView(
                 PrivacyAndDataPage(
-                    deleting: demo.deleting, browsers: demo.browsers, checks: .demoMode, now: time, formatter: formatter
+                    deleting: models.deleting, browsers: models.browsers, checks: checks,
+                    now: time, formatter: formatter
                 ),
-                question: demo.deleting.settingsQuestion,
-                browsers: demo.browsers.page(demo.day.context.sentences),
-                actions: PrivacyAndDataActions(deleting: demo.deleting, browsers: demo.browsers)
+                question: models.deleting.settingsQuestion,
+                browsers: models.browsers.page(models.sentences),
+                actions: PrivacyAndDataActions(deleting: models.deleting, browsers: models.browsers)
             )
+        }
+        .task {
+            let active = NotificationCenter.default.notifications(named: NSApplication.didBecomeActiveNotification)
+            await models.refresh()
+            for await _ in active {
+                await models.refresh()
+            }
+        }
+        .onDisappear {
+            models.hide?()
+            models.deleting.closed()
+            models.browsers.closed()
         }
     }
 }
 
-/// What demo mode's Privacy and data tab shows: a row that deletes nothing, and a list of apps that can't be changed.
-/// Neither reaches a record, a list or a file of the person's.
 @MainActor
-struct DemoPrivacyAndData {
-    let deleting = DeleteEverythingModel(eraser: nil)
-    let browsers = BrowserListModel(demo: DemoBrowsers.list)
+final class PrivacyModels {
+    let deleting: DeleteEverythingModel
+    let browsers: BrowserListModel
+    var hide: (() -> Void)?
+    private let context: () -> SentenceContext
+    private(set) lazy var sentences = context()
 
-    /// The sample day, for what the names in the list are written with. It is asked when the tab is first drawn.
-    let day: DemoDay
+    init(deleting: DeleteEverythingModel, browsers: BrowserListModel, context: @escaping () -> SentenceContext) {
+        self.deleting = deleting
+        self.browsers = browsers
+        self.context = context
+    }
+
+    convenience init(day: DemoDay) {
+        self.init(
+            deleting: DeleteEverythingModel(eraser: nil), browsers: BrowserListModel(demo: DemoBrowsers.list),
+            context: { day.context.sentences }
+        )
+    }
+
+    func refresh() async {
+        guard !Task.isCancelled else { return }
+        await deleting.refresh()
+        guard !Task.isCancelled else { return }
+        await browsers.refresh()
+    }
 }

@@ -117,7 +117,8 @@ public final class VitalsWiring {
         demo: DemoVitalsInput?,
         makeLiveSources: () -> [any MetricSource] = VitalsWiring.liveSources,
         makeLiveProcesses: () -> LiveProcesses? = VitalsWiring.liveProcesses,
-        storeSession: @escaping VitalsStoreSession
+        liveNow: @escaping @Sendable () -> Date = { Date.now },
+        storeSession: VitalsStoreSession? = nil
     ) {
         if let demo {
             provider = demo.provider
@@ -136,7 +137,7 @@ public final class VitalsWiring {
             let sampler = VitalsSampler(sources: sources, clock: ContinuousClock())
             let live = makeLiveProcesses()
             provider = ReadingsOnly(source: sampler)
-            now = { Date.now }
+            now = liveNow
             processes = live?.provider
             history = VitalsHistoryHandle(.opening)
             isDemo = false

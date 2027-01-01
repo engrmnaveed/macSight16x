@@ -42,17 +42,3 @@ final class AgentsSectionController {
         feed = nil
     }
 }
-
-/// The Agents section's content (`AgentsSectionView`): F3's state for the feed's page and, while Agents can be seen,
-/// the minute tick that asks the feed for a newer page. No control is given a way to act yet, so none is drawn: a
-/// session's page, the sheet that asks what a possible agent is, and Pause are later pieces'.
-struct AgentsSection: View {
-    let feed: AgentsFeed
-
-    var body: some View {
-        AgentsSectionView(
-            page: feed.page,
-            onRefresh: feed.isRefreshing ? { @MainActor [feed] in feed.refresh() } : nil
-        )
-    }
-}

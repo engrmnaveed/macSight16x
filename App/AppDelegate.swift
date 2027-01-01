@@ -15,8 +15,7 @@ import SightVitals
 /// the strip, "Open System" in a dropdown), from the item's menu, and by the app being opened again while it runs and
 /// none of its windows is open. The Settings window, the help window and the update window open by a press alone. Two
 /// windows come by themselves: the first run's, until a person has been through it (`FirstRunFlow` says when), and the
-/// hold prompt. For now both do so in demo mode alone, where a launch argument asks for each (`--demo-first-run`,
-/// `--demo-hold`).
+/// hold prompt. In demo mode a launch argument asks for each (`--demo-first-run`, `--demo-hold`).
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate {
     /// How long quitting waits for updates to end, the sampler to stop and the history store to close.
@@ -26,6 +25,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var presenter: MeterPresenter<StatusItemController>?
     private var feed: MeterFeed<StatusItemController>?
     private var wiring: VitalsWiring?
+    private var pages: RecordingPages?
+    private let termination = Termination()
     private var board: AttentionBoard?
     private var workspaceWatch: WorkspaceWatch?
     private var glance: GlanceController?
@@ -43,9 +44,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// The updates of this run, which the app menu's line reads (`UpdateCommands`).
     let updatesHandle = UpdatesHandle()
 
-    /// The sample day and its providers when the app was started in demo mode, otherwise `nil`. Screens read
-    /// connections, processes and vitals from here; outside demo mode connections and processes have no provider yet
-    /// (M2).
+    /// The sample day and its providers when the app was started in demo mode, otherwise `nil`.
     private(set) var demo: DemoSession?
 
     func applicationDidFinishLaunching(_: Notification) {
@@ -56,31 +55,38 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         appearance = AppAppearance(settings: shared.settings)
         // What the sections, Glance and the hold prompt read of the sample day, one for all of them.
         let day = demo.map { DemoDay(session: $0, observer: DemoMode.observer(in: arguments)) }
-        let wiring = VitalsWiring(
-            demo: demo.map(Self.vitals), storeSession: HistoryStore.session(reading:publishing:)
-        )
+        let wiring = VitalsWiring(demo: demo.map(Self.vitals))
         // The one place that tells the samplers what is watched: the meter, Glance and the main window claim on it.
         let board = AttentionBoard(provider: wiring.provider, processes: wiring.processes, now: wiring.now)
+        let pages = wiring.isDemo ? nil : RecordingPages.live(wiring, board)
+        self.pages = pages
+        launch(arguments, shared, day, wiring, board)
+    }
+
+    private func launch(
+        _ arguments: [String], _ shared: WindowsShare, _ day: DemoDay?, _ wiring: VitalsWiring, _ board: AttentionBoard
+    ) {
         let controller = StatusItemController(showsDemoData: wiring.isDemo)
         let presenter = MeterPresenter(
             display: controller,
             isDemo: wiring.isDemo,
+            readsConnections: pages != nil,
             increasedContrast: WorkspaceWatch.increasedContrast
         )
         let feed = wiring.makeMeterFeed(board: board, presenter: presenter)
-        // The sample day's agents, one source for the Agents section, Glance and the Now section. Live mode has none
-        // yet (M2-12's last piece): Agents then says so, and the others say that connections aren't visible yet.
         let agents = day.map { DemoAgentsFeeds(day: $0, vitals: wiring.provider) }
         // Glance opens from the item's plain click, from the same provider, and closes when the meter cannot be seen.
         let glance = GlanceController(
-            wiring: wiring, presenter: presenter, board: board, agents: agents, statusItem: controller
+            wiring: wiring, presenter: presenter, board: board, agents: agents,
+            live: pages?.makeGlance(), statusItem: controller
         )
+        pages?.join(feed, glance)
         // The main window is made when it first opens, from Glance's footer or the item's menu. Its System section is
         // fed from the same provider, the history the store publishes and the per-process sampler, which runs only
         // while the window or Glance is open, and claims on the same board.
         let mainWindow = MainWindowController(
             isDemo: wiring.isDemo, day: WindowDay(sample: day), handle: windowHandle, windows: shared.windows,
-            feeds: Self.sectionFeeds(day, agents, wiring, board)
+            board: board, feeds: pages?.sections ?? Self.sectionFeeds(day, agents, wiring, board)
         )
         glance.onOpenWindow = { [weak mainWindow] in mainWindow?.show($0) }
         controller.onOpenApp = { [weak mainWindow] in mainWindow?.show() }
@@ -88,7 +94,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let updates = makeUpdates(wiring, windows: shared.windows)
         glance.updates = updates
         controller.updates = updates
-        settingsWindow = joined(SettingsWindowController(shared, updates, day, now: wiring.now), to: controller, glance)
+        let settings = SettingsWindowController(shared, updates, day, live: pages?.privacy, now: wiring.now)
+        settingsWindow = joined(settings, to: controller, glance)
         helpWindow = makeHelp(for: controller, windows: shared.windows, updateLimit: updates?.model.setup.limit)
         let firstRunFeed = wiring.makeFirstRunFeed(board: board) { [weak presenter] in presenter?.picture }
         firstRunWindow = makeFirstRun(arguments, shared, updates, firstRunFeed)
@@ -108,6 +115,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         workspaceWatch = watchWorkspace()
         wiring.start()
         feed.start(following: shared.settings)
+        if let pages {
+            Task { await pages.owner.start() }
+        }
         // Last, once everything that shows them is in place. It opens the first run where that is to be shown, and has
         // the updater start only where the person was told what a check sends (views.md §18.1, §19.1).
         firstRunWindow?.begin()
@@ -121,7 +131,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let isDemo = demo != nil
         let model = FirstRunModel(
             mode: isDemo ? .demo(isAskedFor: DemoMode.showsFirstRun(in: arguments)) : .live,
-            ready: { FirstRunModel.isTrueOfLiveMode },
+            ready: { [pages] in await pages?.ready() ?? false },
             isInPlaceThatLasts: AppPlace.lasts,
             storage: isDemo ? nil : UserDefaults.standard,
             loginItem: shared.loginItem,
@@ -175,7 +185,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 self?.holdPrompt?.visibilityChanged($0)
                 self?.firstRunWindow?.visibilityChanged($0)
             },
-            increasedContrastChanged: { [weak self] in self?.presenter?.setIncreasedContrast($0) }
+            increasedContrastChanged: { [weak self] in self?.presenter?.setIncreasedContrast($0) },
+            clockChanged: { [weak self] in self?.pages?.clockChanged(woke: $0) }
         )
     }
 
@@ -230,8 +241,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         )
     }
 
-    /// How the main window makes its Activity feed. Live mode has no source of connections yet (M2-07), so Activity
-    /// says so, and nothing reads, hashes or parses the bundled registry and suffix list for it. Demo mode feeds it
+    /// How the main window makes its Activity feed in demo mode. Demo mode feeds it
     /// from the sample day (`DemoActivityFeeds`), which reads them the first time a window is made, and reads whether
     /// the Mac is offline from the network path the vitals provider records.
     private static func activityFeeds(_ day: DemoDay?, _ vitals: any VitalsProvider)
@@ -244,8 +254,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         return { feeds.makeFeed() }
     }
 
-    /// How the main window makes its Network feed. Live mode has no source of the day's connections yet (M2-13, P7), so
-    /// Network says so and reads nothing. Demo mode feeds it from the sample day (`DemoNetworkFeeds`).
+    /// How demo mode feeds Network from the sample day.
     private static func networkFeeds(_ day: DemoDay?, _ vitals: any VitalsProvider)
         -> @MainActor () -> NetworkFeed
     {
@@ -302,14 +311,29 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// has not answered yet. One that is being installed needs this quit, and goes on.
     func applicationShouldTerminate(_: NSApplication) -> NSApplication.TerminateReply {
         guard let wiring else { return .terminateNow }
-        self.wiring = nil
-        feed?.stop()
-        Task {
+        return termination.request { [self] in
+            feed?.stop()
+            async let recordingEnd: Void? = pages?.stop()
             async let updatesEnd = updatesHandle.updates?.stopUpdates(within: Self.stopLimit)
             await wiring.stop(within: Self.stopLimit)
-            _ = await updatesEnd
+            _ = await (updatesEnd, recordingEnd)
             NSApplication.shared.reply(toApplicationShouldTerminate: true)
         }
-        return .terminateLater
+    }
+}
+
+private extension RecordingPages {
+    func join(_ feed: MeterFeed<StatusItemController>, _ glance: GlanceController) {
+        feed.countAgents { [self] in await count() }
+        glance.onOpening = { [owner] in Task { await owner.glanceOpens() } }
+    }
+
+    static func live(_ wiring: VitalsWiring, _ board: AttentionBoard) -> RecordingPages? {
+        guard !wiring.isDemo else { return nil }
+        guard let parts = RealParts.live(wiring) else {
+            wiring.history.close()
+            return nil
+        }
+        return RecordingPages(wiring, board, parts, list: { .init($0) })
     }
 }

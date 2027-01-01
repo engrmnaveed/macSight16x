@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import AppKit
+import SightExplain
 import SightPresentation
 import SightUI
 import SwiftUI
@@ -16,21 +17,21 @@ import SwiftUI
 final class SettingsWindowController: NSObject, NSWindowDelegate {
     private let shared: WindowsShare
     private let updates: AppUpdates?
-    private let demo: DemoPrivacyAndData?
+    private let privacy: PrivacyModels?
     private let room: SettingsRoom
     private let now: @Sendable () -> Date
     private var window: SettingsWindow?
 
     /// Makes the controller over the choices, the row for opening at login and the count of Sight's windows, over the
-    /// updates with the time that their words depend on, and over demo mode's sample day. Live mode has no such day,
-    /// and with none the window has no Privacy and data tab. A test gives a room of its own.
+    /// updates with the time that their words depend on, and over the record or the sample day.
     init(
-        _ shared: WindowsShare, _ updates: AppUpdates?, _ day: DemoDay?, room: SettingsRoom = SettingsRoom(),
+        _ shared: WindowsShare, _ updates: AppUpdates?, _ day: DemoDay?, live: PrivacyModels? = nil,
+        room: SettingsRoom = SettingsRoom(),
         now: @escaping @Sendable () -> Date
     ) {
         self.shared = shared
         self.updates = updates
-        demo = day.map(DemoPrivacyAndData.init)
+        privacy = day.map(PrivacyModels.init(day:)) ?? live
         self.room = room
         self.now = now
         super.init()
@@ -93,7 +94,7 @@ final class SettingsWindowController: NSObject, NSWindowDelegate {
     func makeWindow() -> SettingsWindow {
         let tabs = SettingsTabs()
         tabs.tabStyle = .toolbar
-        let shown = SettingsTab.shown(isDemo: demo != nil)
+        let shown = SettingsTab.shown(isDemo: privacy?.browsers.isDemo == true)
         for item in shown.compactMap(item) {
             tabs.addTabViewItem(item)
         }
@@ -117,7 +118,6 @@ final class SettingsWindowController: NSObject, NSWindowDelegate {
         return window
     }
 
-    /// A tab, or `nil` for Privacy and data where there is nothing for it to show.
     private func item(_ tab: SettingsTab) -> NSTabViewItem? {
         let item: NSTabViewItem? = switch tab {
         case .general:
@@ -128,7 +128,11 @@ final class SettingsWindowController: NSObject, NSWindowDelegate {
         case .menuBar:
             self.item(showing: MenuBarSettings(settings: shared.settings))
         case .privacyAndData:
-            demo.map { self.item(showing: PrivacyAndDataSettings(demo: $0, now: now)) }
+            if let privacy {
+                self.item(showing: PrivacyAndDataSettings(models: privacy, updates: updates, now: now))
+            } else {
+                self.item(showing: Text(RecordingNotice.notOpened.line))
+            }
         }
         item?.label = tab.title
         item?.image = NSImage(systemSymbolName: tab.symbol, accessibilityDescription: nil)

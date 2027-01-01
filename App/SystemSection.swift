@@ -88,6 +88,7 @@ final class SystemSectionController {
         }
         windowObservers = []
         presence.windowIsOpen = false
+        onPresenceChange?(presence)
         feed?.close()
         feed = nil
     }

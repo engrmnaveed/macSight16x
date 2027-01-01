@@ -74,6 +74,7 @@ struct RealParts: LiveParts {
         }
     }
 
+    var opening: @Sendable (FlowPipeline, Duration) async -> Bool = { await $0.waitUntilOpen(atMost: $1) }
     var close: @Sendable (SightDatabase) -> Bool = { $0.close() }
     var cleanup: @Sendable (LiveStore) async -> Void = { await $0.flows.retryCleanup() }
 
@@ -165,7 +166,7 @@ struct RealParts: LiveParts {
     }
 
     func waitUntilOpen(_ pipeline: FlowPipeline, atMost limit: Duration) async -> Bool {
-        await pipeline.waitUntilOpen(atMost: limit)
+        await opening(pipeline, limit)
     }
 
     func pullEachMinute(into store: LiveStore, then work: @escaping @Sendable () async -> Void) async {

@@ -293,8 +293,9 @@ extension RecordingDeletionTests {
         #expect(calls.withLock(\.self) == 2)
         #expect(try run.rig.count("SELECT count(*) FROM flow_progress WHERE erased_at IS NOT NULL") == 0)
         blocked.release()
+        try #require(await deletion.value == nil)
+        try await run.rig.advance { await run.owner.standing == .recording }
         await minute.value
-        #expect(await deletion.value == nil)
         _ = await run.owner.stop(.quit)
     }
 

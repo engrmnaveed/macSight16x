@@ -31,8 +31,8 @@ struct SectionFeedMakers {
 /// closes it goes back to the menu bar only (`OpenWindows`). Command-W closes it and never quits the app
 /// (`SightWindow`).
 ///
-/// The window's frame is kept by AppKit under `frameName`; the first open is 1180 × 760, centered. The section shown is
-/// kept in the user's defaults in live mode, never in demo mode, which always opens on System; depth and range last
+/// The window's frame is kept by AppKit under `frameName`. The first open is 1180 × 760, centered, on Activity in
+/// live mode or System in demo mode. The section shown, depth and range last
 /// only while the app runs (`MainWindowState`), and System always opens on its overview. System's content is fed by a
 /// `SystemFeed` made with the window and let go with it (`SystemSectionController`), Now's by a `NowFeed`
 /// (`NowSectionController`), Activity's by an `ActivityFeed` (`ActivitySectionController`), Agents' by an `AgentsFeed`
@@ -42,24 +42,19 @@ final class MainWindowController: NSObject, NSWindowDelegate {
     /// The name AppKit keeps the window's frame under in the user's defaults.
     private static let frameName = "MainWindow"
 
-    /// The key the section shown is kept under in the user's defaults.
-    private static let sectionKey = "MainWindow.section"
-
     private let state: MainWindowState
     private let subtitle: String?
-    private let defaults: UserDefaults
     private let system: SystemSectionController
     private let now: NowSectionController
     private let activity: ActivitySectionController
     private let agents: AgentsSectionController
     private let network: NetworkSectionController
     private let handle: MainWindowHandle
-    private let isDemo: Bool
     /// The count of Sight's windows, which also says which of them was in front last.
     let windows: OpenWindows
     private var window: MainWindow?
 
-    /// Makes the controller, with the section kept from the last live run and the sections' ways to make their feeds.
+    /// Makes the controller with the sections' ways to make their feeds.
     /// In demo mode the window's subtitle says the data is sample data, not this Mac's (copy guide §5). `day` decides
     /// the depths the sections offer (views.md §7.9), in demo mode too.
     init(
@@ -67,17 +62,12 @@ final class MainWindowController: NSObject, NSWindowDelegate {
         day: WindowDay,
         handle: MainWindowHandle,
         windows: OpenWindows,
-        defaults: UserDefaults = .standard,
+        board: AttentionBoard,
         feeds: SectionFeedMakers
     ) {
-        self.defaults = defaults
         self.handle = handle
         self.windows = windows
-        self.isDemo = isDemo
-        // Demo mode neither reads nor writes the section kept (views.md §7.1): it opens on System, and a live run never
-        // opens on what a demo run left.
-        let kept = isDemo ? nil : defaults.string(forKey: Self.sectionKey)
-        let state = MainWindowState(section: MainSection.restored(kept), day: day)
+        let state = MainWindowState(section: isDemo ? .system : .activity, day: day)
         self.state = state
         subtitle = isDemo ? StatusItemText.demoModeNotice : nil
         let system = SystemSectionController(state: state, makeFeed: feeds.system)
@@ -100,6 +90,7 @@ final class MainWindowController: NSObject, NSWindowDelegate {
             { [weak network] in network?.presenceChanged($0) },
         ]
         system.onPresenceChange = { presence in
+            board.claim(presence.connectionsClaim, for: .connections)
             for observer in presenceObservers {
                 observer(presence)
             }
@@ -137,12 +128,9 @@ final class MainWindowController: NSObject, NSWindowDelegate {
         windows.cameForward(.main)
     }
 
-    /// Keeps the section, in live mode only, stops the sections' feeds, lets the window and its content go, and puts
+    /// Stops the sections' feeds, lets the window and its content go, and puts
     /// Sight back in the menu bar only.
     func windowWillClose(_: Notification) {
-        if !isDemo {
-            defaults.set(state.section.rawValue, forKey: Self.sectionKey)
-        }
         system.windowClosing()
         now.windowClosing()
         activity.windowClosing()

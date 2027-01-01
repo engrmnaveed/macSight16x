@@ -7,11 +7,7 @@ import SightPresentation
 /// looked at the page for the run of the app, since a feed goes with its window.
 ///
 /// In demo mode the feed reads the sample day: the agents that Glance and the Agents section have, and the lines of the
-/// window's own Activity. In live mode nothing reads connections yet, so Now is given no source. It says so over the
-/// vitals, and reads no session and no stored day.
-///
-/// **Before live mode gets a source here,** what is kept for the lines since the last look has to be bounded: today it
-/// is a second copy of the day (views.md §16.5).
+/// window's own Activity. A live run gives it the same pair and a separate source for the lines since the last look.
 @MainActor
 final class NowFeeds {
     private let wiring: VitalsWiring
@@ -31,11 +27,10 @@ final class NowFeeds {
     }
 
     /// A feed for a window being made, beside that window's Activity feed.
-    func makeFeed(beside activity: ActivityFeed) -> NowFeed {
+    func makeFeed(beside activity: ActivityFeed, live: (@MainActor () -> NowFeed.Source?)? = nil) -> NowFeed {
         guard let agents else {
-            // It never loads and never reads, so neither the kind of day nor what has it read matters.
             return wiring.makeNowFeed(
-                board: board, lastLook: lastLook, isOfLooks: false, refresh: .whenTold, source: nil
+                board: board, lastLook: lastLook, isOfLooks: live != nil, refresh: .whenTold, source: live
             )
         }
         // Nothing in demo mode says when there is new data, so the feed has a minute of its own. That minute goes by
@@ -47,5 +42,9 @@ final class NowFeeds {
             refresh: .everyMinute,
             source: { agents.nowSource(beside: activity) }
         )
+    }
+
+    func stop() {
+        lastLook.forget()
     }
 }

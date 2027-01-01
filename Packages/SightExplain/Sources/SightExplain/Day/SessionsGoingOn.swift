@@ -77,6 +77,9 @@ public struct SessionsGoingOn: Sendable {
 }
 
 public extension SessionsGoingOn {
+    /// A signing pause leaves even an earlier complete pass unable to say which agents run now.
+    static let signingPaused = Self(notKnown: .notReported, hasStopped: true, areAllRowsRead: false)
+
     /// Those of a source that knows of every one that went on at a moment, and has each of them here.
     init(all sessions: [OngoingSession], at moment: Date) {
         self.init(
