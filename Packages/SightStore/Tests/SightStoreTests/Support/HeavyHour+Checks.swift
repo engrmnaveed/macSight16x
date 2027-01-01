@@ -47,10 +47,7 @@ extension HeavyHour {
         try await Self.telling(page.records, store)
     }
 
-    /// The run bounds, gap endpoints and minute boundaries are all whole seconds. A gap overrides a minute reading.
-    /// Thus checking every half-open second proves the partition, including partial minutes on either side of a gap.
-    private static func coverage(_ seen: FlowObservation) throws {
-        try #require(seen.unreadable == 0 && seen.unrecognized == 0 && seen.runs.count == 4)
+    private static func gaps() throws -> Set<FlowGapRecord> {
         var expected: Set<FlowGapRecord> = []
         for pause in breaks {
             for source in sources {
@@ -68,6 +65,14 @@ extension HeavyHour {
                 }
             }
         }
+        return expected
+    }
+
+    /// The run bounds, gap endpoints and minute boundaries are all whole seconds. A gap overrides a minute reading.
+    /// Thus checking every half-open second proves the partition, including partial minutes on either side of a gap.
+    private static func coverage(_ seen: FlowObservation) throws {
+        try #require(seen.unreadable == 0 && seen.unrecognized == 0 && seen.runs.count == 4)
+        let expected = try gaps()
         try #require(Set(seen.gaps) == expected && seen.gaps.count == expected.count)
         for source in sources {
             let runs = seen.runs.filter { $0.run.source == source.provider }
@@ -203,13 +208,38 @@ extension HeavyHour {
         let told = try #require(page.telling)
         #expect(told.unreadable == 0 && told.closed == nil && page.parts > 1)
         #expect(told.sessions.browsers.count == 2)
+        try checkGaps(page)
         var left = Dictionary(uniqueKeysWithValues: rows.map { ($0.facts.connection, $0) })
-        for record in page.connections where record.end != nil {
-            let stored = left.removeValue(forKey: record.id)
-            let row = try #require(stored)
+        var opened = Set<ConnectionID>()
+        for record in page.connections {
+            let row = try #require(left[record.id])
             try #require(record.subject.id == row.actorID && record.subject.session == row.sessionID)
-            try #require(record.bytes == row.facts.bytes.observed && record.end?.time == row.facts.end?.time)
+            try #require(record.firstSeen == row.facts.firstSeen)
+            try #require(record.firstSeenIsStart == row.facts.firstSeenIsStart)
             try #require(record.remote == (row.facts.remote.observed ?? .unknown(.notReported)))
+            if opened.insert(record.id).inserted {
+                try #require(record.end == nil && record.lastSeen == row.facts.firstSeen)
+            }
+            if let end = record.end {
+                try #require(record.bytes == row.facts.bytes.observed && end.time == row.facts.end?.time)
+                left.removeValue(forKey: record.id)
+            }
+        }
+        #expect(left.isEmpty)
+    }
+
+    /// The page drops the source ID but tells one gap per source. Keep equal gaps from different sources twice.
+    private static func checkGaps(_ page: ToldPage) throws {
+        var left = try gaps().map { gap in
+            let slept = gap.from == Made.time(Double(sleep.lowerBound))
+            return try #require(StreamGap(
+                stream: gap.stream == .connections ? .connections : .processes,
+                from: gap.from, to: gap.to, reason: slept ? .unknown(.notReported) : gap.reason
+            ))
+        }
+        for case let .gap(gap) in page.inputs {
+            let offset = try #require(left.firstIndex(of: gap))
+            left.remove(at: offset)
         }
         #expect(left.isEmpty)
     }
