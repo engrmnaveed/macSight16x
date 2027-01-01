@@ -11,7 +11,29 @@ import Testing
 struct FlowRetentionReferenceTests {
     private static let day = FlowStoreFixture.day
 
-    /// A damaged run between two sound ones neither stops the day's work nor bridges their long pause.
+    /// The return to the right clock takes back the word of the first spell ahead, even if that row is lost.
+    @Test(arguments: [
+        "source = 'bad'", "source = 99", "started = 'bad'", "started = -1e999",
+        "read_through = NULL", "read_through = 1e999", "read_through = 40 * 86400",
+    ])
+    func `damage between two spells ahead cannot give the first its word back`(_ damage: String) throws {
+        let database = try DatabaseQueue()
+        try database.write { connection in
+            try connection.execute(sql: """
+            CREATE TABLE flow_run (id INTEGER PRIMARY KEY, source, started, read_through);
+            INSERT INTO flow_run (source, started, read_through) VALUES
+              (0, 0, 40 * 86400), (0, 340 * 86400, 341 * 86400),
+              (0, 41 * 86400, 99 * 86400), (0, 500 * 86400, 500 * 86400);
+            UPDATE flow_run SET \(damage) WHERE id = 3;
+            """)
+            let time = try FlowRetention.reference(after: 99 * Self.day, at: 500 * Self.day, isBegunAgain: false) {
+                try FlowRunTimes.stored(connection)
+            }
+            #expect(time / Self.day == 101)
+        }
+    }
+
+    /// Each damaged row discards earlier runs of both providers. Only the last readable stretch remains.
     @Test func `only readable runs vouch for the time`() throws {
         let database = try DatabaseQueue()
         try database.write { connection in
@@ -19,12 +41,13 @@ struct FlowRetentionReferenceTests {
             CREATE TABLE flow_run (id INTEGER PRIMARY KEY, source, started, read_through);
             INSERT INTO flow_run (source, started, read_through) VALUES
               (0, 0, 86400), (0, 'bad', 30 * 86400), (0, 1, NULL), (1, 1, 1e999),
-              (0, 20, 10), (99, 0, 32 * 86400), (0, 31 * 86400, 32 * 86400)
+              (0, 20, 10), (0, 0, 5 * 86400), (1, 0, 6 * 86400),
+              (99, 0, 32 * 86400), (0, 31 * 86400, 32 * 86400)
             """)
             let runs = try FlowRunTimes.stored(connection)
-            #expect(runs.map(\.started) == [0, 31 * Self.day])
+            #expect(runs.map(\.started) == [31 * Self.day])
             let time = FlowRetention.reference(after: 0, at: 32 * Self.day, isBegunAgain: false) { runs }
-            #expect(time == 3 * Self.day)
+            #expect(time == 2 * Self.day)
         }
     }
 
