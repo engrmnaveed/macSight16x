@@ -133,8 +133,11 @@ public struct DestinationLedger: Sendable {
         coverage.recordingHeld = recordingHeld
         // One rule for every total of the ledger: what may have been missed may have gone to any place.
         let allLeast = coverage.mayHaveMissed
+        let lastUser = places.lastUserOfOmissions
         let entries = places.listed.compactMap { place, tally in
-            tally.entry(account: place.account, allLeast: allLeast).map { (order: LedgerOrder(place), entry: $0) }
+            let shared = place.site == .webView || place.site == .notKept
+            return tally.entry(account: place.account, allLeast: allLeast, lastUser: shared ? lastUser : nil)
+                .map { (order: LedgerOrder(place), entry: $0) }
         }
         return LedgerDay(
             start: start,

@@ -123,6 +123,37 @@ struct LedgerByProgramTests {
         #expect(day.programs.map(\.ofBrowser) == [0, 2])
         #expect(day.programs.map(\.notKept) == [1, 0])
     }
+}
+
+extension LedgerByProgramTests {
+    @Test func `web pages and other omissions share the same 32 users in both lists`() throws {
+        let apps = try (0 ..< 33).map { try Actors.app("App-\($0)") }
+            .sorted { $0.ledgerOrderBytes.lexicographicallyPrecedes($1.ledgerOrderBytes) }
+        let before = try Self.byProgram(apps.map { Record($0, .notKept) })
+        let selected = Set(before.programs.map(\.key))
+        #expect(selected.count == 32 && before.mayMissPrograms)
+        for web in [0, 32] {
+            var records = apps.enumerated().map { Record($0.element, $0.offset == web ? .ofWebView : .notKept) }
+            let separate = try Self.byProgram(records)
+            #expect(separate.mayMissPrograms && Set(separate.programs.map(\.key)) == selected)
+            // One listed app connected both ways. Its second connection cannot take another slot.
+            records.append(Record(apps[1], .ofWebView).open(at: 25))
+            let day = try Ledgers.day(of: records.reversed())
+            let reference = try ReferenceLedger(
+                start: Clock.start, scope: .wholeDay, limits: .standard, inputs: records.map { try $0.input },
+                moment: Clock.start
+            ).day
+            #expect(day == reference)
+            let turned = LedgerByProgram(day)
+            #expect(turned.mayMissPrograms)
+            #expect(Set(turned.programs.map(\.key)) == selected)
+            #expect(day.entries.count == 2)
+            #expect(day.entries.flatMap(\.users.named).count == 33)
+            #expect(day.entries.reduce(0) { $0 + $1.users.leftOut } == 1)
+            let mixed = try #require(turned.programs.first { $0.user.subject.id == apps[1].id })
+            #expect(mixed.ofWebView == 1 && mixed.notKept == 1)
+        }
+    }
 
     /// Where a browser connects is not kept (`../decisions.md` #98), and the page does not wait for the store to clear
     /// what was seen of it before Sight knew. Its connections and its times are still said.

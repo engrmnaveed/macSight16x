@@ -178,7 +178,15 @@ struct ReferenceLedger {
     private func users(_ place: LedgerPlace, _ members: [History]) -> LedgerUsers {
         guard place.account == .person else { return LedgerUsers(named: [], leftOut: members.count) }
         let keys = members.map(\.userKey)
-        let listed = Array(Set(keys)).sorted { Order($0) < Order($1) }.prefix(limits.users)
+        let pool = if place.site == .webView || place.site == .notKept {
+            Set(histories.filter {
+                $0.isIn(scope, since: start) && $0.place.account == .person
+                    && ($0.place.site == .webView || $0.place.site == .notKept)
+            }.map(\.userKey))
+        } else {
+            Set(keys)
+        }
+        let listed = pool.sorted { Order($0) < Order($1) }.prefix(limits.users).filter(Set(keys).contains)
         let named = listed.map { key in
             let mine = members.filter { $0.userKey == key }
             return LedgerUser(
