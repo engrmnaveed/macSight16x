@@ -130,6 +130,7 @@ extension RecordingDeletionTests {
                     await gate.wait()
                     return false
                 }
+                #expect(limit == LiveWiring<RealParts>.openingLimit)
                 return await open(pipeline, limit)
             }
         }

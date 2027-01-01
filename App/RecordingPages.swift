@@ -35,7 +35,7 @@ final class RecordingPages {
     private var midnight: Date
     private var stopped = false
     private var waiting: CheckedContinuation<Bool, Never>?
-    private lazy var context = ActivityContext.bundled().sentences
+    private lazy var context = ActivityContext.live.sentences
     private weak var activity: ActivityFeed?
     private weak var network: NetworkFeed?
     private weak var agents: AgentsFeed?
@@ -57,7 +57,7 @@ final class RecordingPages {
         let browsers = BrowserListModel(service: list(owner))
         let record = LiveRecord(owner, wiring: wiring)
         let deleting = DeleteEverythingModel(eraser: record, browsers: browsers)
-        privacy = PrivacyModels(deleting: deleting, browsers: browsers) { ActivityContext.bundled().sentences }
+        privacy = PrivacyModels(deleting: deleting, browsers: browsers) { ActivityContext.live.sentences }
         privacy.show = record.show
         privacy.hide = record.hide
         record.willBegin = { [weak self] in
@@ -73,9 +73,7 @@ final class RecordingPages {
 
     func ready() async -> Bool {
         guard !stopped, FirstRunModel.isTrueOfLiveMode else { return false }
-        if report.notice == nil {
-            return true
-        }
+        guard report.notice != nil else { return true }
         return await withCheckedContinuation { waiting = $0 }
     }
 
@@ -109,7 +107,7 @@ final class RecordingPages {
     }
 
     func count() async -> Observed<RunningAgents> {
-        guard let service = report.service, report.sampler?.signingPaused == false else {
+        guard let service = report.service, await report.provider?.status.signingPaused == false else {
             return .unknown(.notReported)
         }
         let edition = owner.browserSessions.edition
@@ -163,20 +161,18 @@ final class RecordingPages {
     }
 
     private var running: RunningSessions {
-        if report.sampler?.signingPaused == true {
-            return RunningSessions { _ in .signingPaused }
+        get async {
+            if await report.provider?.status.signingPaused == true {
+                return RunningSessions { _ in .signingPaused }
+            }
+            return RunningSessions(report.service, personUserID: owner.parts.person)
         }
-        return RunningSessions(report.service, personUserID: owner.parts.person)
-    }
-
-    private func observer() -> ObserverState {
-        report.observer(at: wiring.now())
     }
 
     private func install(_ days: LiveDays?) {
         installed = days?.activity
         let browsers = owner.browserSessions
-        let state: @Sendable () async -> ObserverState = { [self] in await observer() }
+        let state: @Sendable () async -> ObserverState = { [self] in await report.observer }
         sources.activity.withLock { $0 = days?.activity.source(browsers: browsers, state: state) }
         sources.network.withLock { $0 = days?.network.source(browsers: browsers, state: state) }
         sources.now.withLock { $0 = days?.now.source(browsers: browsers, state: state) }
@@ -192,7 +188,7 @@ final class RecordingPages {
     private func day(_ current: @escaping @Sendable () -> DaySource?) -> DaySource {
         DaySource(
             browsers: owner.browserSessions, coverage: DayCoverage([.sampling]), current: current,
-            state: { [self] in await observer() }
+            state: { [self] in await report.observer }
         )
     }
 

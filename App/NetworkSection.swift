@@ -6,19 +6,18 @@ import SightUI
 import SwiftUI
 
 /// Runs the Network section of the main window (docs/engineering/views.md §15.6): makes its feed with the window, tells
-/// it whether Network can be seen, when another section was chosen and when the day began again, and lets it go with
+/// it whether Network can be seen and when another section was chosen, and lets it go with
 /// the window.
 ///
 /// Network can be seen under the rule System's page follows (`SystemPresence.canBeSeen(_:)`): the window open, on
 /// screen and not minimized, the app not hidden, Network selected, the displays awake and the session active. System's
 /// controller, which hears AppKit, the workspace watch and the section the window state shows, tells it each change.
 /// While Network cannot be seen its view does not tick and the feed reads and words nothing; it reads once when it
-/// comes into sight again. The section reads at 1× alone, so no depth is told. It lives as long as the app, so its
-/// observer of the calendar is never removed.
+/// comes into sight again. The section reads at 1× alone. The live feed hears
+/// the beginning of a day through the same browser sessions as every other page.
 @MainActor
 final class NetworkSectionController {
     private let makeFeed: @MainActor () -> NetworkFeed
-    private var midnight: (any NSObjectProtocol)?
 
     /// The feed while the window exists, or `nil` while it is closed.
     private(set) var feed: NetworkFeed?
@@ -26,16 +25,6 @@ final class NetworkSectionController {
     /// Makes the controller with the way to make a feed.
     init(makeFeed: @escaping @MainActor () -> NetworkFeed) {
         self.makeFeed = makeFeed
-        // The system posts it when the calendar day changes, and on waking after a midnight. Whether it does when the
-        // clock or the time zone is set to another day is to be verified. The feed's next read finds out either way.
-        midnight = NotificationCenter.default.addObserver(
-            forName: .NSCalendarDayChanged, object: nil, queue: .main
-        ) { [weak self] _ in
-            // Delivered on the main queue, as asked.
-            MainActor.assumeIsolated {
-                self?.dayBeganAgain()
-            }
-        }
     }
 
     /// A feed for a window being made.
@@ -52,12 +41,6 @@ final class NetworkSectionController {
         if presence.section != .network {
             feed?.fold()
         }
-    }
-
-    /// The day began again: it is midnight, or an erase of the activity is done. Nothing in the app erases it yet; what
-    /// comes to do so calls this once the erase is done. With the window closed there is no feed, and nothing is kept.
-    func dayBeganAgain() {
-        feed?.dayBeganAgain()
     }
 
     /// The window is closing: the feed stops and is let go.

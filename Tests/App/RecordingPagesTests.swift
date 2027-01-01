@@ -210,6 +210,7 @@ extension RecordingPagesTests {
         #expect(try rig.places().flows == 3)
         await run.show()
         try await run.settle()
+        #expect(run.now.wording?.source.sinceLook.stored === days.now)
         #expect(!run.lines.isEmpty && !run.places.isEmpty)
         #expect(run.agentCounts == [2, 2, 2])
         try #require(await run.pages.count() == .known(RunningAgents(agents: 2, bots: 0)))
@@ -218,9 +219,9 @@ extension RecordingPagesTests {
         #expect(!run.lines.contains { $0.contains("203.0.113.103") })
         try await learnBrowser(in: run)
         rig.reads.signingPaused.withLock { $0 = true }
-        await run.owner.tellPages()
-        try await rig.wait { run.pages.report.sampler?.signingPaused == true }
+        try #require(run.pages.report.sampler?.signingPaused == false)
         #expect(await !run.pages.count().isKnown)
+        run.agents.dayHasNewData()
         await run.agents.settle()
         let warning = "Sight can't tell right now which agents are running."
         switch run.agents.page {
