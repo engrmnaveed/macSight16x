@@ -317,10 +317,11 @@ Nothing of it is saved. The library writes down a version to skip when a release
 
 **If a list arrives while an uninstall is open,** Sight itself keeps its refusal or what it read for that check. It shows nothing, writes no settings and leaves both the count of days without a signed list and the newest known version alone. If the uninstall is called off before the answer comes, Sight applies the same checks to that answer as if there had been no pause. If the check ends during the pause or the uninstall goes through, Sight keeps nothing from the list.
 
-**Two rare limits.**
+**Three rare limits.**
 
 - If Sparkle never reports the end of a cancelled check and the Mac then sleeps for more than two minutes, a second press counts from the first. The person reads “Couldn't check.” without a new request, and the next press works.
 - If an uninstall is called off within a few milliseconds of the daily answer, that answer is lost. The page says “Couldn't check.”, and “Check now” works.
+- If a daily check falls due while an uninstall is open and the uninstall is then called off, that check comes a day later. “Check now” still asks at once.
 
 ### 4.6 What is tried, and what is not
 
