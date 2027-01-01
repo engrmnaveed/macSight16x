@@ -126,6 +126,57 @@ struct FlowStoreLateSignatureTests {
         }
     }
 
+    @Test func `a listed signature needs room to clear and saves the revision and the debt with the clearing`()
+        async throws
+    {
+        let disk = MadeRoom(free: nil)
+        let fixture = try await FlowStoreFixture.make(clock: HandClock(), room: disk.room)
+        try await fixture.store.scrubFarEnds(of: MadeProgram.browsers)
+        let flow = try MadeFlow(1, MadeProgram.copyUnread.forSystem(5001, joinFlags: .provisional))
+        try await fixture.write(flow.opened(fixture.looks))
+        try await fixture.store.runJobs(at: Made.time(180))
+        try await FlowStartGateTests.checkTables(fixture.store, places: 1)
+        let word = try FlowSignature(process: MadeProgram.copy.process(5001), connection: flow.id)
+        let batch = FlowBatch(signatures: [word])
+        let before = try await fixture.contents()
+        disk.free(10 << 20)
+        await #expect(throws: FlowSinkError.writeFailed) { try await fixture.store.write(batch) }
+        #expect(try await fixture.contents() == before)
+        #expect(await fixture.store.compaction == .notOwed)
+        disk.free(nil)
+        try await fixture.store.write(batch)
+        try await FlowStartGateTests.checkTables(fixture.store, places: 0)
+        #expect(await fixture.store.compaction == .owed)
+        #expect(try await fixture.number("PRAGMA user_version") == 1)
+        #expect(try await fixture.record(flow).revision == 2)
+        #expect(try await fixture.number("SELECT next_rev FROM flow_progress") == 3)
+        try await fixture.write(MadeFlow(2).opened(fixture.looks))
+        #expect(try await fixture.records().map(\.revision) == [2, 3])
+    }
+
+    @Test func `a signature after exec cannot take back a final place`() async throws {
+        let fixture = try await FlowStoreFixture.make()
+        let flow = try MadeFlow(1, MadeProgram.successor.forSystem(5001))
+        try await fixture.write(flow.opened(fixture.looks))
+        let before = try await fixture.contents()
+        let word = try FlowSignature(process: MadeProgram.copy.process(5001), connection: flow.id)
+        try await fixture.store.write(FlowBatch(signatures: [word]))
+        #expect(try await fixture.contents() == before)
+        #expect(try await !fixture.record(flow).facts.isFarEndNotKept)
+    }
+
+    @Test func `an unread first record on the next run goes by the listed signature already stored`() async throws {
+        let fixture = try await FlowStoreFixture.make()
+        try await fixture.write(MadeFlow(1, MadeProgram.copy.forSystem(5001)).opened(fixture.looks))
+        let next = FlowStore(database: fixture.flows.database)
+        #expect(try await next.scrubFarEnds(of: MadeProgram.browsers).connections == 1)
+        let run = try await next.openRun(FlowStoreFixture.looksRun)
+        let other = try MadeFlow(2, MadeProgram.copyUnread.forSystem(5001, joinFlags: .provisional))
+        try await next.write(FlowBatch(changes: [other.opened(run)]))
+        #expect(try await fixture.record(other).facts.isFarEndNotKept)
+        try await FlowStartGateTests.checkTables(next, places: 0)
+    }
+
     @Test func `a late signature alone never makes a process, even after erasing a real one`() async throws {
         let fixture = try await FlowStoreFixture.make()
         let flow = try MadeFlow(1, MadeProgram.copyUnread.forSystem(5001, joinFlags: .provisional))
