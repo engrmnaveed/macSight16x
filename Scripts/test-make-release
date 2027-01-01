@@ -607,10 +607,13 @@ class Sandbox:
                     "state": {"revision": self.pinned}}
 
     def make_repository(self, script, files, tried):
+        manifest = "// made up\n"
         first = {
             "project.yml": spec("0.9.0", "3"), "CHANGELOG.md": CHANGES, "App/Info.plist": INFO, "App/App.swift": "app\n",
             ".gitignore": "*.xcodeproj\n*.ignored\n.build/\n", "Scripts/check-update-key.swift": UPDATE_CHECK,
-            "Packages/Store/Package.resolved": json.dumps({"pins": [self.pin]}), LIST: "# made up: no tag\n",
+            "Packages/Store/Package.swift": manifest, LIST: "# made up: no tag\n",
+            "Packages/Store/Package.resolved": json.dumps({
+                "originHash": hashlib.sha256(manifest.encode()).hexdigest(), "pins": [self.pin]}),
         }
         self.change(first)
         write(os.path.join(self.origin, "Scripts/make-release"), script, True)
@@ -674,9 +677,6 @@ class Sandbox:
         for package in os.listdir(os.path.join(self.origin, "Packages")):
             pins, manifest = (os.path.join(self.origin, "Packages", package, name)
                               for name in ("Package.resolved", "Package.swift"))
-            if os.path.isfile(pins):
-                document = json.loads(read(pins))
-                write(pins, json.dumps({**document, "pins": [self.pin] if document["pins"] else []}))
             if os.path.isfile(manifest):
                 write(manifest, re.sub(r'url: "[^"]+",(\s*)revision: "[0-9a-f]{40}"',
                                        r'url: "{}",\1revision: "{}"'.format(OUTSIDE, self.pinned), read(manifest)))
@@ -688,6 +688,10 @@ class Sandbox:
                 products.update({product + path[len("Made Up"):]: text
                                  for path, text in library_in_the_app(SIGNABLE).items()})
                 self.plan["library_of"] = package
+            if os.path.isfile(pins):  # The record names the manifest as it is now.
+                document = json.loads(read(pins))
+                write(pins, json.dumps({**document, "originHash": hashlib.sha256(read(manifest).encode()).hexdigest(),
+                                        "pins": [self.pin] if document["pins"] else []}))
         self.plan.update(downloads=downloads, artifacts=artifacts, products=products, macos=None)
         git(self.origin, "init", "--quiet", "--initial-branch=main")
         self.commits = {"earlier": self.commit(self.origin)}
