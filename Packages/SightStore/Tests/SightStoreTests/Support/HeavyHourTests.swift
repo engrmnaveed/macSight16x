@@ -38,7 +38,7 @@ struct HeavyHourTests {
             defer { first.close() }
             let store = FlowStore(database: first, clock: HandClock())
             lost = try await replay(hour, store, 0 ... 1800, measuring, &memory)
-            try hour.searchFiles(at: file, .beforeChange)
+            try hour.searchFiles(at: file, .beforeRestart)
         }
         let database = try await SightDatabase.open(at: file)
         defer { database.close() }
@@ -75,7 +75,13 @@ struct HeavyHourTests {
         var run = HeavyHourRun(hour, store, at: span.lowerBound)
         try await run.start()
         for second in hour.looks where span.contains(second) {
+            if second == 50 {
+                try await hour.checkSignatures(in: store, known: false)
+            }
             try await run.look(at: second)
+            if second == 60 {
+                try await hour.checkSignatures(in: store, known: true)
+            }
             guard second > 0, second.isMultiple(of: 60) else { continue }
             if second - span.lowerBound >= 900 {
                 try await store.runJobs(at: Made.time(Double(second)))

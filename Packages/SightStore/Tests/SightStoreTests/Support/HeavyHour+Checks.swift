@@ -12,6 +12,18 @@ import Testing
 extension HeavyHour {
     private static let span = Made.time(0) ..< Made.time(3600)
 
+    func checkSignatures(in store: FlowStore, known: Bool) async throws {
+        let page = try await store.connections(.all, firstSeenIn: Made.time(5) ..< Made.time(6), limit: lives.count)
+        for life in signedLate {
+            let row = try #require(page.records.first { $0.facts.connection == life.first.id })
+            let process = try #require(row.attribution.process)
+            let made = life.program.made
+            try #require(process.key == made.key && row.facts.end?.time == Made.time(35))
+            #expect(process.signing == (known ? .known(Made.signing(made.identifier)) : .unknown(.notReported)))
+            #expect(life.matchesPlace(row.facts, row.destination, afterChange: known))
+        }
+    }
+
     func check(_ store: FlowStore) async throws {
         let page = try await store.changes(after: 0, limit: lives.count + 1)
         try #require(!page.isCut && page.unreadable == 0 && page.records.count == lives.count)
@@ -260,7 +272,7 @@ extension HeavyHour.Life {
     }
 
     func matchesPlace(_ facts: FlowFacts, _ destination: FlowFact<DestinationKey>, afterChange: Bool) -> Bool {
-        let omit = program.omitted.map { afterChange || !$0.joinsLater } ?? false
+        let omit = program.omitted.map { afterChange || (!$0.joinsLater && $0 != .signedAfterEnd) } ?? false
         guard case let .known(remote) = first.remote else { return false }
         return facts.remote == (omit ? .unknown(.notKept) : FlowFact(first.remote))
             && facts.local == (omit ? .unknown(.notKept) : FlowFact(first.local))
