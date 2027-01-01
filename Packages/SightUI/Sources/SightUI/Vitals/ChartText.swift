@@ -144,6 +144,22 @@ enum ChartText {
         comment: "Caption under a chart when reading the history of vitals failed and nothing has been read."
     )
 
+    /// One line lacks history. Its name is the chart key, and the time belongs to the first point drawn.
+    static func missingLine(_ name: String, since moment: String?) -> String {
+        guard let moment else {
+            return String(
+                localized: "\(name): Sight couldn't read its history. No readings yet.",
+                bundle: .module,
+                comment: "Under a chart. The argument names the line with no readings, such as Sent."
+            )
+        }
+        return String(
+            localized: "\(name): Sight couldn't read its history. Only readings since \(moment) are shown.",
+            bundle: .module,
+            comment: "Under a chart. The arguments name the line and the time of its first visible reading."
+        )
+    }
+
     // MARK: Breaks in a line
 
     static let breakExplanation = String(

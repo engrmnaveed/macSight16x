@@ -49,17 +49,24 @@ struct SystemPanelContext {
     // MARK: Under the chart
 
     /// A caption applies to the whole chart only if all its lines say the same, including those with no note.
-    static func caption(_ lines: [NamedLine], now: Date, formatter: SightFormatter) -> String? {
-        let captions = lines.map { $0.line.note.caption(now: now, formatter: formatter) }
+    static func caption(
+        _ lines: [NamedLine], peak: NamedLine? = nil, window: DateInterval, formatter: SightFormatter
+    ) -> String? {
+        let all = (peak.map { [$0] } ?? []) + lines
+        let captions = all.map { $0.line.note.caption(now: window.end, formatter: formatter) }
         if let first = captions.first, captions.allSatisfy({ $0 == first }) {
             return first
         }
-        let named = zip(lines, captions).compactMap { entry, caption -> String? in
-            guard let caption else { return nil }
+        let named = all.indices.compactMap { index -> String? in
+            guard let caption = captions[index] else { return nil }
+            let entry = all[index]
             switch entry.line.note.missingHistory?.shown {
             case .since, .nothing:
-                // These sentences explicitly describe "this chart", so cannot describe just one of its lines.
-                return nil
+                // CPU usage counts for agreement but supplies only the peak. It has no line on the chart.
+                guard peak == nil || index != 0 else { return nil }
+                let first = SystemChartGeometry.runs(of: entry.line.drawn, in: window).first?.first
+                let time = first.map { ChartText.moment($0.time, now: window.end, formatter: formatter) }
+                return ChartText.missingLine(entry.label, since: time)
             case .lastHour, nil:
                 return VitalsText.listing([entry.label, caption])
             }
@@ -78,7 +85,7 @@ struct SystemPanelContext {
             cause = reason.map(VitalsText.unavailableHelp) ?? SystemText.notAvailable
         }
         return SystemPanelModel.Notes(
-            caption: Self.caption(lines, now: now, formatter: formatter),
+            caption: Self.caption(lines, window: window, formatter: formatter),
             hasBreaks: lines.contains { $0.line.note.hasBreaks },
             offlineLine: offlineLine,
             unavailableNote: cause

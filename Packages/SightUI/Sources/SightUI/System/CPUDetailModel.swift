@@ -168,8 +168,7 @@ struct CPUDetailModel {
                 now: moment, formatter: formatter
             ),
             caption: SystemPanelContext.caption(
-                [(VitalsText.cpu, detail.usage)] + lines,
-                now: moment,
+                lines, peak: (VitalsText.cpu, detail.usage), window: detail.window,
                 formatter: formatter
             ),
             hasBreaks: detail.usage.note.hasBreaks || lines.contains { $0.line.note.hasBreaks },
