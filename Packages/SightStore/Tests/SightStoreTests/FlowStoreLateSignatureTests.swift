@@ -43,6 +43,7 @@ struct FlowStoreLateSignatureTests {
         let first = await Self.connect(1, copy, on: &bench)
         #expect(try await bench.record(first).attribution.process?.signing.isKnown == (signedAt == 0))
         await bench.pass(6)
+        await bench.commit()
         #expect(try await bench.record(first).attribution.process?.signing.isKnown == (signedAt < 7))
         let second = await Self.connect(2, copy, on: &bench)
         await bench.pass(6)
@@ -104,9 +105,11 @@ struct FlowStoreLateSignatureTests {
         let (store, stage) = try await Self.storedCopy()
         let ticket = store.holdWriting()
         stage.set(.renamed(20, signedAt: 0))
-        try await stage.pass(8, until: "The answer came and its write is held") {
-            await stage.pipeline.core.isBatchHeld
+        try await stage.pass(8, until: "The answer waits for the next write") {
+            await stage.pipeline.core.queue.items.contains(where: \.isSignature)
         }
+        await stage.pipeline.commitNow()?.value
+        #expect(await stage.pipeline.core.isBatchHeld)
         try await FlowStartGateTests.checkTables(store, places: 1)
         if stop {
             _ = try await stage.stop()

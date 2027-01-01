@@ -115,6 +115,17 @@ struct FlowQueueTests {
         }
     }
 
+    @Test func `only a first record or revision of that process must follow its signature in another batch`() throws {
+        let own = try Waiting(1, keepsFarEnd: true)
+        let other = try Waiting(2, keepsFarEnd: true)
+        let joiner = FlowJoiner(personUserID: 501, agents: .none, browsers: MadeProcess.browsers)
+        let process = try joiner.stored(MadeProcess(pid: 1).record(at: 1))
+        let word = try FlowItem.signature(FlowSignature(process: process, connection: #require(own.opened.connection)))
+        for later in [own.opened, own.takenBack] {
+            #expect(Self.sizes([word, own.updated, other.opened, other.takenBack, later]) == [4, 1])
+        }
+    }
+
     /// Two far ends may be taken back in a batch here. The second ends it, with all that came before it. A revision
     /// that keeps the far end counts as any other change.
     @Test func `a batch ends with the last far end it may take back`() throws {

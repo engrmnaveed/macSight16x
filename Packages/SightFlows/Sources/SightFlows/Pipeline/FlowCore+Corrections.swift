@@ -31,14 +31,12 @@ extension FlowCore {
         }
         if let last = exitChecks[process]?.unsigned, !hasProvisional(of: process) {
             queue.append(.signature(FlowSignature(process: told, connection: last)))
-            isCommitDue = true
         }
         let over = ended.takeUnsigned(of: process)
         let corrected = putRight(change)
         guard change?.keepsFarEnds != false else { return }
         for id in over + open.takeUnsigned(of: process) where corrected.attributed[id] == nil {
             queue.append(.signature(FlowSignature(process: told, connection: id)))
-            isCommitDue = true
         }
     }
 
