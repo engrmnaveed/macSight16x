@@ -46,6 +46,7 @@ struct UninstallRunTests {
         var pending: Task<Void, Never>?
         var updates: AppUpdates?
         var vitals: RecordingWait?
+        var vitalsStopped = true
         let memory = UninstallShutdownTests.Memory()
         lazy var storage = ClosingSettings(memory)
         var writersIdle = true
@@ -80,7 +81,7 @@ struct UninstallRunTests {
                 stopVitals: { _ in
                     self.events.append("vitals")
                     await self.vitals?.wait()
-                    return true
+                    return self.vitalsStopped
                 },
                 writersIdle: { self.writersIdle },
                 synchronize: { _ in

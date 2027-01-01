@@ -74,8 +74,12 @@ extension UninstallRunTests {
         }
     }
 
-    @Test(arguments: [true, false])
-    func `one deadline also covers a reader still ending after database close`(late: Bool) async throws {
+    enum ReaderStop: CaseIterable {
+        case timely, late, refused
+    }
+
+    @Test(arguments: ReaderStop.allCases)
+    func `one deadline also covers a reader still ending after database close`(reader: ReaderStop) async throws {
         let rig = try RecordingRig()
         let owner = try await rig.running()
         let example = Example()
@@ -84,16 +88,27 @@ extension UninstallRunTests {
         let pause = RecordingWait()
         defer { pause.release() }
         example.vitals = pause
-        let model = try await answer(parts, keep: true)
+        example.vitalsStopped = reader != .refused
+        let model = try await answer(parts, keep: reader == .timely)
         try await pause.reached()
-        try await wait { store.flows.database.isClosed }
-        rig.time.clock.pass(.milliseconds(late ? 10000 : 9999))
-        if late {
+        try await wait { await owner.started.store == nil }
+        #expect(store.flows.database.isClosed)
+        if reader == .late {
+            rig.time.clock.pass(.seconds(10))
+        } else {
+            rig.time.clock.pass(.milliseconds(9999))
+            pause.release()
+        }
+        if reader == .timely {
+            #expect(try await end(model) == .finished(app: .inTrash, record: .kept, leftovers: []))
+        } else {
             #expect(try await end(model) == .didNotStop(loginItemLeftOff: false))
             #expect(example.events == ["pending", "meter", "close", "item", "vitals"])
-        } else {
-            pause.release()
-            #expect(try await end(model) == .finished(app: .inTrash, record: .kept, leftovers: []))
+            #expect(await parts.deleteRecord() == .failed)
+            #expect(FileManager.default.fileExists(atPath: rig.file.path))
+            #expect(FileManager.default.fileExists(atPath: example.cache.path))
+            #expect(example.trash.calls.withLock { $0.isEmpty })
+            #expect(await example.login.isOn)
         }
     }
 
