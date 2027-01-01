@@ -9,10 +9,10 @@ extension FlowWriter {
     /// Teaches a process's row what another word about the process knows of its program: each fact that nobody had
     /// given, and only from a word that has what the row does, and the same. A process can run another program in its
     /// own place, and what the row says must never be of two.
-    mutating func teachProgram(of process: FlowProcess, id: Int64) throws {
+    mutating func teachProgram(of process: FlowProcess, id: Int64, signingOnly: Bool = false) throws {
         guard let stored = try programs[id] ?? storedProgram(ofProcess: id) else { return }
         programs[id] = stored
-        let learnsPath = process.path.isKnown && !stored.path.isKnown
+        let learnsPath = !signingOnly && process.path.isKnown && !stored.path.isKnown
         let learnsSigning = process.signing.isKnown && !stored.signing.isKnown
         guard learnsPath || learnsSigning, process.program.covers(stored) else { return }
         let row: FlowColumns = ["id": id]
