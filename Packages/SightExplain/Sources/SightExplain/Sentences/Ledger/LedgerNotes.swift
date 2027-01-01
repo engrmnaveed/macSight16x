@@ -63,16 +63,17 @@ enum LedgerNotes {
         return lines
     }
 
-    /// The line that places which are not kept are not counted, or `nil` for a day with none. It speaks of browsers
-    /// only where Sight knows that one connected.
+    /// A deliberate omission is not a failed read. The two rows under "Not kept" have different reasons.
     private static func notKept(_ day: LedgerDay) -> LedgerSummaryKey? {
-        let groups = Set(day.entries.map(LedgerGroup.init))
-        return switch (groups.contains(.browsers), groups.contains(.notKept)) {
-        case (true, true): .browsersAndPlacesNotCounted
-        case (true, false): .browsersNotCounted
-        case (false, true): .placesNotCounted
-        case (false, false): nil
+        let omitted = Set(day.entries.lazy.filter { $0.account == .person && $0.place.isNotKept }.map(\.place.site))
+        let browsers = omitted.contains(.browsers)
+        if omitted.contains(.notKept) {
+            return browsers ? .browsersAndPlacesNotCounted : .placesNotCounted
         }
+        if omitted.contains(.webView) {
+            return browsers ? .webPagesAndBrowsersNotCounted : .webPagesNotCounted
+        }
+        return browsers ? .browsersNotCounted : nil
     }
 
     /// A line for each time in which something may have been missed and that is over, a gap or a stretch seen only at

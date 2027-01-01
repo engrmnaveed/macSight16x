@@ -62,8 +62,42 @@ struct LedgerSummaryLeftOutTests {
         ])
     }
 
+    @Test(arguments: [false, true], [false, true])
+    func `the summary distinguishes a deliberate web omission from a lost place`(
+        browser: Bool, unidentified: Bool
+    ) throws {
+        let web = try Record(Actors.app("Mail"), .ofWebView)
+        var records = try Self.services(1)
+        if browser {
+            try records.append(Record(Actors.app("Safari"), .ofBrowser))
+        }
+        if unidentified {
+            try records.append(Record(Actors.app("Slack"), .notKept))
+        }
+        let failure = browser
+            ? "Sight doesn't keep what the apps on your list of browsers are connected to and couldn't keep the "
+            + "addresses of some other connections, so those places aren't counted."
+            : "Sight couldn't keep the addresses of some connections, so those places aren't counted."
+        let deliberate = browser
+            ? "Some connections may be web pages. Sight doesn't keep what they or the apps on your list of browsers "
+            + "are connected to, so those places aren't counted."
+            : "Some connections may be web pages. Sight doesn't keep what they were connected to, so those places "
+            + "aren't counted."
+        let ordinary = browser ? [LedgerSummarySampledTests.browsers] : []
+        let expected = unidentified ? failure : deliberate
+        func check(_ inputs: [Record], _ notes: [String]) throws {
+            let summary = try LedgerWords.summary(inputs)
+            #expect(summary.notes.map(\.text) == notes)
+            #expect(summary.notes.map { $0.reading(.styled).text } == notes)
+        }
+        try check(records, unidentified ? [failure] : ordinary)
+        try check(records + [web], [expected])
+        let other = try Record(Actors.otherAccount(), .notKept)
+        try check(records + [web, other], [expected, "Another account's places aren't counted."])
+    }
+
     /// Of another account nothing says that it was a browser's.
-    @Test(arguments: [Destination.notKept, .ofBrowser])
+    @Test(arguments: [Destination.notKept, .ofBrowser, .ofWebView])
     func `another account's browser is another account's`(_ destination: Destination) throws {
         let theirs = try Record(Actors.otherAccount(), destination)
         let another = try LedgerWords.summary([theirs] + Self.services(2))

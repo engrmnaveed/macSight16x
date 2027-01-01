@@ -105,6 +105,12 @@ enum LedgerSummaryKey: WordsKey {
     /// "Sight doesn't keep what the apps on your list of browsers are connected to, so those places aren't counted."
     /// Proposal (`../decisions.md` #98). The places of a browser that is not on the list are counted.
     case browsersNotCounted
+    /// "Some connections may be web pages. Sight doesn't keep what they were connected to, so those places aren't
+    /// counted." The web helper alone (copy guide §5).
+    case webPagesNotCounted
+    /// "Some connections may be web pages. Sight doesn't keep what they or the apps on your list of browsers are
+    /// connected to, so those places aren't counted." The web helper and listed browsers (copy guide §5).
+    case webPagesAndBrowsersNotCounted
     /// "Sight couldn't keep the addresses of some connections, so those places aren't counted.": those of programs that
     /// could not be told from a browser in time, none of which is known to be one. Proposal (`../decisions.md` #98).
     case placesNotCounted
@@ -120,7 +126,9 @@ enum LedgerSummaryKey: WordsKey {
     case destinationsAppear
     /// "More appear as apps and agents go online." (F4, Very little).
     case moreAppear
+}
 
+extension LedgerSummaryKey {
     // swiftlint:disable:next cyclomatic_complexity function_body_length
     func resource(_ first: String, _ second: String, _ third: String, _: String) -> LocalizedStringResource {
         switch self {
@@ -289,6 +297,22 @@ enum LedgerSummaryKey: WordsKey {
                 counted.
                 """,
                 comment: "Under the day's summary, on a day an app on the list of browsers went online."
+            )
+        case .webPagesNotCounted:
+            LocalizedStringResource(
+                """
+                Some connections may be web pages. Sight doesn't keep what they were connected to, so those places \
+                aren't counted.
+                """,
+                comment: "Under the day's summary, when only the system web helper had its places left out."
+            )
+        case .webPagesAndBrowsersNotCounted:
+            LocalizedStringResource(
+                """
+                Some connections may be web pages. Sight doesn't keep what they or the apps on your list of browsers \
+                are connected to, so those places aren't counted.
+                """,
+                comment: "Under the day's summary, when only the web helper and browsers had places left out."
             )
         case .placesNotCounted:
             LocalizedStringResource(
