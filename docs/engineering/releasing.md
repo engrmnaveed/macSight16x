@@ -327,7 +327,7 @@ Whoever signs and notarizes other apps of the same team on this Mac has the firs
    shasum -a 256 Sparkle-for-Swift-Package-Manager.zip
    ```
 
-   Stop unless all 64 characters of the result before the filename match `checksum` in that manifest. Unpack the checked ZIP in a fresh folder and use its `bin` tools. With the chosen keychain as the default, the owner makes the key once with `./bin/generate_keys --account ALIAS`. He chooses the name and uses it again in §6.4 step 6. Restore the previous default if it changed.
+   Stop unless all 64 characters of the result before the filename match `checksum` in that manifest. Unpack the checked ZIP in a fresh folder and use its `bin` tools. With the chosen keychain as the default, the owner makes the key once with `./bin/generate_keys --account ALIAS`. They choose the name and use it again in §6.4 step 6. Restore the previous default if it changed.
 
    Immediately remove `generate_keys` from the item’s always-allowed apps in Keychain Access and require a prompt for each use (**Verify**). Choose **Allow** only for expected requests and never **Always Allow**, including for `sign_update`.
 

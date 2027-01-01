@@ -156,7 +156,7 @@ They are in `App/Info.plist`, the same in every build.
 | Where | What it protects against | What it costs |
 |---|---|---|
 | Login keychain | The keychain protects the key while locked. Requiring approval for every read can guard against unapproved use while logged in (**Verify**). | No extra password to manage, but the keychain is usually unlocked throughout the session. The owner must remove automatic access and check each request. |
-| Separate keychain file | Keeping it locked between releases blocks access even by programs running as the owner while he is logged in (**Verify**). | The owner manages another password, makes the file searchable and unlocks it for signing, then locks it and restores the search list even after interruption. Access still matters while it is open. |
+| Separate keychain file | Keeping it locked between releases blocks access even by programs running as the owner while they are logged in (**Verify**). | The owner manages another password, makes the file searchable and unlocks it for signing, then locks it and restores the search list even after interruption. Access still matters while it is open. |
 
 The manual workflow [`try-update-keychain.yml`](../../.github/workflows/try-update-keychain.yml) tests the separate file with a disposable key on a GitHub runner. It changes the default keychain and search list during the trial. Run it only there, with the owner’s agreement.
 
