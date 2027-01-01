@@ -36,6 +36,7 @@ final class UninstallRun: UninstallParts {
     private let url: URL?
     private var stopping = false
     private var mayDelete = false
+    var visibleFrame: @MainActor (NSWindow) -> CGRect? = { ($0.screen ?? .main)?.visibleFrame }
     private(set) var linkURL: URL?
     private(set) var windows: (moved: SightWindow, notMoved: SightWindow)?
 
@@ -219,7 +220,7 @@ final class UninstallRun: UninstallParts {
             )
             window.title = notice.title
             window.contentViewController = host
-            let height = window.contentRect(forFrameRect: window.screen?.visibleFrame ?? .infinite).height
+            let height = window.contentRect(forFrameRect: visibleFrame(window) ?? .infinite).height
             window.setContentSize(host.sizeThatFits(in: CGSize(width: CGFloat.greatestFiniteMagnitude, height: height)))
             host.view.layoutSubtreeIfNeeded()
             return window
